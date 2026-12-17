@@ -38,7 +38,18 @@ Abre **Flujos** para ver el ejemplo **Monitor de API**. Consulta el servicio loc
 | `0 9 * * 1-5` | De lunes a viernes a las 9 a. m. |
 | `30 22 * * *` | Cada día a las 10:30 p. m. |
 
-**Mantén en ejecución `cuyman serve` o el lanzador de macOS y la Mac despierta.** Cron se ejecuta en el servidor local, incluso al cerrar la pestaña del navegador. Los horarios se recuperan al volver a iniciar el mismo puerto. Se omiten los turnos perdidos y las ejecuciones solapadas del mismo flujo. La extensión de VS Code mantiene su propio servidor mientras está activa.
+### Segundo plano en macOS
+
+El agente de tu usuario inicia el cron al entrar en la sesión de macOS después de encender o reiniciar la Mac. Funciona con el navegador, la Terminal y VS Code cerrados. Para instalarlo o actualizarlo, cierra los servidores de CuyMan y la extensión. Desde la carpeta del proyecto ejecuta lo siguiente.
+
+```sh
+node cli.js background install
+node cli.js background status
+```
+
+Al volver a abrir **Flujos** verás **Segundo plano activo**. El agente usa un socket local privado y mantiene separados los flujos del navegador (4177) y de la extensión (4178). Instala la extensión 0.5.0 o posterior antes de utilizar el agente. Usar versiones anteriores a la vez podría duplicar ejecuciones. Vuelve a ejecutar `install` al actualizar CuyMan o cambiar la ubicación de Node. Para desactivar el inicio automático usa `node cli.js background uninstall`. Se conservan tus datos.
+
+La Mac debe estar despierta y tu sesión iniciada. Los servicios que invoques también deben estar disponibles, incluidas las API de ejemplo que dependen de `cuyman serve`. Se omiten los turnos perdidos y las ejecuciones simultáneas del mismo flujo. Sin el agente o en puertos personalizados, mantén abierto el servidor local.
 
 Los avisos aparecen en CuyMan al iniciar, finalizar, fallar o superar el umbral. Para los avisos del sistema, permite las notificaciones de Editor de Scripts en macOS. CuyMan usa `osascript` y envía solo los nombres y el estado o el tiempo, según el evento.
 
@@ -50,7 +61,17 @@ Los flujos y las últimas 200 entradas se almacenan por puerto en `~/.cuyman/flo
 
 ### Conectar servicios
 
-Puedes copiar solicitudes simples desde **Mis colecciones**. Se copian URL, método, cabeceras y cuerpo con los valores del entorno ya resueltos. Esta copia es independiente de cambios posteriores. No incluye scripts, archivos ni autorización automática. Usa `{{previousStatus}}` y `{{previousOutput}}` en el siguiente paso HTTP. En Bash usa `"$CUYMAN_PREVIOUS_STATUS"` y `"$CUYMAN_PREVIOUS_OUTPUT"`. La salida transferida está limitada a 8192 caracteres.
+Cada tarjeta muestra las variables que necesita o las que faltan. Selecciona el paso para ver dónde se usa cada nombre y qué otros pasos consumen sus resultados. **Mis colecciones** copia solicitudes simples conservando las plantillas de URL, cabeceras y cuerpo. Se excluyen scripts, archivos y autorización automática. Las copias antiguas que ya tienen valores sustituidos requieren copiar de nuevo la solicitud para recuperar los nombres.
+
+1. Escribe `{{baseUrl}}/usuarios/{{id}}` en el destino HTTP. Para Bash, usa por ejemplo `"$CUYMAN_VAR_id"`. La detección de Bash reconoce referencias escritas literalmente con el prefijo `CUYMAN_VAR_`.
+2. En **Variables del paso** asigna a `baseUrl` un valor fijo o una copia del entorno, la colección o las variables globales. Los cambios posteriores en el entorno no modifican la copia.
+3. En `id` elige un paso anterior y **Campo JSON**. Si devuelve `{"cliente":{"id":1}}`, escribe `cliente.id`. También se admiten índices como `datos.0.id`, el código de estado y la salida de texto.
+
+Solo se ofrecen pasos presentes en todas las rutas que llegan al destino. Puedes guardar un flujo incompleto sin horario. Antes de ejecutar o programar, completa las asignaciones. Si en ejecución falta un campo JSON se toma la rama de error sin enviar la solicitud de destino.
+
+Para el paso inmediatamente anterior puedes usar `{{previousStatus}}` y `{{previousOutput}}` en HTTP, o `"$CUYMAN_PREVIOUS_STATUS"` y `"$CUYMAN_PREVIOUS_OUTPUT"` en Bash. El texto transferido se limita a 8192 caracteres. La extracción JSON de HTTP admite respuestas completas hasta 24 MiB acumulados por ejecución.
+
+![Variables vinculadas a un entorno y a un campo JSON del paso anterior](docs/variables.png)
 
 **Bash ejecuta comandos reales con los permisos de tu usuario.** Revisa las dos ramas. La ejecución local usa `/bin/bash` sin perfiles y con un entorno reducido. El directorio predeterminado es la carpeta personal. Los comandos no forman parte de MCP ni de las exportaciones Postman. Solo se permiten grafos sin ciclos y con todos los pasos conectados.
 
@@ -190,6 +211,7 @@ Las pruebas usan `node:test` y un puerto temporal local. El empaquetado usa Pyth
 | `server.js`, `http.js`, `demo.js` | Cliente HTTP y API de prueba |
 | `cli.js`, `mcp.js`, `client.js` | Terminal, servidor MCP y ejecución compartida |
 | `workflows.js`, `public/flows.js` | Programador, historial, avisos y canvas |
+| `scheduler.js`, `background.js`, `public/flow-vars.js` | Agente de macOS y dependencias de variables |
 | `public/model.js`, `public/transport.js` | Solicitudes, archivos, cURL y formatos de Postman |
 | `public/app.js` | Editor, datos locales y ejecución por fases |
 | `scripts.js`, `script-worker.js` | Intérprete aislado y funciones de compatibilidad |

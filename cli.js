@@ -13,6 +13,7 @@ const usage = `CuyMan · Cliente HTTP y ejecutor de colecciones Postman
   cuyman run colección.json [-r nombre] [-e entorno.json] [--scripts]
   cuyman export [MÉTODO] URL [opciones] > colección.postman_collection.json
   cuyman serve [--port 4177] [--open]
+  cuyman background install|status|uninstall
   cuyman mcp [--dir directorio] [--allow-scripts]
 
   -X, --method MÉTODO      Método HTTP
@@ -92,7 +93,11 @@ async function main() {
   const {values:v,positionals:args} = parseArgs({options,allowPositionals:true})
   if (v.version) return console.log((await load(new URL('package.json',import.meta.url))).version)
   if (v.help || !args.length || args[0] === 'help') return console.log(usage)
-  const command = ['serve','mcp','list','run','export','request'].includes(args[0]) ? args.shift() : 'request'
+  const command = ['serve','mcp','list','run','export','request','background'].includes(args[0]) ? args.shift() : 'request'
+  if (command==='background') {
+    const {background}=await import('./background.js')
+    return background(...args)
+  }
   if (command === 'mcp') {
     if (args.length) throw new Error('Uso: cuyman mcp [--dir directorio] [--allow-scripts]')
     const {startMcp} = await import('./mcp.js')

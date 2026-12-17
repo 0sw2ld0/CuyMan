@@ -5,6 +5,7 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { Cron } from 'croner'
 import { methods } from './public/model.js'
+import { dependencies, resolveInputs } from './public/flow-vars.js'
 import { single, runCollection } from './client.js'
 
 const preview = value => String(value ?? '').slice(0,8192)
@@ -68,7 +69,7 @@ export function validateFlow(flow) {
       if (n.threshold != null && (!Number.isInteger(n.threshold) || n.threshold<0 || n.threshold>3600000)) {
         throw new Error('El umbral debe ser un número entero de milisegundos. Usa 0 para desactivarlo.')
       }
-      if (!methods.includes(n.method) || typeof n.url !== 'string' || !/^https?:\/\//i.test(n.url) ||
+      if (!methods.includes(n.method) || typeof n.url !== 'string' || !/^(https?:\/\/|{{[^{}]+}})/i.test(n.url) ||
           typeof n.body !== 'string' || typeof n.headers !== 'string') throw new Error('Revisa la solicitud de ' + n.name)
       const h = JSON.parse(n.headers || '{}')
       if (!h || Array.isArray(h) || typeof h !== 'object' || Object.values(h).some(v=>typeof v !== 'string')) throw new Error('Usa un objeto JSON de cabeceras con valores de texto.')
@@ -89,15 +90,26 @@ export function validateFlow(flow) {
   }
   visit(flow.entry)
   if (visited.size !== nodes.size) throw new Error('Conecta todos los pasos con el inicio o elimina los que no uses.')
+  if (flow.enabled) checkInputs(flow)
   schedule(flow)?.stop()
   return nodes
 }
 
-function bash(node, previous, signal) {
+function checkInputs(flow) {
+  const plan=dependencies(flow)
+  for (const n of flow.nodes) {
+    const {missing}=plan.get(n.id)
+    if (missing.length) throw new Error(n.name+' · Faltan variables: '+missing.map(m=>m.key).join(', '))
+  }
+  return plan
+}
+
+function bash(node, previous, signal, vars) {
   return new Promise(resolve=>{
     const sub = spawn('/bin/bash',['--noprofile','--norc','-o','pipefail','-c',node.command],{
       cwd:node.cwd || homedir(),detached:true,stdio:['ignore','pipe','pipe'],
-      env:{PATH:process.env.PATH,HOME:homedir(),LANG:process.env.LANG || 'en_US.UTF-8',
+      env:{...Object.fromEntries(Object.entries(vars).map(([k,v])=>['CUYMAN_VAR_'+k,v.replaceAll('\0','')])),
+        PATH:process.env.PATH,HOME:homedir(),LANG:process.env.LANG || 'en_US.UTF-8',
         CUYMAN_PREVIOUS_OUTPUT:previous.output.replaceAll('\0',''),CUYMAN_PREVIOUS_STATUS:String(previous.status)}
     })
     let stdout = '', stderr = ''
@@ -118,14 +130,13 @@ function bash(node, previous, signal) {
   })
 }
 
-async function httpStep(n,previous,timeout,signal) {
+async function httpStep(n,vars,timeout,signal) {
   const body = ['GET','HEAD'].includes(n.method) ? undefined : n.body
   const c = single({method:n.method,url:n.url,headers:JSON.parse(n.headers || '{}'),body})
   let result
-  const vars = {previousOutput:previous.output,previousStatus:previous.status}
   await runCollection(c,{vars,timeout:Math.min(timeout,120),signal},r=>{
     const text = r.error ?? Buffer.from(r.data,'base64').toString('utf8')
-    result={ok:r.ok,status:r.status ?? -1,ms:r.ms,output:preview(text),details:{
+    result={ok:r.ok,status:r.status ?? -1,ms:r.ms,output:preview(text),jsonText:text,details:{
       response:{status:r.status,reason:r.reason,bytes:r.size,headers:r.headers?.map(([k,v])=>[k,sensitive.test(k)?'***':v]),
         body:n.recordBody === false ? undefined : bodyLog(text),error:r.error}}}
   })
@@ -134,24 +145,39 @@ async function httpStep(n,previous,timeout,signal) {
 
 export async function executeFlow(flow,signal,emit) {
   const nodes = validateFlow(flow)
+  const plan=checkInputs(flow), results=new Map()
+  const jsonSources=new Set([...plan.values()].flatMap(p=>p.needs.filter(i=>i.binding?.field==='json').map(i=>i.binding.from)))
+  let jsonBytes=0
   let next = flow.entry, failed = false
   let previous = {status:'',output:''}
   while (next && !signal.aborted) {
     const n = nodes.get(next)
     const started = Date.now()
     const clock = performance.now()
-    const replace = v=>v.replace(/{{\s*(previousOutput|previousStatus)\s*}}/g,(_,key)=>
-      key === 'previousOutput' ? previous.output : String(previous.status))
-    const request = n.type === 'http' ? {method:n.method,url:publicUrl(replace(n.url)),
-      headers:redact(Object.fromEntries(Object.entries(JSON.parse(n.headers || '{}')).map(([k,v])=>[k,replace(v)]))),
-      body:n.recordBody === false || ['GET','HEAD'].includes(n.method) ? undefined : bodyLog(replace(n.body))} : undefined
+    let request
     emit('start',n)
     const deadline = AbortSignal.timeout(flow.timeout*1000)
     const step = AbortSignal.any([signal,deadline])
     try {
-      previous = n.type === 'bash' ? await bash(n,previous,step) : await httpStep(n,previous,flow.timeout,step)
+      const vars=resolveInputs(plan.get(n.id).needs,results,previous)
+      if (n.type==='http') {
+        const replace=v=>v.replace(/{{\s*([^{}]+?)\s*}}/g,(_,key)=>sensitive.test(key)?'***':vars[key])
+        request={method:n.method,url:publicUrl(replace(n.url)),
+          headers:redact(Object.fromEntries(Object.entries(JSON.parse(n.headers || '{}')).map(([k,v])=>[replace(k),replace(v)]))),
+          body:n.recordBody === false || ['GET','HEAD'].includes(n.method) ? undefined : bodyLog(replace(n.body))}
+        previous=await httpStep(n,vars,flow.timeout,step)
+      } else previous=await bash(n,previous,step,vars)
     } catch (e) { previous={ok:false,status:-1,output:preview(e.message)} }
     if (deadline.aborted) previous = {...previous,ok:false,status:-1,output:'Tiempo de espera agotado.'}
+    const {status,output,jsonText}=previous
+    delete previous.jsonText
+    const saved={status,output}
+    if (jsonSources.has(n.id) && jsonText!=null) {
+      jsonBytes+=Buffer.byteLength(jsonText)
+      if (jsonBytes>24*1024*1024) throw new Error('Se superaron 24 MiB de respuestas enlazadas.')
+      saved.jsonText=jsonText
+    }
+    results.set(n.id,saved)
     previous.started = started
     previous.ms ??= Math.max(1,Math.round(performance.now()-clock))
     previous.details = {...previous.details,request,timeout:n.type==='http'?Math.min(flow.timeout,120):flow.timeout,
@@ -207,6 +233,7 @@ export function workflows({dir=join(homedir(),'.cuyman'),port,notify=macNotifica
     }
   }
   function launch(flow,source) {
+    checkInputs(flow)
     const run = randomUUID()
     if (running.has(flow.id)) {
       if (source==='cron') return record(flow,run,source,'skipped')

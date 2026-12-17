@@ -1,0 +1,75 @@
+// El editor y el ejecutor comparten las mismas reglas de dependencias.
+export function requirements(n) {
+  const keys=new Map()
+  function add(key,field) {
+    if (!keys.has(key)) keys.set(key,new Set())
+    keys.get(key).add(field)
+  }
+  if (n.type==='bash') {
+    for (const [,key] of n.command.matchAll(/\$\{?CUYMAN_(PREVIOUS_OUTPUT|PREVIOUS_STATUS|VAR_[a-zA-Z0-9_]+)\b/g)) {
+      add(key==='PREVIOUS_OUTPUT'?'previousOutput':key==='PREVIOUS_STATUS'?'previousStatus':key.slice(4),'Bash')
+    }
+  } else {
+    function scan(text,field) {
+      for (const [,key] of text.matchAll(/{{\s*([^{}]+?)\s*}}/g)) add(key,field)
+    }
+    scan(n.url,'URL')
+    let headers
+    try { headers=Object.entries(JSON.parse(n.headers)).flat() } catch {}
+    for (const text of headers ?? [n.headers]) scan(String(text),'Cabeceras')
+    if (!['GET','HEAD'].includes(n.method)) scan(n.body,'Cuerpo')
+  }
+  return [...keys].map(([key,fields])=>({key,fields:[...fields],automatic:['previousOutput','previousStatus'].includes(key)}))
+}
+
+export function dependencies(flow) {
+  const nodes=new Map(flow.nodes.map(n=>[n.id,n]))
+  const parents=new Map(flow.nodes.map(n=>[n.id,[]]))
+  for (const n of flow.nodes) for (const dest of new Set([n.success,n.error])) parents.get(dest)?.push(n)
+  // Intersección de antecesores en todas las rutas, incluida la rama de error.
+  const memo=new Map()
+  function upstream(n) {
+    if (memo.has(n.id)) return memo.get(n.id)
+    memo.set(n.id,[])
+    if (n.id===flow.entry) return []
+    const paths=parents.get(n.id).map(p=>[p,...upstream(p)])
+    const shared=(paths[0]??[]).filter(p=>p!==n && paths.every(path=>path.includes(p)))
+    memo.set(n.id,shared)
+    return shared
+  }
+  return new Map(flow.nodes.map(n=>{
+    const sources=upstream(n)
+    const needs=requirements(n).map(item=>{
+      const {key,automatic}=item
+      const binding=Object.hasOwn(n.bindings??{},key)?n.bindings[key]:undefined
+      const provider=nodes.get(binding?.from)
+      const ready=automatic ? n.id!==flow.entry && parents.get(n.id).length>0 :
+        binding?.from ? sources.includes(provider) && (['status','output'].includes(binding.field) ||
+          binding.field==='json' && typeof binding.path==='string' && binding.path.trim()!=='') :
+        typeof binding?.value==='string' && binding.value!==''
+      const origin=automatic ? parents.get(n.id).map(p=>p.name).join(' / ') :
+        provider?.name ?? (typeof binding?.label==='string'?binding.label:'Valor fijo')
+      return {...item,binding,ready,origin}
+    })
+    return [n.id,{sources,needs,missing:needs.filter(i=>!i.ready)}]
+  }))
+}
+
+export function resolveInputs(needs,results,previous) {
+  return Object.fromEntries(needs.map(({key,automatic,binding:b})=>{
+    if (automatic) return [key,String(key==='previousOutput'?previous.output:previous.status)]
+    if (!b.from) return [key,b.value]
+    const result=results.get(b.from)
+    if (b.field==='status') return [key,String(result.status)]
+    if (b.field==='output') return [key,result.output]
+    try {
+      let value=JSON.parse(result.jsonText ?? result.output)
+      for (const field of b.path.trim().split('.')) {
+        if (!value || typeof value!=='object' || !Object.hasOwn(value,field)) throw new Error()
+        value=value[field]
+      }
+      if (value==null) throw new Error()
+      return [key,typeof value==='string'?value:JSON.stringify(value)]
+    } catch { throw new Error('No se pudo leer «'+b.path+'» para {{'+key+'}} en la respuesta de origen.') }
+  }))
+}

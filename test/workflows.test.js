@@ -83,3 +83,47 @@ test('persiste horario, datos de ejecución, avisa de inicio, lentitud y fin y e
   assert.equal(info.event.cron,f.cron)
   assert.equal(m.handle({action:'delete',id:f.id}).flows.length,0)
 })
+
+test('variables de HTTP y Bash, valores fijos, JSON, cabeceras y protección del historial',async t=>{
+  const serviceNode=await service(t)
+  const final={...serviceNode,id:'c',method:'POST',url:'{{baseUrl}}/{{id}}',headers:'{"X-Test":"{{token}}"}',body:'{"dato":"{{id}}"}',
+    bindings:{baseUrl:{value:serviceNode.url.split('/?')[0]},id:{from:'a',field:'json',path:'result'},token:{value:'confidencial'}}}
+  const middle={...shell('b','printf "%s" "$CUYMAN_VAR_id"'),bindings:{id:{from:'a',field:'json',path:'result'}},success:'c'}
+  const f=flow([{...serviceNode,success:'b'},middle,final])
+  const logs=[]
+  assert.equal(await executeFlow(f,new AbortController().signal,(s,n,d)=>{if(d) logs.push(d)}),'success')
+  assert.equal(logs[1].output,'ok')
+  assert.equal(logs[2].details.request.body.dato,'ok')
+  assert.equal(logs[2].details.request.headers['X-Test'],'***')
+  assert.match(logs[2].details.request.url,/\/ok$/)
+  final.bindings.id.path='inexistente'
+  const failed=[]
+  assert.equal(await executeFlow(f,new AbortController().signal,(s,n,d)=>failed.push(d)),'error')
+  assert.match(failed.at(-1).output,/inexistente/)
+  assert.equal(failed.at(-1).details.request,undefined)
+})
+
+test('las ramas deben garantizar el origen antes de programar o ejecutar',async()=>{
+  const a={...shell('a','printf 1'),success:'b',error:'c'}
+  const b={...shell('b','printf 2'),success:'c'}
+  const c={...shell('c','printf "%s" "$CUYMAN_VAR_numero"'),bindings:{numero:{from:'b',field:'output'}}}
+  const f=flow([a,b,c])
+  assert.throws(()=>validateFlow({...f,enabled:true}),/numero/)
+  let started=false
+  await assert.rejects(executeFlow(f,new AbortController().signal,()=>{started=true}),/numero/)
+  assert.equal(started,false)
+  c.bindings.numero.from='a'
+  validateFlow({...f,enabled:true})
+})
+
+test('el canvas detecta las ubicaciones de las variables y omite el cuerpo de GET',async()=>{
+  const {requirements,dependencies}=await import('../public/flow-vars.js')
+  const req={id:'api',type:'http',method:'POST',url:'{{ baseUrl }}/usuarios/{{id}}',
+    headers:'{"X-ID":"{{id}}","Authorization":"Bearer {{token}}"}',body:'{"id":"{{id}}","nombre":"{{nombre}}"}'}
+  const items=requirements(req)
+  assert.deepEqual(items.map(i=>i.key),['baseUrl','id','token','nombre'])
+  assert.deepEqual(items[1].fields,['URL','Cabeceras','Cuerpo'])
+  assert.deepEqual(requirements({...req,method:'GET'}).map(i=>i.key),['baseUrl','id','token'])
+  const first=shell('a','printf "%s" "$CUYMAN_PREVIOUS_STATUS"')
+  assert.equal(dependencies(flow([first])).get('a').missing[0].key,'previousStatus')
+})

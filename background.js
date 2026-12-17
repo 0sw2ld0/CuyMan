@@ -1,0 +1,121 @@
+import { spawnSync, execFileSync } from 'node:child_process'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:net'
+import { once } from 'node:events'
+import { dirname, join } from 'node:path'
+import { setTimeout as wait } from 'node:timers/promises'
+import { connectScheduler, dataDir, label, plist, ports } from './scheduler.js'
+
+export function stageRuntime(dir) {
+  // No depender del acceso de launchd a Documentos ni del directorio de desarrollo.
+  for (const name of ['package.json','scheduler.js','workflows.js','client.js','http.js','scripts.js',
+    'public/model.js','public/flow-vars.js','public/runner.js','public/transport.js','node_modules/croner']) {
+    cpSync(new URL(name,import.meta.url),join(dir,name),{recursive:true})
+  }
+  execFileSync(process.execPath,['--input-type=module','-e',"await import('./scheduler.js')"],{cwd:dir})
+}
+
+export function definition(runtime) {
+  const escape=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict>
+<key>Label</key><string>${label}</string>
+<key>ProgramArguments</key><array>
+<string>${escape(process.execPath)}</string><string>${escape(join(runtime,'scheduler.js'))}</string>
+</array>
+<key>EnvironmentVariables</key><dict>
+<key>PATH</key><string>${escape(dirname(process.execPath))}:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+</dict>
+<key>RunAtLoad</key><true/>
+<key>KeepAlive</key><true/>
+<key>ThrottleInterval</key><integer>10</integer>
+</dict></plist>
+`
+}
+
+async function inspect() {
+  for (const port of ports) {
+    const {running,warning}=await connectScheduler(port).handle({action:'status'})
+    if (running.length) throw new Error('Espera a que terminen los flujos en '+port+'.')
+    if (warning) console.warn(port+' · '+warning)
+  }
+}
+
+export async function background(action,...extra) {
+  if (process.platform!=='darwin') throw new Error('El agente de inicio de sesión requiere macOS.')
+  if (extra.length || !['install','uninstall','status'].includes(action)) throw new Error('Uso: cuyman background install|status|uninstall')
+  const domain='gui/'+process.getuid(), target=domain+'/'+label
+  const runtime=join(dataDir,'cron-runtime')
+  const loaded=()=>spawnSync('/bin/launchctl',['print',target],{stdio:'ignore'}).status===0
+  const ctl=(...args)=>execFileSync('/bin/launchctl',args)
+  const installed=existsSync(plist)
+  if (action==='status') {
+    if (!installed) return console.log('Cron local · Agente sin instalar.')
+    if (!loaded()) throw new Error('Agente instalado e inactivo. Ejecuta cuyman background install.')
+    for (const port of ports) {
+      const {next,running,warning}=await connectScheduler(port).handle({action:'status'})
+      console.log('Segundo plano activo · '+port+' · '+Object.keys(next).length+' horarios · '+running.length+' en ejecución')
+      if (warning) console.warn(warning)
+    }
+    return
+  }
+  if (action==='uninstall' && !installed) return console.log('Agente sin instalar.')
+  const locks=[]
+  let staging, keepBackup=false
+  try {
+    for (const port of ports) {
+      const lock=createServer(socket=>socket.destroy())
+      lock.listen(port,'127.0.0.1')
+      try { await once(lock,'listening') }
+      catch { throw new Error('Cierra el servidor de CuyMan y la extensión de VS Code. Puerto ocupado: '+port) }
+      locks.push(lock)
+    }
+    const previous=installed && readFileSync(plist)
+    if (installed && !previous.toString().includes(label)) throw new Error('El archivo de inicio existente no pertenece a CuyMan.')
+    if (loaded()) await inspect()
+    if (action==='uninstall') {
+      if (loaded()) ctl('bootout',target)
+      unlinkSync(plist)
+      console.log('Inicio automático desactivado. Se conservan los flujos y el historial.')
+      return
+    }
+    mkdirSync(dirname(plist),{recursive:true})
+    mkdirSync(dataDir,{recursive:true,mode:0o700})
+    if (existsSync(runtime) && (!existsSync(join(runtime,'scheduler.js')) ||
+      JSON.parse(readFileSync(join(runtime,'package.json'),'utf8')).name!=='cuyman')) {
+      throw new Error('El directorio del agente ya está ocupado por otra aplicación.')
+    }
+    staging=mkdtempSync(join(dataDir,'install-'))
+    const next=join(staging,'next'), backup=join(staging,'backup')
+    stageRuntime(next)
+    const file=join(staging,'agent.plist')
+    writeFileSync(file,definition(runtime),{mode:0o600})
+    execFileSync('/usr/bin/plutil',['-lint',file])
+    const active=loaded()
+    if (active) ctl('bootout',target)
+    try {
+      if (existsSync(runtime)) renameSync(runtime,backup)
+      renameSync(next,runtime)
+      renameSync(file,plist)
+      ctl('bootstrap',domain,plist)
+      for (let i=0;i<50;i++) {
+        try { await connectScheduler(4177).handle({action:'status'}); break }
+        catch (e) { if (i===49) throw e; await wait(120) }
+      }
+    } catch (error) {
+      keepBackup=true
+      if (loaded()) ctl('bootout',target)
+      if (!existsSync(next)) renameSync(runtime,next)
+      if (existsSync(backup)) renameSync(backup,runtime)
+      if (previous) writeFileSync(plist,previous,{mode:0o600})
+      else if (existsSync(plist)) unlinkSync(plist)
+      if (active) ctl('bootstrap',domain,plist)
+      keepBackup=false
+      throw error
+    }
+    console.log('Cron activo en segundo plano. Se iniciará al entrar en tu sesión de macOS.')
+  } finally {
+    for (const lock of locks) lock.close()
+    if (staging && !keepBackup) rmSync(staging,{recursive:true,force:true})
+  }
+}

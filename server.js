@@ -5,7 +5,7 @@ import { pathToFileURL } from 'node:url'
 import { spawn } from 'node:child_process'
 import { createDemo } from './demo.js'
 import { runScripts } from './scripts.js'
-import { workflows } from './workflows.js'
+import { schedulerFor } from './scheduler.js'
 import { installExtension, packagePath } from './vscode.js'
 import { readBody, send } from './http.js'
 export { send } from './http.js'
@@ -15,7 +15,7 @@ const assets = new Map(Object.entries({
   'index.html': 'text/html', 'app.js': 'text/javascript', 'model.js': 'text/javascript',
   'icons.js': 'text/javascript', 'style.css': 'text/css', 'icon.png': 'image/png',
   'transport.js': 'text/javascript', 'runner.js': 'text/javascript',
-  'flows.js':'text/javascript', 'flows.css':'text/css'
+  'flows.js':'text/javascript', 'flows.css':'text/css', 'flow-vars.js':'text/javascript'
 }))
 
 export function createServer({ embedKey, workflowOptions } = {}) {
@@ -46,7 +46,7 @@ export function createServer({ embedKey, workflowOptions } = {}) {
         if (url.pathname === '/flows') {
           if (req.headers['sec-fetch-site'] !== 'same-origin') return reply(403,{error:'Abre Flujos desde CuyMan.'})
           const command = JSON.parse((await readBody(req, 2*MiB)).toString())
-          return reply(200,scheduler.handle(command))
+          return reply(200,await scheduler.handle(command))
         }
         if (url.pathname === '/install-vscode') {
           if (embedKey) return reply(403, { error: 'Ya estás en VS Code.' })
@@ -97,7 +97,7 @@ export function createServer({ embedKey, workflowOptions } = {}) {
     }
   })
   server.on('listening',()=>{
-    scheduler = workflows({port:server.address().port,...workflowOptions})
+    scheduler = schedulerFor(server.address().port,workflowOptions)
   })
   server.stopFlows = () => scheduler?.close()
   server.on('close',server.stopFlows)

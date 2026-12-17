@@ -86,3 +86,12 @@
   .flowMode header [data-act=theme] {display:inline-flex}
   .flowMode header [data-act=import],.flowMode header [data-act=export] {display:none}
 }
+.wfNeeds { margin:0 13px; height:22px; color:var(--mid); font:11px/16px var(--mono) }
+#wfVars { background:var(--side); border:1px solid var(--line); border-radius:9px; padding:12px; margin-top:12px; font-size:12px }
+#wfVars p { margin:6px 0 0 }
+.wfInput { border-top:1px solid var(--line); margin-top:9px; padding-top:9px; display:grid; grid-template-columns:minmax(0,1fr); gap:6px }
+.wfInput>div { display:flex; justify-content:space-between; gap:8px }
+.wfInput code { color:var(--purple); overflow-wrap:anywhere }
+.wfInput small { color:var(--mid); overflow-wrap:anywhere; font-size:11px }
+#wfEdit .wfInput select,#wfEdit .wfInput input { width:100%; min-width:0 }
+.wfMissing { display:block; white-space:normal; text-align:left; font-size:12px; margin-top:8px; padding:5px 0; overflow-wrap:anywhere }
