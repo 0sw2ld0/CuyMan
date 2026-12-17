@@ -45,6 +45,7 @@ function activate(context) {
     }))
 }
 function deactivate() {
+  server?.stopFlows()
   server?.close()
   server?.closeAllConnections()
 }

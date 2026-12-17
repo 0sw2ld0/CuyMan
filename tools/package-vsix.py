@@ -14,6 +14,7 @@ for name in ['extension.cjs', 'package.json', 'README.md']:
     entries['extension/' + name] = root / 'vscode' / name
 entries['extension/LICENSE.txt'] = root / 'LICENSE'
 for name in ['package.json', 'server.js', 'http.js', 'script-http.js', 'demo.js', 'scripts.js', 'script-worker.js', 'vscode.js',
+             'workflows.js', 'client.js', 'public/flows.js', 'public/flows.css',
              'public/app.js', 'public/runner.js', 'public/transport.js', 'public/model.js', 'public/icons.js',
              'public/index.html', 'public/style.css', 'public/icon.png']:
     entries['extension/app/' + name] = root / name
@@ -30,6 +31,7 @@ def include(package):
 
 include('quickjs-emscripten')
 include('chai')
+include('croner')
 for name in sorted(required):
     meta = packages[name]
     folder = root / name

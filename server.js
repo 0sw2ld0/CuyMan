@@ -5,6 +5,7 @@ import { pathToFileURL } from 'node:url'
 import { spawn } from 'node:child_process'
 import { createDemo } from './demo.js'
 import { runScripts } from './scripts.js'
+import { workflows } from './workflows.js'
 import { installExtension, packagePath } from './vscode.js'
 import { readBody, send } from './http.js'
 export { send } from './http.js'
@@ -13,13 +14,15 @@ const MiB = 1024 * 1024
 const assets = new Map(Object.entries({
   'index.html': 'text/html', 'app.js': 'text/javascript', 'model.js': 'text/javascript',
   'icons.js': 'text/javascript', 'style.css': 'text/css', 'icon.png': 'image/png',
-  'transport.js': 'text/javascript', 'runner.js': 'text/javascript'
+  'transport.js': 'text/javascript', 'runner.js': 'text/javascript',
+  'flows.js':'text/javascript', 'flows.css':'text/css'
 }))
 
-export function createServer({ embedKey } = {}) {
+export function createServer({ embedKey, workflowOptions } = {}) {
   const token = randomBytes(32).toString('hex')
   const demo = createDemo()
-  return http.createServer(async (req, res) => {
+  let scheduler
+  const server = http.createServer(async (req, res) => {
     const origin = 'http://127.0.0.1:' + req.socket.localPort
     res.setHeader('Cache-Control', 'no-store')
     res.setHeader('X-Content-Type-Options', 'nosniff')
@@ -35,10 +38,15 @@ export function createServer({ embedKey } = {}) {
         return reply(403, { error: 'Origen inválido' })
       }
       const url = new URL(req.url, origin)
-      if (['/send','/scripts','/install-vscode'].includes(url.pathname) && req.method === 'POST') {
+      if (['/send','/scripts','/install-vscode','/flows'].includes(url.pathname) && req.method === 'POST') {
         const binary = url.pathname === '/send' && req.headers['content-type'] === 'application/octet-stream'
         if (req.headers.origin !== origin || req.headers['x-cuyman'] !== token || (!binary && req.headers['content-type'] !== 'application/json')) {
           return reply(403, { error: 'Sesión inválida. Recarga CuyMan.' })
+        }
+        if (url.pathname === '/flows') {
+          if (req.headers['sec-fetch-site'] !== 'same-origin') return reply(403,{error:'Abre Flujos desde CuyMan.'})
+          const command = JSON.parse((await readBody(req, 2*MiB)).toString())
+          return reply(200,scheduler.handle(command))
         }
         if (url.pathname === '/install-vscode') {
           if (embedKey) return reply(403, { error: 'Ya estás en VS Code.' })
@@ -88,11 +96,22 @@ export function createServer({ embedKey } = {}) {
       if (!res.destroyed) reply(400, { error: error.message })
     }
   })
+  server.on('listening',()=>{
+    scheduler = workflows({port:server.address().port,...workflowOptions})
+  })
+  server.stopFlows = () => scheduler?.close()
+  server.on('close',server.stopFlows)
+  return server
 }
 
 export function startServer(port = Number(process.env.CUYMAN_PORT || 4177), open = false) {
   if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error('Puerto inválido.')
   const server = createServer()
+  for (const signal of ['SIGINT','SIGTERM']) process.once(signal,()=>{
+    server.stopFlows()
+    server.close()
+    server.closeAllConnections()
+  })
   server.on('error', e => {
     console.error(e.code === 'EADDRINUSE' ? 'Puerto ocupado. Si CuyMan ya está abierto, usa su ventana de Terminal. Puedes elegir otro puerto con CUYMAN_PORT.' : e.message)
     process.exitCode = 1

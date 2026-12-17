@@ -1,0 +1,382 @@
+import {uid,methods,prepare} from './model.js'
+
+const $ = selector=>document.querySelector(selector)
+const states = {start:'Inicio',success:'Correcto',error:'Error',cancelled:'Cancelado',skipped:'Omitido'}
+const time = date => new Date(date).toLocaleString('es-PE',{dateStyle:'short',timeStyle:'medium'})
+const title = n=>n.type==='http' ? n.method : 'Bash'
+
+export function setupFlows({db,dialog,notify,esc,icon,environment}) {
+  const root=$('#flows')
+  let saved=[], events=[], current, selected, dirty=false, link, connecting=false, pending=false
+  let status={running:[],next:{},zone:Intl.DateTimeFormat().resolvedOptions().timeZone}
+  const option=(key,label,value)=>`<option value="${esc(key)}" ${key===value?'selected':''}>${esc(label)}</option>`
+  const node = id=>current.nodes.find(n=>n.id===id)
+  const button=(id,glyph,text,cls='outline')=>`<button id="${id}" class="${cls}">${icon(glyph)}${text}</button>`
+  async function api(action,extra={}) {
+    const res = await fetch('/flows',{method:'POST',headers:{'Content-Type':'application/json',
+      'X-CuyMan':$('meta[name=cuyman]').content},body:JSON.stringify({action,...extra})})
+    const result = await res.json()
+    if (result.error) throw new Error(result.error)
+    return result
+  }
+  function apply(data,initial=false) {
+    if (data.flows) saved=data.flows
+    const ids = new Set(events.map(e=>e.id))
+    const fresh = data.events.filter(e=>!ids.has(e.id))
+    status = data
+    events=[...fresh,...events].slice(0,200)
+    const announcements = fresh.filter(e=>!e.node || e.slow || e.state==='error')
+    if (!initial && announcements.length) {
+      const text=announcements.reverse().map(description).join(' · ')
+      notify(text)
+    }
+    const last=events.find(e=>e.slow || !e.node)
+    $('#flowActivity').hidden=!last
+    if (last) $('#flowActivity').textContent=description(last)
+    if (!root.hidden && current) refresh()
+  }
+  function description(e) {
+    return (e.slow ? 'Servicio lento · '+e.ms+' ms > '+e.threshold+' ms' : states[e.state])+' · '+e.name+(e.step?' / '+e.step:'')
+  }
+  async function poll() {
+    if (pending) return
+    pending=true
+    try {
+      const data=await api('status',{since:events[0]?.id})
+      apply(data,!connecting)
+      connecting=true
+    } catch (e) {
+      if (connecting && !root.hidden) notify(e.message)
+      connecting=false
+    } finally { pending=false }
+  }
+  poll()
+  setInterval(poll,2000)
+  const make=(type,x=60,y=110)=>({id:uid(),type,x,y,success:'',error:'',
+    ...(type==='bash' ? {name:'Tarea Bash',command:'printf "Hola desde CuyMan\\n"',cwd:''} :
+      {name:'Consultar API',method:'GET',url:location.origin+'/api/uuid',headers:'{}',body:'',threshold:1000,slowAsError:false,recordBody:true})})
+  function create(example) {
+    const start=make(example?'http':'bash',46,152)
+    const nodes=[start]
+    if (example) {
+      const a=make('bash',384,43),b=make('bash',384,262)
+      Object.assign(a,{name:'Registrar respuesta',command:'printf "HTTP %s\\n" "$CUYMAN_PREVIOUS_STATUS"'})
+      Object.assign(b,{name:'Registrar incidencia',command:'printf "Fallo HTTP %s\\n" "$CUYMAN_PREVIOUS_STATUS" >&2'})
+      start.success=a.id
+      start.error=b.id
+      nodes.push(a,b)
+    }
+    return {id:uid(),name:example?'Monitor de API':'Nuevo flujo',entry:start.id,nodes,zone:status.zone,
+      timeout:30,enabled:false,cron:'*/15 * * * *',mac:status.mac!==false}
+  }
+  function load(flow) {
+    current=structuredClone(flow)
+    selected=current.entry
+    link=null
+    dirty=false
+    render()
+  }
+  function mark() {
+    dirty=true
+    $('#wfDirty').hidden=false
+  }
+  function switchTo(flow) {
+    if (dirty) dialog('Descartar cambios','<p>Los cambios sin guardar de este flujo se perderán.</p>','Descartar',()=>load(flow))
+    else load(flow)
+  }
+  async function open() {
+    try {
+      apply(await api('list'),true)
+      $('#work').hidden=true
+      root.hidden=false
+      document.body.classList.add('flowMode')
+      $('#showFlows').classList.add('chosen')
+      $('#showHttp').classList.remove('chosen')
+      if (!current) load(saved[0] ?? create(true))
+      else refresh()
+    } catch(e) {notify(e.message)}
+  }
+  $('#showFlows').onclick=$('#flowActivity').onclick=open
+  $('#showHttp').onclick=()=>{
+    $('#work').hidden=false
+    root.hidden=true
+    document.body.classList.remove('flowMode')
+    $('#showFlows').classList.remove('chosen')
+    $('#showHttp').classList.add('chosen')
+  }
+  function render() {
+    root.innerHTML=`<div class="wfBar">
+      <select id="wfPick" aria-label="Flujo">${[...saved.filter(f=>f.id!==current.id),current].map(f=>option(f.id,f.name,current.id)).join('')}</select>
+      ${button('wfNew','plus','Nuevo','')}<span class="divider"></span>
+      <input id="wfName" aria-label="Nombre del flujo" value="${esc(current.name)}" maxlength="100"><b id="wfDirty" hidden>•</b>
+      <span class="grow"></span>${button('wfDelete','trash','','square')}${button('wfCron','clock','Programar')}
+      ${button('wfSave','save','Guardar')}${button('wfRun','send','Ejecutar','primary')}</div>
+      <div id="wfInfo"></div>
+      <div class="wfMain">
+        <div class="wfPane">
+          <div class="wfTools">${button('wfHttp','plus','HTTP')}${button('wfBash','plus','Bash')}
+            <span id="wfHint"></span><span class="grow"></span>${button('wfArrange','layers','Ordenar','')}</div>
+          <div id="wfScroll"><div id="wfCanvas"></div></div>
+        </div>
+        <section id="wfEdit"></section>
+      </div>
+      <div class="wfHistory"><div><strong>Historial de ejecución</strong> <small id="wfCount"></small>
+        <span class="grow"></span><span>Selecciona un paso para ver los detalles</span></div>
+        <div id="wfEvents"></div></div>`
+    $('#wfPick').onchange=e=>{
+      const match=saved.find(f=>f.id===e.target.value)
+      e.target.value=current.id
+      if(match) switchTo(match)
+    }
+    $('#wfNew').onclick=()=>switchTo(create(false))
+    $('#wfName').oninput=e=>{current.name=e.target.value;mark()}
+    $('#wfSave').onclick=()=>save(false)
+    $('#wfRun').onclick=()=>status.running.includes(current.id)?command('stop'):save(true)
+    $('#wfCron').onclick=cron
+    $('#wfDelete').title='Eliminar flujo'
+    $('#wfDelete').onclick=()=>dialog('Eliminar flujo','<p>Se eliminará este flujo y se detendrá su programación.</p>','Eliminar',()=>{command('delete')})
+    $('#wfHttp').onclick=()=>add('http')
+    $('#wfBash').onclick=()=>add('bash')
+    $('#wfArrange').onclick=arrange
+    draw(); inspector(); refresh()
+  }
+  async function command(action) {
+    try {
+      const data=await api(action,{id:current.id})
+      apply(data)
+      if (action==='delete') load(saved[0] ?? create(false))
+    } catch (e) {notify(e.message)}
+  }
+  async function commit(run) {
+    try {
+      const data=await api('save',{flow:current})
+      apply(data)
+      dirty=false
+      $('#wfDirty').hidden=true
+      $('#wfPick').selectedOptions[0].textContent=current.name
+      if (run) await command('run')
+      else notify(current.enabled?'Programación guardada':'Flujo guardado')
+    } catch (e) {notify(e.message)}
+  }
+  function save(run) {
+    const shell = current.nodes.filter(n=>n.type==='bash')
+    if ((run || current.enabled) && shell.length) {
+      dialog(run?'Ejecutar flujo':'Activar programación',`<p>Bash se ejecutará con tu usuario en esta Mac. Revisa los comandos y las dos rutas antes de continuar.</p>
+        ${shell.map(n=>`<div><b>${esc(n.name)}</b><pre class="wfPreview">${esc(n.command)}</pre></div>`).join('')}
+        <p>${current.enabled?'Cron activo · '+esc(current.cron)+' · '+esc(current.zone):'Ejecución manual'}</p>`,run?'Guardar y ejecutar':'Guardar y activar',()=>{commit(run)})
+    } else commit(run)
+  }
+  function cron() {
+    dialog('Programar con cron',`<label class="wfCheck"><input type="checkbox" id="cronOn" ${current.enabled?'checked':''}>Activar horario</label>
+      <label>Expresión cron<input id="cronExpr" value="${esc(current.cron)}" required></label>
+      <p>Minuto · Hora · Día del mes · Mes · Día de la semana</p>
+      <div class="menu">${[['*/5 * * * *','Cada 5 min'],['0 * * * *','Cada hora'],['0 9 * * 1-5','Lun–vie 9:00']].map(([v,t])=>`<button type="button" class="outline" data-cron="${v}">${t}</button>`).join('')}</div>
+      <label>Zona horaria<input id="cronZone" value="${esc(current.zone)}" required></label>
+      <label>Tiempo máximo por paso en segundos (HTTP hasta 120)<input type="number" min="1" max="3600" required id="cronTimeout" value="${current.timeout}"></label>
+      <label class="wfCheck"><input type="checkbox" id="cronMac" ${current.mac?'checked':''} ${status.mac?'':'disabled'}>Notificaciones de macOS</label>
+      <p>Guarda el flujo para aplicar los cambios. Mantén activo el servidor de CuyMan. Se omiten ejecuciones simultáneas del mismo flujo.</p>`,'Aplicar',()=>{
+        Object.assign(current,{enabled:$('#cronOn').checked,cron:$('#cronExpr').value.trim(),zone:$('#cronZone').value.trim(),
+          timeout:$('#cronTimeout').valueAsNumber,mac:$('#cronMac').checked})
+        mark();refresh()
+      })
+    document.querySelectorAll('[data-cron]').forEach(b=>b.onclick=()=>{$('#cronExpr').value=b.dataset.cron;$('#cronOn').checked=true})
+  }
+  function add(type) {
+    const from=node(selected)
+    const n=make(type,Math.min(7900,from.x+300),from.y)
+    if (!from.success) from.success=n.id
+    else if (!from.error) {from.error=n.id;n.y=Math.min(7900,n.y+170)}
+    while (current.nodes.some(p=>p.x===n.x && p.y===n.y) && n.y<7800) n.y+=166
+    current.nodes.push(n)
+    selected=n.id
+    link=null
+    mark();draw();inspector()
+    $('.wfNode.selected').scrollIntoView({block:'nearest',inline:'nearest'})
+  }
+  function arrange() {
+    let row=0
+    const seen=new Set()
+    function place(n,depth) {
+      if (!n || seen.has(n.id)) return
+      seen.add(n.id)
+      n.x=Math.min(7950,40+depth*305)
+      n.y=Math.min(7950,40+row*162)
+      if (n.success || n.error) {
+        place(node(n.success),depth+1)
+        place(node(n.error),depth+1)
+      } else row++
+    }
+    place(node(current.entry),0)
+    current.nodes.forEach(n=>place(n,0))
+    mark();draw()
+  }
+  function edges() {
+    const svg=$('#wfLines')
+    const paths=[]
+    for (const n of current.nodes) for (const route of ['success','error']) {
+      const dest=node(n[route])
+      if (!dest) continue
+      const x=n.x+226,y=n.y+(route==='success'?89:117),a=dest.x-4,b=dest.y+63
+      const d=Math.max(40,Math.abs(a-x)*.45)
+      paths.push(`<path class="${route}" d="M${x} ${y} C${x+d} ${y} ${a-d} ${b} ${a} ${b}" marker-end="url(#wf-${route})"/>`)
+    }
+    svg.innerHTML=`<defs>${['success','error'].map(s=>`<marker id="wf-${s}" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto"><path class="${s}" d="M0 0L6 3L0 6Z"/></marker>`).join('')}</defs>`+paths.join('')
+  }
+  function draw() {
+    const canvas=$('#wfCanvas')
+    canvas.style.width=Math.max(900,...current.nodes.map(n=>n.x+480))+'px'
+    canvas.style.height=Math.max(530,...current.nodes.map(n=>n.y+345))+'px'
+    $('#wfHint').textContent=link?'Elige el destino o pulsa la misma salida para cancelar':'Arrastra los pasos y conecta sus salidas'
+    canvas.innerHTML='<svg id="wfLines" width="100%" height="100%"></svg>'
+    for (const n of current.nodes) {
+      const el=document.createElement('article')
+      el.className='wfNode'+(n.id===selected?' selected':'')
+      el.dataset.node=n.id
+      const position=()=>{el.style.left=n.x+'px';el.style.top=n.y+'px'}
+      position()
+      el.innerHTML=`<div class="wfHandle"><span class="wfKind ${n.type}">${icon(n.type==='bash'?'terminal':'code',16)} ${esc(title(n))}</span>
+      ${current.entry===n.id?'<small>Inicio</small>':''}<span class="grow"></span><b class="wfTiming"></b></div>
+      <strong class="clip">${esc(n.name)}</strong>
+      ${['success','error'].map(route=>`<button class="wfPort ${route}" data-route="${route}">${route==='success'?'Éxito':'Error'}<span class="clip">${esc(node(n[route])?.name || 'Fin')}</span><i></i></button>`).join('')}`
+      el.querySelectorAll('.wfPort').forEach(b=>b.onclick=()=>{
+        const route=b.dataset.route
+        link=link?.id===n.id && link.route===route?null:{id:n.id,route}
+        selected=n.id
+        draw();inspector()
+      })
+      el.onpointerdown=e=>{
+        if (e.target.closest('button') || e.button!==0) return
+        if (link) {
+          if (n.id!==link.id) {node(link.id)[link.route]=n.id;mark()}
+          link=null; draw();inspector();return
+        }
+        selected=n.id
+        $('#wfCanvas .selected')?.classList.remove('selected')
+        el.classList.add('selected')
+        inspector()
+        const ox=e.clientX-n.x,oy=e.clientY-n.y
+        el.setPointerCapture(e.pointerId)
+        el.onpointermove=event=>{
+          n.x=Math.round(Math.min(8000,Math.max(12,event.clientX-ox)))
+          n.y=Math.round(Math.min(8000,Math.max(12,event.clientY-oy)))
+          position();edges();mark()
+        }
+        el.onlostpointercapture=()=>{el.onpointermove=null;draw()}
+      }
+      canvas.append(el)
+    }
+    edges();timings()
+  }
+
+  function inspector() {
+    const n=node(selected)
+    const services=db.collections.flatMap(c=>c.items.map(r=>({r,c})))
+    const field=(prop,label,type='text')=>`<label>${label}<input data-prop="${prop}" type="${type}" value="${esc(n[prop])}"></label>`
+    const check=(prop,label)=>`<label class="wfCheck"><input type="checkbox" data-prop="${prop}" ${n[prop]?'checked':''}>${label}</label>`
+    const area=(prop,label)=>`<label>${label}<textarea spellcheck="false" data-prop="${prop}">${esc(n[prop])}</textarea></label>`
+    const edit=$('#wfEdit')
+    edit.innerHTML=`<div class="wfEditTitle"><strong>${n.type==='bash'?'Tarea Bash':'Servicio HTTP'}</strong><span class="grow"></span>
+      ${current.entry===n.id?'<small>Inicio</small>':'<button id="wfStart">Hacer inicial</button>'}
+      ${button('wfRemove','trash','','square')}</div>
+      ${field('name','Nombre del paso')}
+      ${n.type==='bash' ? `${area('command','Comando Bash')}${field('cwd','Directorio de trabajo (opcional)')}
+        <p>Usa "$CUYMAN_PREVIOUS_OUTPUT" y "$CUYMAN_PREVIOUS_STATUS" para leer el paso anterior. El directorio predeterminado es tu carpeta personal.</p>` :
+      `<label>Copiar solicitud de<select id="wfCopy"><option value="">Mis colecciones</option>${services.map(({r,c},i)=>option(i,c.name+' / '+r.name)).join('')}</select></label>
+      <div class="wfUrl"><select aria-label="Método" data-prop="method">${methods.map(m=>option(m,m,n.method)).join('')}</select>
+        <input data-prop="url" aria-label="URL del servicio" value="${esc(n.url)}"></div>
+      ${field('threshold','Umbral de respuesta lenta (ms)','number')}
+      ${check('slowAsError','Usar la ruta de error si supera el umbral')}
+      <p>0 desactiva el aviso de lentitud. El tiempo incluye la descarga de la respuesta.</p>
+      <details><summary>Cabeceras y cuerpo</summary>${area('headers','Cabeceras en JSON')}${area('body','Cuerpo de texto o JSON')}
+        <p>Variables del paso anterior: {{previousStatus}} y {{previousOutput}}.</p>
+        ${check('recordBody','Guardar cuerpos en el historial')}</details>`}
+      <div class="wfRoutes">${['success','error'].map(route=>`<label class="${route}">${route==='success'?'Si funciona':'Si falla'}
+        <select data-prop="${route}"><option value="">Finalizar</option>${current.nodes.filter(t=>t!==n).map(t=>option(t.id,t.name,n[route])).join('')}</select></label>`).join('')}</div>
+      <p>Los pasos se guardan en esta Mac. Evita incluir secretos en comandos, direcciones o cabeceras.</p>`
+    edit.querySelectorAll('[data-prop]').forEach(input=>input.oninput=()=>{
+      const prop=input.dataset.prop
+      n[prop]=input.type==='checkbox'?input.checked:input.type==='number'?Number(input.value):input.value
+      mark()
+      if (['name','method','success','error'].includes(prop)) draw()
+    })
+    if ($('#wfStart')) $('#wfStart').onclick=()=>{current.entry=n.id;mark();draw();inspector()}
+    $('#wfRemove').disabled=current.nodes.length<2
+    $('#wfRemove').title='Quitar paso'
+    $('#wfRemove').onclick=()=>{
+      current.nodes=current.nodes.filter(t=>t!==n)
+      for(const t of current.nodes) for(const k of ['success','error']) if(t[k]===n.id)t[k]=''
+      if(current.entry===n.id) current.entry=current.nodes[0].id
+      selected=current.entry
+      link=null;mark();draw();inspector()
+    }
+    if ($('#wfCopy')) $('#wfCopy').onchange=e=>{
+      const service=services[e.target.value]
+      if (!service) return
+      const {r,c}=service
+      try {
+        if (r.format==='form-data') throw new Error('Los pasos programados requieren texto o JSON.')
+        if (r.auth.type!=='none' || r.events?.length || c.events?.length || r.folders?.length && Object.values(c.folderEvents ?? {}).some(v=>v.length)) {
+          throw new Error('Copia solo solicitudes simples sin scripts ni autorización automática.')
+        }
+        const config=prepare(r,{vars:[...(db.globals??[]),...(c.vars??[]),...environment().vars]})
+        Object.assign(n,{name:r.name,method:r.method,url:config.url,body:config.body,headers:JSON.stringify(Object.fromEntries(config.headers),null,2)})
+        mark();draw();inspector()
+        notify('Copia con variables resueltas. Revisa los valores antes de guardar.')
+      } catch(e) {notify(e.message)}
+    }
+  }
+  function timings() {
+    const latest=events.find(e=>e.flow===current.id)
+    root.querySelectorAll('.wfNode').forEach(el=>{
+      const e=latest && events.find(e=>e.run===latest.run && e.node===el.dataset.node)
+      el.querySelector('.wfTiming').textContent=e?.ms!=null?e.ms+' ms':e?'En curso':''
+      el.dataset.state=e?.slow?'slow':e?.state || ''
+    })
+  }
+  function refresh() {
+    const active=status.running.includes(current.id)
+    $('#wfRun').innerHTML=active?icon('close')+'Detener':icon('send')+'Ejecutar'
+    $('#wfSave').disabled=active
+    $('#wfDelete').disabled=active
+    const next=status.next[current.id]
+    $('#wfInfo').textContent=status.warning || (current.enabled?'Cron · '+current.cron+' · '+current.zone+
+      (next?' · Siguiente inicio '+time(next):' · Guarda para activar'):'Ejecución manual')+
+      '   ·   Avisos en CuyMan'+(current.mac?' y macOS':'')
+    const history=events.filter(e=>e.flow===current.id)
+    const count=history.filter(e=>!e.node && e.state==='start').length
+    $('#wfCount').textContent=count+(count===1?' ejecución':' ejecuciones')
+    const box=$('#wfEvents')
+    if (box.dataset.key!==current.id+'-'+history[0]?.id) {
+      box.dataset.key=current.id+'-'+history[0]?.id
+      box.innerHTML=history.map(e=>`<button data-log="${e.id}">
+        <span>${time(e.time)}</span><span>${e.source==='cron'?'Cron':'Manual'}</span>
+        <b class="clip">${esc(e.step || e.name)}</b>
+        <span>${esc(e.status ?? '—')}</span><span>${e.ms!=null?e.ms+' ms':'—'}</span>
+        <strong class="${e.slow?'slow':e.state}">${e.slow?'Lento · '+e.threshold+' ms':states[e.state]}</strong>${icon('right',14)}</button>`).join('') ||
+        '<p class="muted">Aquí verás el estado, el tiempo y los detalles de cada paso.</p>'
+      box.querySelectorAll('button').forEach(b=>b.onclick=async()=>{
+        try {
+          const {event:e,details,steps}=await api('detail',{id:b.dataset.log})
+          if (!e) throw new Error('Este registro ya no está disponible.')
+          const info=JSON.stringify({evento:e,detalle:details,pasos:steps},null,2)
+          const fields=[['Origen',e.source==='cron'?'Cron':'Manual'],['Programación',e.scheduled?e.cron+' · '+e.zone:'Desactivada'],
+            ['Inicio',time(e.started ?? e.time)],['Fin',e.started?time(e.time):null],
+            ['Duración',e.ms!=null?e.ms+' ms':null],['Umbral',e.threshold?e.threshold+' ms':null],
+            ['Estado',e.status],['Servicio',details?.request && details.request.method+' '+details.request.url],
+            ['Siguiente paso',e.node && e.started?(e.next || 'Finalizar'):null],
+            ['Ruta seguida',steps?.map(s=>s.event.step).join(' → ')]]
+          dialog(e.step || e.name,`<p>${esc(description(e))}</p>
+            <div class="wfDetails">${fields.filter(([,v])=>v!=null && v!=='').map(([k,v])=>`<span>${k}</span><b>${esc(v)}</b>`).join('')}</div>
+            <textarea readonly id="preview" aria-label="Detalle de ejecución">${esc(info)}</textarea>`,'Descargar JSON',()=>{
+            const a=document.createElement('a')
+            a.href=URL.createObjectURL(new Blob([info],{type:'application/json'}))
+            a.download='CuyMan-'+e.id+'.json'
+            a.click()
+            setTimeout(()=>URL.revokeObjectURL(a.href),1000)
+          })
+        } catch(e){notify(e.message)}
+      })
+    }
+    timings()
+  }
+}

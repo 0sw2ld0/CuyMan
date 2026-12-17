@@ -7,12 +7,14 @@
   <title>CuyMan · Cliente HTTP</title>
   <link rel="icon" href="/icon.png">
   <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/flows.css">
   <script type="module" src="/app.js"></script>
 </head>
 <body>
 <header>
   <div class="brand"><span class="avatar"><img src="/icon.png" alt="Cuyturo"></span>CuyMan</div>
-  <div class="workspace"><i data-icon="layers"></i>Mi espacio</div>
+  <nav class="workspace"><button id="showHttp" class="chosen"><i data-icon="layers"></i>Solicitudes</button>
+    <button id="showFlows"><i data-icon="flow"></i>Flujos</button></nav>
   <span class="grow"></span>
   <button data-act="vscode" title="Extensión para Visual Studio Code" aria-label="VS Code"><i data-icon="code"></i><span>VS Code</span></button>
   <button data-act="import" title="Importar desde Postman" aria-label="Importar"><i data-icon="download"></i><span>Importar</span></button>
@@ -53,8 +55,10 @@
     <section id="response"></section>
   </main>
 </div>
+<section id="flows" hidden></section>
 <footer>
   <div><span class="dot"></span>Servidor local</div>
+  <button id="flowActivity" hidden></button>
   <span class="grow"></span>
   <button data-act="keys"><i data-icon="keyboard"></i>Atajos</button>
   <span class="divider"></span>

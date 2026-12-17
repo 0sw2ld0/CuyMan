@@ -1,4 +1,5 @@
 const shapes = {
+  flow:'M3 3h6v6H3zM15 3h6v6h-6zM15 15h6v6h-6zM9 6h6M6 9v7q0 2 2 2h7',
   plus:'M12 5v14M5 12h14', close:'M6 6l12 12M18 6 6 18',
   down:'m6 9 6 6 6-6', right:'m9 6 6 6-6 6',
   search:'M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0m-2 5 6 6',

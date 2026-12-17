@@ -1,4 +1,5 @@
 import { activeScripts, scriptInput, applyScript, assign } from './runner.js'
+import { setupFlows } from './flows.js'
 import { uid, pair, request, initial, methods, params, updateQuery, prepare, curl, storable, asyncExamples,
   importCollection, exportCollection, importEnv, exportEnv, part, scriptGroups } from './model.js'
 import { encodeRequest } from './transport.js'
@@ -527,7 +528,7 @@ const actions = {
   keys: () => dialog('Atajos de teclado', `<p>Usa ⌘ en Mac o Ctrl en Windows y Linux.</p>${[['Enviar o cancelar','Enter'],['Guardar solicitud','S'],['Buscar solicitudes','K'],['Nueva solicitud','O']].map(([name, k]) =>
     `<div class="shortcut">${name}<kbd>⌘ + ${k}</kbd></div>`).join('')}`),
   settings: () => dialog('Preferencias', `<label>Tiempo de espera en segundos<input id="timeout" type="number" min="1" max="120" required value="${db.timeout}"></label>
-    <p>CuyMan 0.3.0 · Código abierto bajo licencia MIT. Las colecciones y entornos se guardan en este navegador. El historial se borra al recargar.</p>`, 'Guardar', () => {
+    <p>CuyMan 0.4.0 · Código abierto bajo licencia MIT. Las colecciones y entornos se guardan en este navegador. El historial se borra al recargar.</p>`, 'Guardar', () => {
     db.timeout = $('#timeout').valueAsNumber
     persist()
   })
@@ -555,6 +556,7 @@ $('#method').onchange = e => {
 }
 document.addEventListener('keydown', e => {
   if (modal.open) return
+  if (!$('#flows').hidden) return
   if (e.key === 'Escape' && $('main').classList.contains('expanded')) actions.expand()
   if (!(e.metaKey || e.ctrlKey)) return
   const k = e.key.toLowerCase()
@@ -580,6 +582,7 @@ $('#method').innerHTML = methods.map(m => option(m, m)).join('')
 skin()
 const first = db.collections.find(c => c.items.length)
 openTab(first?.items[0], first?.id)
+setupFlows({db, dialog, notify, esc, icon, variables, environment})
 const editorMode = new URLSearchParams(location.search).has('editor')
 if (editorMode) $('[data-act=vscode]').hidden = true
 const selection = new URLSearchParams(location.hash.slice(1)).get('url')

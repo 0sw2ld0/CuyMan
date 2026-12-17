@@ -21,6 +21,39 @@ Abre [CuyMan en tu navegador](http://127.0.0.1:4177). Detén el servidor con Ctr
 
 Selecciona **API de usuarios → Listar usuarios**, cambia `limite` a `2` y pulsa **Enviar**. El servicio local tiene datos de prueba que se reinician al cerrar el servidor. La primera vista sin datos guardados envía únicamente el GET de demostración local. Para probar tu API, pulsa **+**, introduce la URL, configura la solicitud y pulsa **Guardar**.
 
+## Flujos, cron y alertas de lentitud
+
+Abre **Flujos** para ver el ejemplo **Monitor de API**. Consulta el servicio local de UUID y conecta el resultado con dos tareas Bash. El ejemplo se abre sin programación activa. Usa **Nuevo** para empezar con un solo comando Bash.
+
+![Canvas de CuyMan con ramas de éxito y error](docs/flujos.png)
+
+1. Añade pasos con **+ HTTP** o **+ Bash**. Arrastra las tarjetas para organizarlas. Pulsa **Éxito** o **Error** y luego el destino. También puedes seleccionar los destinos en el panel de la derecha.
+2. En cada paso HTTP ajusta **Umbral de respuesta lenta (ms)**. Por ejemplo, con `800` recibirás un aviso cuando el servicio tarde más de 800 ms, incluida la descarga del cuerpo. Usa `0` para desactivarlo. Activa **Usar la ruta de error si supera el umbral** para que la lentitud cuente como fallo incluso con HTTP 200.
+3. Revisa los comandos y pulsa **Ejecutar** para probar. Los códigos de salida Bash distintos de cero, los estados HTTP desde 400, los errores de red y los tiempos agotados siguen la rama de error. Si se registra un fallo, el flujo queda marcado con error aunque su rama de recuperación termine bien.
+4. En **Programar** selecciona la zona horaria, el tiempo máximo por paso y los avisos de macOS. Marca **Activar horario**, pulsa **Aplicar** y luego **Guardar**. El encabezado mostrará el próximo inicio. Para pausar el horario, desmarca la opción y vuelve a aplicar y guardar.
+
+| Expresión cron | Frecuencia en la zona seleccionada |
+| --- | --- |
+| `*/5 * * * *` | Cada cinco minutos |
+| `0 9 * * 1-5` | De lunes a viernes a las 9 a. m. |
+| `30 22 * * *` | Cada día a las 10:30 p. m. |
+
+**Mantén en ejecución `cuyman serve` o el lanzador de macOS y la Mac despierta.** Cron se ejecuta en el servidor local, incluso al cerrar la pestaña del navegador. Los horarios se recuperan al volver a iniciar el mismo puerto. Se omiten los turnos perdidos y las ejecuciones solapadas del mismo flujo. La extensión de VS Code mantiene su propio servidor mientras está activa.
+
+Los avisos aparecen en CuyMan al iniciar, finalizar, fallar o superar el umbral. Para los avisos del sistema, permite las notificaciones de Editor de Scripts en macOS. CuyMan usa `osascript` y envía solo los nombres y el estado o el tiempo, según el evento.
+
+### Historial y datos de cada paso
+
+Selecciona una fila del **Historial de ejecución** para consultar el origen manual o cron, zona horaria, inicio, fin, duración, umbral, rama tomada y resultado. Las filas del flujo agrupan los pasos de la ejecución. Las filas HTTP incluyen URL, método, cabeceras, cuerpos, estado y bytes. Para Bash se muestran directorio, comando, salida estándar, errores y código de salida. Puedes descargar el registro como JSON.
+
+Los flujos y las últimas 200 entradas se almacenan por puerto en `~/.cuyman/flows-<puerto>.json` con permisos de lectura y escritura para tu usuario. Los detalles conservan hasta 24 MiB en total. La salida Bash se limita a 8192 caracteres por canal. En el historial se enmascaran claves sensibles habituales, pero puede haber otros secretos. Puedes desactivar **Guardar cuerpos en el historial**. Los datos necesarios para ejecutar los pasos se guardan en texto plano.
+
+### Conectar servicios
+
+Puedes copiar solicitudes simples desde **Mis colecciones**. Se copian URL, método, cabeceras y cuerpo con los valores del entorno ya resueltos. Esta copia es independiente de cambios posteriores. No incluye scripts, archivos ni autorización automática. Usa `{{previousStatus}}` y `{{previousOutput}}` en el siguiente paso HTTP. En Bash usa `"$CUYMAN_PREVIOUS_STATUS"` y `"$CUYMAN_PREVIOUS_OUTPUT"`. La salida transferida está limitada a 8192 caracteres.
+
+**Bash ejecuta comandos reales con los permisos de tu usuario.** Revisa las dos ramas. La ejecución local usa `/bin/bash` sin perfiles y con un entorno reducido. El directorio predeterminado es la carpeta personal. Los comandos no forman parte de MCP ni de las exportaciones Postman. Solo se permiten grafos sin ciclos y con todos los pasos conectados.
+
 ## Terminal
 
 Después de instalar las dependencias, ejecuta `node cli.js --help`. Para tener `cuyman` en tu PATH puedes usar `npm link --ignore-scripts` en esta carpeta. Las peticiones a otras APIs funcionan sin abrir CuyMan. Para los ejemplos locales inicia `cuyman serve` y abre otra terminal en el proyecto.
@@ -156,6 +189,7 @@ Las pruebas usan `node:test` y un puerto temporal local. El empaquetado usa Pyth
 | --- | --- |
 | `server.js`, `http.js`, `demo.js` | Cliente HTTP y API de prueba |
 | `cli.js`, `mcp.js`, `client.js` | Terminal, servidor MCP y ejecución compartida |
+| `workflows.js`, `public/flows.js` | Programador, historial, avisos y canvas |
 | `public/model.js`, `public/transport.js` | Solicitudes, archivos, cURL y formatos de Postman |
 | `public/app.js` | Editor, datos locales y ejecución por fases |
 | `scripts.js`, `script-worker.js` | Intérprete aislado y funciones de compatibilidad |

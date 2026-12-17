@@ -1,0 +1,88 @@
+.workspace { display:flex; gap:2px; padding-left:13px }
+.workspace .chosen { color:var(--purple); background:var(--tint) }
+#flowActivity { overflow:hidden; max-width:48vw; margin-left:16px; text-overflow:ellipsis; display:block }
+.wfDetails {display:grid;grid-template-columns:auto 1fr;gap:5px 18px;font-size:13px;overflow-wrap:anywhere}
+.wfDetails span {color:var(--muted)}
+.wfDetails b {font-weight:500}
+#flows { display:flex; flex-direction:column; flex:1; min-height:0 }
+.wfBar,.wfTools,.wfHandle,.wfEditTitle,.wfHistory>div:first-child,.wfUrl,.wfRoutes { display:flex; align-items:center; gap:9px }
+.wfBar { min-height:62px; padding:10px 20px; border-bottom:1px solid var(--line) }
+.wfBar .divider { margin:0 3px }
+.wfBar #wfName { width:210px; font-size:16px; font-weight:600 }
+#wfDirty { color:var(--purple) }
+#wfInfo { padding:8px 20px; color:var(--mid); font-size:12px; border-bottom:1px solid var(--line) }
+.wfMain { flex:1; min-height:0; display:flex }
+.wfPane { flex:1; display:flex; flex-direction:column; min-width:0 }
+.wfTools { background:var(--side); padding:8px 16px }
+.wfTools button { padding-block:5px }
+#wfHint { margin-left:6px; font-size:12px; color:var(--muted) }
+#wfScroll { flex:1; overflow:auto; background:radial-gradient(circle,var(--border) 1.1px,transparent 1.2px) 0 0/19px 19px var(--side) }
+#wfCanvas { position:relative }
+#wfLines { position:absolute; inset:0; pointer-events:none }
+#wfLines>path { stroke:currentColor; fill:none; stroke-width:2 }
+#wfLines marker path { fill:currentColor }
+#flows .success { color:var(--green) }
+#flows .slow { color:var(--gold) }
+#flows .error { color:var(--red) }
+#flows .start { color:var(--blue) }
+.wfNode { position:absolute; width:226px; border:1px solid var(--border); background:var(--bg); border-radius:12px; padding:12px 0 7px; cursor:grab; user-select:none; touch-action:none; box-shadow:0 4px 12px #24233d0a }
+.wfNode.selected { border-color:var(--accent); box-shadow:0 0 0 3px var(--tint) }
+.wfNode:active { cursor:grabbing }
+.wfNode>strong { display:block; margin:6px 13px 7px; font-size:14px; line-height:24px }
+.wfHandle { margin:0 13px; font-size:12px; height:22px; color:var(--mid) }
+.wfKind { display:flex; gap:6px; align-items:center; color:var(--purple); font-weight:650 }
+.wfKind.bash { color:var(--mid) }
+.wfTiming { font:500 11px var(--mono) }
+.wfNode[data-state=success] .wfTiming { color:var(--green) }
+.wfNode[data-state=slow] .wfTiming { color:var(--gold) }
+.wfNode[data-state=error] .wfTiming { color:var(--red) }
+.wfPort { border-radius:0; display:flex; justify-content:space-between; position:relative; border-top:1px solid var(--line); padding:0 15px 0 13px; height:28px; width:100%; font-size:12px }
+.wfPort span { font-weight:400; color:var(--muted) }
+.wfPort i { position:absolute; right:-6px; width:10px; height:10px; border-radius:50%; background:currentColor; box-shadow:0 0 0 2px var(--bg) }
+#wfEdit { width:clamp(310px,27vw,378px); padding:14px 19px; overflow:auto; border-left:1px solid var(--line); font-size:13px }
+.wfEditTitle { height:30px; font-size:15px }
+#wfEdit label { display:grid; font-weight:550; font-size:12px; gap:6px; margin-top:13px; min-width:0 }
+#flows input:not([type=checkbox]):not(#wfName),#flows select { border:1px solid var(--border); border-radius:6px; background:var(--bg); color:var(--ink); font-size:13px; font-weight:400; padding:8px 10px; max-width:100%; text-overflow:ellipsis }
+#flows input:focus:not([type=checkbox]) { outline:1px solid var(--purple) }
+#wfEdit textarea { margin:0; min-height:75px; font-size:12px; font-weight:400 }
+#wfEdit textarea[data-prop=command] { min-height:117px }
+#wfEdit p { margin-top:10px; font-size:12px; line-height:1.55; color:var(--muted); overflow-wrap:anywhere }
+#wfEdit details { padding:12px 0; border-bottom:1px solid var(--line) }
+#wfEdit .wfCheck,.content .wfCheck { display:flex; align-items:center; gap:6px }
+.wfCheck input { accent-color:var(--accent); width:15px; height:15px; margin:0 2px 0 0 }
+.wfPreview { white-space:pre-wrap; background:var(--side); border-radius:8px; margin-top:8px; padding:12px; font:12px/1.6 var(--mono); overflow-wrap:anywhere }
+.wfUrl { margin-top:12px }
+.wfUrl input, .wfRoutes label { flex:1 }
+#wfPick { width:180px }
+.wfHistory { border-top:1px solid var(--border); height:clamp(145px,24vh,262px); display:flex; flex-direction:column }
+.wfHistory>div:first-child { padding:11px 20px; border-bottom:1px solid var(--line); font-size:13px }
+.wfHistory>div:first-child span { color:var(--muted); font-size:12px }
+#wfEvents { overflow:auto; padding:0 12px; flex:1 }
+#wfEvents button { width:100%; min-width:700px; display:grid; grid-template-columns:196px 65px 1fr 80px 90px 125px 20px; text-align:left; font-size:12px; color:var(--mid); font-weight:400; border-bottom:1px solid var(--line); border-radius:0; padding:9px }
+#wfEvents b { color:var(--ink); font-weight:500 }
+@media(max-width:1030px) {
+  #wfHint,.wfBar .divider {display:none}
+  .wfBar {padding:9px;gap:5px}
+  .wfBar #wfName {width:140px}
+  #wfPick {width:125px}
+  header button span {display:none}
+}
+@media(max-width:780px) {
+  #flows {overflow:auto; display:block}
+  .wfMain {flex-direction:column}
+  .wfPane {min-height:400px;max-height:440px}
+  #wfEdit {width:100%;border:0;max-height:460px}
+  .wfBar {flex-wrap:wrap}
+  .wfHistory {height:220px}
+  .wfHistory>div:first-child span,.workspace svg, .workspace #showHttp svg {display:none}
+  .workspace {padding:0;border:0}
+  .workspace button {font-size:12px;padding:6px}
+  header .brand {font-size:0;gap:0}
+  #env {max-width:112px}
+  #flowActivity {max-width:25vw}
+}
+@media(max-width:500px) {
+  header [data-act=vscode],header [data-act=theme] {display:none}
+  .flowMode header [data-act=theme] {display:inline-flex}
+  .flowMode header [data-act=import],.flowMode header [data-act=export] {display:none}
+}
