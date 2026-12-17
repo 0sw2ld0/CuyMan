@@ -57,7 +57,48 @@ export function dependencies(flow) {
   }))
 }
 
-export function resolveInputs(needs,results,previous) {
+const parts=path=>Array.isArray(path)?path:path.trim().split('.')
+function readField(value,keys) {
+  for (const key of keys) {
+    if (!value || typeof value!=='object' || !Object.hasOwn(value,key)) throw new Error()
+    value=value[key]
+  }
+  return value
+}
+
+export const defaultLoopLimit=1000
+export function listLabel(path) {
+  return path.map(k=>/^[\w-]+$/.test(k)?'.'+k:'['+JSON.stringify(k)+']').join('').replace(/^\./,'') || '$'
+}
+
+export function readList(loop,results) {
+  const result=results.get(loop.from)
+  if (!result) throw new Error('Prueba primero el servicio que devuelve la lista.')
+  let root,items
+  try {
+    root=JSON.parse(result.jsonText ?? result.output)
+    items=readField(root,loop.path)
+    if (!Array.isArray(items)) throw new Error()
+  } catch { throw new Error('No se encontró la lista JSON «'+listLabel(loop.path)+'».') }
+  const limit=loop.limit ?? defaultLoopLimit
+  if (items.length>limit) throw new Error('La lista tiene '+items.length+' elementos y supera el máximo de '+limit+'. No se ejecutó el paso.')
+  return {loop,root,items}
+}
+
+// El índice elegido en la muestra se sustituye solo dentro de la lista activa.
+function relativePath(binding,loop) {
+  if (!loop || binding.from!==loop.from || binding.field!=='json' || !binding.path) return
+  const keys=parts(binding.path)
+  if (!loop.path.every((k,i)=>keys[i]===k)) return
+  if (keys.length===loop.path.length) return []
+  if (/^\d+$/.test(keys[loop.path.length])) return keys.slice(loop.path.length+1)
+}
+export function loopField(binding,loop) {
+  const rel=relativePath(binding,loop)
+  if (rel) return listLabel(loop.path)+'[*]'+(rel.length?'.'+listLabel(rel):'')
+}
+
+export function resolveInputs(needs,results,previous,batch,index=0) {
   return Object.fromEntries(needs.map(({key,automatic,binding:b})=>{
     if (automatic) return [key,String(key==='previousOutput'?previous.output:previous.status)]
     if (!b.from) return [key,b.value]
@@ -65,16 +106,13 @@ export function resolveInputs(needs,results,previous) {
     if (b.field==='status') return [key,String(result.status)]
     if (b.field==='output') return [key,result.output]
     try {
-      let value=JSON.parse(result.jsonText ?? result.output)
-      const keys=Array.isArray(b.path)?b.path:b.path.trim().split('.')
-      for (const field of keys) {
-        if (!value || typeof value!=='object' || !Object.hasOwn(value,field)) throw new Error()
-        value=value[field]
-      }
+      const rel=relativePath(b,batch?.loop)
+      const value=rel ? readField(batch.items[index],rel) :
+        readField(batch?.loop.from===b.from?batch.root:JSON.parse(result.jsonText ?? result.output),parts(b.path))
       if (value==null) throw new Error()
       const text=typeof value==='string'?value:JSON.stringify(value)
       return [key,b.encodeQuery?encodeURIComponent(text):text]
-    } catch { throw new Error('No se pudo leer «'+pathLabel(b.path)+'» para {{'+key+'}} en la respuesta de origen.') }
+    } catch { throw new Error('No se pudo leer «'+(loopField(b,batch?.loop) || pathLabel(b.path))+'» para {{'+key+'}} en la respuesta de origen.') }
   }))
 }
 

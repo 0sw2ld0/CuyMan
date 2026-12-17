@@ -1,5 +1,5 @@
 import {pair,prepare,request} from './model.js'
-import {dependencies,requirements,resolveInputs,pathLabel} from './flow-vars.js'
+import {dependencies,requirements,resolveInputs,pathLabel,readList,loopField,listLabel,defaultLoopLimit} from './flow-vars.js'
 
 const sensitive=/authorization|cookie|token|secret|password|passwd|clave|api[-_]?key|signature|credential/i
 const $=selector=>document.querySelector(selector)
@@ -17,7 +17,9 @@ export function previewRequest(flow,n,samples) {
       throw new Error('Prueba antes el origen de '+i.key+' o ejecuta el flujo completo.')
     }
   }
-  const vars=resolveInputs(needs,samples,previous)
+  const batch=n.forEach?readList(n.forEach,samples):null
+  if (batch && !batch.items.length) throw new Error('La lista está vacía. No se envió la solicitud.')
+  const vars=resolveInputs(needs,samples,previous,batch)
   const r=request(n.name,n.method,n.url)
   const headers=JSON.parse(n.headers || '{}')
   if (!headers || typeof headers!=='object' || Array.isArray(headers) || Object.values(headers).some(v=>typeof v!=='string')) {
@@ -70,25 +72,28 @@ export function openResponse({flow,source,sample,targetId,preferred,dialog,esc,i
     .sort((a,b)=>rank(a)-rank(b))
   function rank(t) {return t.id===targetId?-1:t.id===source.success?0:t.id===source.error?1:2}
   let target=targets[0]
+  let loop=target?.forEach ?? null
+  const loopButtons=[]
   const selections=new Map()
   const caption=t=>t.name+(source.success===t.id?' · Éxito':source.error===t.id?' · Error':'')
   const label=sample.test?'Prueba individual':'Historial'
   const info=`<div class="jsonMeta"><b>${esc(source.name)}</b><span>${label}</span>
     <strong>${esc(sample.status)} · ${esc(sample.ms)} ms</strong><span>${esc(new Date(sample.time).toLocaleString('es-PE'))}</span></div>`
-  const canBind=target && isGroup(sample.data) && Object.keys(sample.data).length>0
+  const canBind=target && isGroup(sample.data) && (Array.isArray(sample.data) || Object.keys(sample.data).length>0)
   dialog('Respuesta JSON',info+`<div id="jsonPicker">
       <section><div class="jsonTitle">${icon('braces')} Campos de la respuesta<span class="grow"></span>
         <button type="button" id="jsonFormat">Ver JSON</button></div>
         <div id="jsonTree"></div><pre id="jsonText" hidden></pre></section>
       <section class="jsonDestination"><div class="jsonTitle">${icon('flow')} Vincular al servicio</div>
         ${canBind?`<select aria-label="Servicio de destino" id="jsonTarget">${targets.map(t=>`<option value="${esc(t.id)}">${esc(caption(t))}</option>`).join('')}</select>
-        <div id="jsonLinks"></div>`:`<p>${target?'La respuesta no contiene campos para vincular.':'Conecta un servicio de destino en el canvas y vuelve a abrir esta respuesta.'}</p>`}
+        <div id="jsonLoop" hidden></div><div id="jsonLinks"></div>`:`<p>${target?'La respuesta no contiene campos para vincular.':'Conecta un servicio de destino en el canvas y vuelve a abrir esta respuesta.'}</p>`}
       </section>
     </div><p class="jsonNote">Los campos se leen de nuevo en cada ejecución. Las claves sensibles habituales se muestran ocultas.</p>`,
     canBind?'Vincular campos':'Cerrar',()=>{
       if (!canBind) return
-      if (!selections.size) throw new Error('Selecciona al menos un campo.')
+      if (!selections.size && loop===(target.forEach ?? null)) throw new Error('Selecciona al menos un campo.')
       const next=bindFields(source,target,[...selections.values()])
+      next.forEach=loop
       apply(next)
     })
   const save=$('#dialogForm .primary')
@@ -103,12 +108,47 @@ export function openResponse({flow,source,sample,targetId,preferred,dialog,esc,i
     e.currentTarget.textContent=tree.hidden?'Ver campos':'Ver JSON'
   }
   function options() { return plan.get(target.id).needs.filter(i=>!i.automatic) }
+  function addLoopButton(row,path,array) {
+    if (!canBind) return
+    const button=document.createElement('button')
+    button.type='button'
+    button.className='jsonRepeat'
+    button.setAttribute('aria-label','Por cada elemento de '+listLabel(path))
+    button.title='Ejecutar el destino por cada elemento de esta lista'
+    const active=()=>loop?.from===source.id && JSON.stringify(path)===JSON.stringify(loop.path)
+    button.onclick=()=>{
+      loop=active()?null:{from:source.id,path,limit:target.forEach?.limit ?? defaultLoopLimit}
+      if (loop && row.querySelector('[aria-expanded=false]')) row.querySelector('[aria-expanded=false]').click()
+      links()
+    }
+    row.append(button)
+    loopButtons.push({button,active,count:array.length})
+    updateLoop()
+  }
+  function updateLoop() {
+    const info=$('#jsonLoop')
+    let count
+    for (const {button,active,count:total} of loopButtons) {
+      const on=active()
+      if (on) count=total
+      button.setAttribute('aria-pressed',String(on))
+      button.textContent=on?'✓ Por cada elemento':'↻ Por cada elemento'
+    }
+    info.hidden=!loop
+    if (!loop) return
+    const name=flow.nodes.find(n=>n.id===loop.from)?.name ?? ''
+    const limit=loop.limit ?? defaultLoopLimit
+    info.innerHTML=`<strong>↻ ${esc(name)} · ${esc(listLabel(loop.path))}[*]</strong>
+      <p>${count>limit?'Esta muestra supera el máximo de '+limit+' elementos.':count==null?'Una ejecución por elemento.':'Esta muestra genera '+count+(count===1?' ejecución.':' ejecuciones.')}
+      Marca los campos de un elemento como ejemplo.</p>`
+  }
   function links() {
     if (!canBind) return
     const box=$('#jsonLinks')
     const vars=options()
-    save.disabled=!selections.size
-    save.textContent=selections.size===1?'Vincular campo':'Vincular campos'+(selections.size?' ('+selections.size+')':'')
+    updateLoop()
+    save.disabled=!selections.size && loop===(target.forEach ?? null)
+    save.textContent=!selections.size && !save.disabled?'Aplicar repetición':selections.size===1?'Vincular campo':'Vincular campos'+(selections.size?' ('+selections.size+')':'')
     box.innerHTML=''
     if (!selections.size) {
       box.innerHTML=`<p>Selecciona campos en el árbol para asignarlos a ${esc(target.name)}.</p>
@@ -119,7 +159,7 @@ export function openResponse({flow,source,sample,targetId,preferred,dialog,esc,i
     for (const [id,item] of selections) {
       const row=document.createElement('div')
       row.className='jsonMapping'
-      const path=pathLabel(pathFor(item.keys))
+      const path=loopField({from:source.id,field:'json',path:item.keys},loop) || pathLabel(pathFor(item.keys))
       row.innerHTML=`<div><code>${esc(path)}</code><button type="button" class="square" aria-label="Quitar ${esc(path)}">${icon('close',14)}</button></div>
         <select aria-label="Asignar ${esc(path)}"><option value="">Elige una variable</option>
           ${vars.map((v,i)=>`<option value="v${i}">${esc(v.key)} · ${esc(v.fields.join(', '))}${v.ready?' (reemplazar)':''}</option>`).join('')}
@@ -149,6 +189,7 @@ export function openResponse({flow,source,sample,targetId,preferred,dialog,esc,i
   if (canBind) {
     $('#jsonTarget').onchange=e=>{
       target=targets.find(t=>t.id===e.target.value)
+      loop=target.forEach ?? null
       for (const item of selections.values()) choose(item)
       links()
     }
@@ -181,6 +222,7 @@ export function openResponse({flow,source,sample,targetId,preferred,dialog,esc,i
           <span class="jsonKey">${esc(name)}</span><span class="jsonValue ${typeof child}">${esc(text.slice(0,600))}${text.length>600?'…':''}</span></label>`
         container.append(row)
         const check=row.querySelector('input')
+        if (array && !hidden) addLoopButton(row,parts,child)
         check.onchange=()=>{
           const id=JSON.stringify(parts)
           if (check.checked) {
@@ -196,7 +238,7 @@ export function openResponse({flow,source,sample,targetId,preferred,dialog,esc,i
           children.className='jsonChildren'
           children.hidden=true
           container.append(children)
-          const toggle=row.querySelector('button')
+          const toggle=row.querySelector('button[aria-label^="Desplegar"]')
           toggle.setAttribute('aria-expanded','false')
           toggle.onclick=()=>{
             children.hidden=!children.hidden
@@ -216,6 +258,13 @@ export function openResponse({flow,source,sample,targetId,preferred,dialog,esc,i
     }
     more()
   }
-  if (isGroup(sample.data) && Object.keys(sample.data).length) branch($('#jsonTree'),sample.data,[],0)
-  else $('#jsonTree').textContent=JSON.stringify(sample.data)
+  if (Array.isArray(sample.data)) {
+    const root=document.createElement('div')
+    root.className='jsonRow'
+    root.innerHTML=`<b>Lista raíz [${sample.data.length}]</b>`
+    tree.append(root)
+    addLoopButton(root,[],sample.data)
+  }
+  if (isGroup(sample.data) && Object.keys(sample.data).length) branch(tree,sample.data,[],0)
+  else if (!Array.isArray(sample.data)) tree.textContent=JSON.stringify(sample.data)
 }

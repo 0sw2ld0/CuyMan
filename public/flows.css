@@ -141,3 +141,15 @@ dialog:has(#jsonPicker) {width:min(900px,95vw)}
   .jsonTitle {padding:7px 12px}
   dialog:has(#jsonPicker) .content {padding:12px;gap:9px}
 }
+.jsonRow .jsonRepeat {width:auto;color:var(--purple);background:var(--tint);font:550 11px/1.4 -apple-system,BlinkMacSystemFont,sans-serif;padding:5px 8px;margin-left:auto}
+.jsonRow .jsonRepeat[aria-pressed=true] {background:var(--accent);color:white}
+#jsonLoop,.wfLoop {margin:10px 14px 0;padding:10px 12px;background:var(--tint);color:var(--purple);border-radius:7px;font-size:12px;overflow-wrap:anywhere}
+#jsonLoop p {font-size:12px;margin-top:4px}
+.wfLoop {margin:9px 0}
+.wfLoop button {font-size:12px;margin-top:8px}
+#wfEdit .wfLoop label {margin-top:8px;color:var(--ink)}
+#wfEdit .wfLoop p {color:var(--mid)}
+@media(max-width:600px) {
+  .jsonRow:has(.jsonRepeat) {flex-wrap:wrap}
+  .jsonRow .jsonRepeat {margin:0 0 6px 23px}
+}

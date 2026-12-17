@@ -5,7 +5,7 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { Cron } from 'croner'
 import { methods } from './public/model.js'
-import { dependencies, resolveInputs } from './public/flow-vars.js'
+import { dependencies, resolveInputs, readList, defaultLoopLimit } from './public/flow-vars.js'
 import { single, runCollection } from './client.js'
 
 const preview = value => String(value ?? '').slice(0,8192)
@@ -90,6 +90,16 @@ export function validateFlow(flow) {
   }
   visit(flow.entry)
   if (visited.size !== nodes.size) throw new Error('Conecta todos los pasos con el inicio o elimina los que no uses.')
+  const plan=dependencies(flow)
+  for (const n of flow.nodes) {
+    const loop=n.forEach
+    if (loop==null) continue
+    const limit=loop.limit ?? defaultLoopLimit
+    if (!Array.isArray(loop.path) || !loop.path.every(k=>typeof k==='string') ||
+      !Number.isSafeInteger(limit) || limit<1 || !plan.get(n.id).sources.some(s=>s.id===loop.from && s.type==='http')) {
+      throw new Error(n.name+' · Revisa la lista de origen y el máximo de elementos.')
+    }
+  }
   if (flow.enabled) checkInputs(flow)
   schedule(flow)?.stop()
   return nodes
@@ -144,54 +154,90 @@ async function httpStep(n,vars,timeout,signal) {
 }
 
 export async function executeFlow(flow,signal,emit) {
-  const nodes = validateFlow(flow)
+  const nodes=validateFlow(flow)
   const plan=checkInputs(flow), results=new Map()
   const jsonSources=new Set([...plan.values()].flatMap(p=>p.needs.filter(i=>i.binding?.field==='json').map(i=>i.binding.from)))
-  let jsonBytes=0
-  let next = flow.entry, failed = false
-  let previous = {status:'',output:''}
-  while (next && !signal.aborted) {
-    const n = nodes.get(next)
-    const started = Date.now()
-    const clock = performance.now()
-    let request
-    emit('start',n)
-    const deadline = AbortSignal.timeout(flow.timeout*1000)
-    const step = AbortSignal.any([signal,deadline])
+  for (const n of flow.nodes) if (n.forEach) jsonSources.add(n.forEach.from)
+  let jsonBytes=0, next=flow.entry, failed=false
+  let previous={status:'',output:''}
+
+  async function runStep(n,batch,index) {
+    const iteration=batch?{iteration:index+1,total:batch.items.length}:undefined
+    const started=Date.now(), clock=performance.now()
+    let request,result
+    emit('start',n,iteration)
+    const deadline=AbortSignal.timeout(flow.timeout*1000)
+    const step=AbortSignal.any([signal,deadline])
     try {
-      const vars=resolveInputs(plan.get(n.id).needs,results,previous)
+      const vars=resolveInputs(plan.get(n.id).needs,results,previous,batch,index)
       if (n.type==='http') {
         const replace=v=>v.replace(/{{\s*([^{}]+?)\s*}}/g,(_,key)=>sensitive.test(key)?'***':vars[key])
         request={method:n.method,url:publicUrl(replace(n.url)),
           headers:redact(Object.fromEntries(Object.entries(JSON.parse(n.headers || '{}')).map(([k,v])=>[replace(k),replace(v)]))),
           body:n.recordBody === false || ['GET','HEAD'].includes(n.method) ? undefined : bodyLog(replace(n.body))}
-        previous=await httpStep(n,vars,flow.timeout,step)
-      } else previous=await bash(n,previous,step,vars)
-    } catch (e) { previous={ok:false,status:-1,output:preview(e.message)} }
-    if (deadline.aborted) previous = {...previous,ok:false,status:-1,output:'Tiempo de espera agotado.'}
-    const {status,output,jsonText}=previous
-    delete previous.jsonText
-    const saved={status,output}
-    if (jsonSources.has(n.id) && jsonText!=null) {
-      jsonBytes+=Buffer.byteLength(jsonText)
-      if (jsonBytes>24*1024*1024) throw new Error('Se superaron 24 MiB de respuestas enlazadas.')
-      saved.jsonText=jsonText
-    }
-    results.set(n.id,saved)
-    previous.started = started
-    previous.ms ??= Math.max(1,Math.round(performance.now()-clock))
-    previous.details = {...previous.details,request,timeout:n.type==='http'?Math.min(flow.timeout,120):flow.timeout,
+        result=await httpStep(n,vars,flow.timeout,step)
+      } else result=await bash(n,previous,step,vars)
+    } catch (e) { result={ok:false,status:-1,output:preview(e.message),details:{error:preview(e.message)}} }
+    if (deadline.aborted) result = {...result,ok:false,status:-1,output:'Tiempo de espera agotado.'}
+    result.started=started
+    result.ms ??= Math.max(1,Math.round(performance.now()-clock))
+    result.details={...result.details,request,timeout:n.type==='http'?Math.min(flow.timeout,120):flow.timeout,
       threshold:n.threshold || 0,slowAsError:!!n.slowAsError,recordBody:n.recordBody!==false,
       routes:{success:nodes.get(n.success)?.name,error:nodes.get(n.error)?.name}}
-    if (signal.aborted) { emit('cancelled',n,previous); return 'cancelled' }
-    if (n.type === 'http' && n.threshold && previous.ms>n.threshold) {
-      previous.slow=true
-      if (n.slowAsError) previous.ok=false
+    if (n.type==='http' && n.threshold && result.ms>n.threshold) {
+      result.slow=true
+      if (n.slowAsError) result.ok=false
     }
-    const state = previous.ok ? 'success' : 'error'
-    if (!previous.ok) failed = true
-    emit(state,n,{...previous,next:n[state]})
-    next = n[state]
+    return Object.assign(result,iteration)
+  }
+
+  while (next && !signal.aborted) {
+    const n=nodes.get(next)
+    let batch
+    if (n.forEach) {
+      try { batch=readList(n.forEach,results) }
+      catch (e) {
+        previous={ok:false,status:-1,output:e.message,ms:0,started:Date.now()}
+        results.set(n.id,previous)
+        failed=true
+        emit('error',n,{...previous,next:n.error,details:{error:e.message}})
+        next=n.error
+        continue
+      }
+      if (!batch.items.length) {
+        emit('skipped',n,{total:0,ms:0,details:{reason:'Lista vacía'}})
+        break
+      }
+    }
+    // Las entradas se mantienen estables. Solo se repite el destino, en orden.
+    const count=batch?.items.length ?? 1
+    let firstFailure,last,errors=0,slow=0
+    for (let i=0;i<count;i++) {
+      if (signal.aborted) return 'cancelled'
+      const result=await runStep(n,batch,i)
+      const {jsonText,...detail}=result
+      if (signal.aborted) { emit('cancelled',n,detail); return 'cancelled' }
+      if (!result.ok) { firstFailure ??= result; errors++ }
+      if (result.slow) slow++
+      if (batch) {
+        detail.errors=errors
+        detail.slowCount=slow
+      }
+      const more=i+1<count
+      next=more?n.id:firstFailure?n.error:n.success
+      emit(result.ok?'success':'error',n,{...detail,next})
+      last=result
+    }
+    if (firstFailure) failed=true
+    const outcome=firstFailure ?? last
+    previous={status:outcome.status,output:outcome.output}
+    const saved={...previous}
+    if (jsonSources.has(n.id) && outcome.jsonText!=null) {
+      jsonBytes+=Buffer.byteLength(outcome.jsonText)
+      if (jsonBytes>24*1024*1024) throw new Error('Se superaron 24 MiB de respuestas enlazadas.')
+      saved.jsonText=outcome.jsonText
+    }
+    results.set(n.id,saved)
   }
   return signal.aborted ? 'cancelled' : failed ? 'error' : 'success'
 }
@@ -200,6 +246,20 @@ export async function executeFlow(flow,signal,emit) {
 export function workflows({dir=join(homedir(),'.cuyman'),port,notify=macNotification}={}) {
   const file = join(dir,'flows-'+port+'.json')
   const flows = new Map(), jobs = new Map(), running = new Map(), details = new Map()
+  const sizes=new Map()
+  let detailBytes=0
+  function removeDetail(id) {
+    detailBytes-=sizes.get(id) ?? 0
+    sizes.delete(id)
+    details.delete(id)
+  }
+  function remember(id,info) {
+    const bytes=Buffer.byteLength(JSON.stringify(info))
+    detailBytes+=bytes
+    sizes.set(id,bytes)
+    details.set(id,info)
+    while (detailBytes>24*1024*1024) removeDetail(details.keys().next().value)
+  }
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone
   let events = [], warning = '', invalid = false
   function persist() {
@@ -213,20 +273,19 @@ export function workflows({dir=join(homedir(),'.cuyman'),port,notify=macNotifica
     const event = {id:randomUUID(),time:Date.now(),flow:flow.id,name:flow.name,run,source,state,
       node:node?.id,step:node?.name,status:detail?.status,ms:detail?.ms,started:detail?.started,
       type:node?.type,slow:detail?.slow,threshold:node?.threshold,cron:flow.cron,zone:flow.zone,
+      iteration:detail?.iteration,total:detail?.total,errors:detail?.errors,slowCount:detail?.slowCount,
       next:flow.nodes.find(n=>n.id===detail?.next)?.name,scheduled:flow.enabled}
-    if (detail) {
+    if (detail && state!=='start') {
       const info={...detail.details,output:node?.recordBody === false || detail.details?.response ? undefined : bodyLog(detail.output)}
-      details.set(event.id,info)
-      let total = 0
-      for (const [key,value] of [...details].reverse()) {
-        total+=Buffer.byteLength(JSON.stringify(value))
-        if (total>24*1024*1024) details.delete(key)
-      }
+      remember(event.id,info)
     }
     events.unshift(event)
-    for (const old of events.splice(200)) details.delete(old.id)
+    for (const old of events.splice(200)) removeDetail(old.id)
     if (!node || state === 'error' || detail?.slow) {
+      // Ante muchos fallos, avisar del primer error y de la primera respuesta lenta.
+      if (event.iteration && !(state==='error' && event.errors===1) && !(event.slow && event.slowCount===1)) return
       const text = flow.name + (node ? ' · '+node.name : '') +
+        (event.iteration?' · '+event.iteration+'/'+event.total:'')+
         (detail?.slow ? ' · '+detail.ms+' ms > '+node.threshold+' ms' : detail?.status ? ' · '+detail.status : '')
       if (flow.mac !== false) notify('CuyMan · '+states[detail?.slow ? 'slow' : state],text,s=>{warning=s})
       try { persist() } catch (e) { warning=e.message }
@@ -258,7 +317,7 @@ export function workflows({dir=join(homedir(),'.cuyman'),port,notify=macNotifica
       const stored = JSON.parse(readFileSync(file,'utf8'))
       for (const flow of stored.flows) { validateFlow(flow); flows.set(flow.id,flow) }
       events = stored.events ?? []
-      for (const [key,value] of stored.details ?? []) details.set(key,value)
+      for (const [key,value] of stored.details ?? []) remember(key,value)
       for (const flow of flows.values()) plan(flow)
     } catch (e) {
       for (const job of jobs.values()) job.stop()

@@ -84,6 +84,21 @@ Para el paso inmediatamente anterior puedes usar `{{previousStatus}}` y `{{previ
 
 ![Variables vinculadas a un entorno y a un campo JSON del paso anterior](docs/variables.png)
 
+### Ejecutar un servicio por cada elemento de una lista
+
+1. Desde el paso de origen abre **Probar servicio** o **Ver JSON** y elige el destino.
+2. Pulsa **Por cada elemento** junto a una lista del JSON. Si la respuesta completa es un array, usa el botón de **Lista raíz**.
+3. Selecciona campos de un elemento de ejemplo, asígnalos y pulsa **Vincular campos**. La ruta `usuarios[*].id` usa el ID actual en cada vuelta. Un campo externo como `pagina` se mantiene fijo. Si la lista contiene valores simples, selecciona un elemento directamente.
+4. En el destino revisa **Máximo de elementos**. **Probar primero** envía una sola petición con el primer elemento de la muestra. **Ejecutar** procesa la lista real en orden. Guarda el flujo para usarlo con cron. **Quitar repetición** recupera los índices fijos.
+
+![Repetir una consulta para cada usuario con su id y ciudad](docs/por-elemento.png)
+
+Cada destino admite una lista. Si la lista está vacía, se omite el paso y termina la rama. Si falta, tiene otro tipo o supera el máximo configurable de 1.000 elementos por defecto, se sigue la ruta de error antes de ejecutar el destino. Se puede detener el recorrido en cualquier momento.
+
+Solo se repite el paso seleccionado. Un elemento fallido no interrumpe los demás. Al terminar se toma una única ruta. Si todos funcionaron se usa la última respuesta y se sigue **Éxito**. En caso de fallo se usa el primer error y se sigue **Error**. El historial muestra la posición, duración, resultado y recuentos acumulados. Se mantienen los límites habituales de 200 eventos y 24 MiB. Los avisos de cada recorrido se agrupan por el primer fallo y la primera respuesta lenta.
+
+Para usar esta función con el agente de macOS actualízalo a la versión 0.7.0 o posterior mediante `cuyman background install`.
+
 **Bash ejecuta comandos reales con los permisos de tu usuario.** Revisa las dos ramas. La ejecución local usa `/bin/bash` sin perfiles y con un entorno reducido. El directorio predeterminado es la carpeta personal. Los comandos no forman parte de MCP ni de las exportaciones Postman. Solo se permiten grafos sin ciclos y con todos los pasos conectados.
 
 ## Terminal
