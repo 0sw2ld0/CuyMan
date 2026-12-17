@@ -1,6 +1,7 @@
 import { parentPort, workerData } from 'node:worker_threads'
 import { readFile } from 'node:fs/promises'
 import { getQuickJS } from 'quickjs-emscripten'
+import { scriptRequest } from './script-http.js'
 
 // Esta función se convierte en código para el intérprete WebAssembly. Ningún
 // objeto de Node, función del anfitrión ni descriptor de archivo cruza el límite.
@@ -40,18 +41,76 @@ function sandbox(input) {
     }
   }
   const body = { mode: request.mode, raw: request.body, update(v) { this.raw = String(v) } }
+  // Las llamadas pendientes se completan desde el bucle de eventos del worker.
+  // Tanto la entrada como la salida de la cola son JSON sin objetos del host.
+  const pending = new Set(), actions = [], callbacks = new Map()
+  let sequence = 0, failure, currentTest
+  function track(promise, onFailure) {
+    const task = Promise.resolve(promise).then(
+      () => pending.delete(task),
+      error => {
+        pending.delete(task)
+        if (onFailure) onFailure(error)
+      }
+    )
+    pending.add(task)
+    return promise
+  }
+  const fail = error => { failure ??= new Error(String(error)) }
+  function schedule(kind, value) {
+    const id = ++sequence
+    const promise = new Promise((resolve,reject) => {
+      callbacks.set(id,{ resolve,reject,kind })
+      actions.push({ id,kind,value })
+    })
+    return {id,promise}
+  }
+  function setTimer(callback, delay, ...args) {
+    if (typeof callback !== 'function') throw new TypeError('setTimeout requiere una función.')
+    const { id, promise } = schedule('timer', Number(delay) || 0)
+    track(promise.then(fired => fired && callback(...args)), currentTest ?? fail)
+    return id
+  }
+  function clearTimer(id) {
+    const job = callbacks.get(id)
+    if (job?.kind !== 'timer') return
+    callbacks.delete(id)
+    actions.push({ kind:'cancel',id })
+    job.resolve(false)
+  }
   const pm = {
     info: { eventName: phase, requestName: request.name, requestId: request.id },
     globals: makeScope('globals'), collectionVariables: makeScope('collection'), environment: makeScope('environment'),
     variables: makeScope('local'), expect: chai.expect,
     request: { method: request.method, url: request.url, headers: headers(request.headers), body },
+    sendRequest(config, callback) {
+      if (callback != null && typeof callback !== 'function') throw new TypeError('Callback no válido.')
+      const promise = (async () => {
+        const value = JSON.parse(JSON.stringify(config, (_,v) => typeof v === 'string' ? pm.variables.replaceIn(v) : v))
+        const { promise } = schedule('http',value)
+        return asResponse(await promise)
+      })()
+      if (!callback) return track(promise)
+      track(promise.then(res => callback(null,res), error => callback(error,undefined)), currentTest ?? fail)
+    },
     test(name, fn) {
-      try {
-        if (fn.length || fn.constructor.name === 'AsyncFunction') throw new Error('Prueba asíncrona no admitida.')
-        const value = fn()
-        if (value?.then) throw new Error('Prueba asíncrona no admitida.')
-        tests.push({ name: String(name), ok: true })
-      } catch (e) { tests.push({ name: String(name), ok: false, error: String(e) }) }
+      const test = { name:String(name) }
+      tests.push(test)
+      const runTest = async () => {
+        try {
+          if (!fn.length) await fn()
+          else await new Promise((resolve,reject) => {
+            const previous = currentTest
+            currentTest = reject
+            try {
+              const returned = fn(error => error ? reject(error) : resolve())
+              if (returned?.then) returned.catch(reject)
+            } finally { currentTest = previous }
+          })
+          test.ok = true
+        } catch (e) { test.ok = false; test.error = String(e) }
+      }
+      return track(runTest(),fail)
     }
   }
   pm.test.skip = name => tests.push({name: String(name), skipped: true})
@@ -62,7 +121,7 @@ function sandbox(input) {
   pm.variables.toObject = () => Object.fromEntries(ordered.slice().reverse().flatMap(m => [...m]))
   pm.variables.replaceIn = text => String(text).replace(/{{\s*([^{}]+?)\s*}}/g, (m,k) =>
     k === '$timestamp' ? Math.floor(Date.now()/1000) : pm.variables.has(k) ? pm.variables.get(k) : m)
-  if (response) {
+  function asResponse(response) {
     const { status: code, reason: status, ms, size, text } = response
     const responseHeaders = headers(response.headers)
     const have = {
@@ -84,43 +143,130 @@ function sandbox(input) {
       clientError: code >= 400 && code < 500, serverError: code >= 500, json: responseHeaders.get('Content-Type')?.includes('json') })) {
       Object.defineProperty(be, name, { get() { chai.expect(!!valid, name).to.equal(true); return true } })
     }
-    pm.response = { code, status, responseTime: ms, responseSize: size, headers: responseHeaders,
+    return { code, status, responseTime: ms, responseSize: size, headers: responseHeaders,
       json: () => JSON.parse(text), text: () => text, to: { have, be } }
   }
-  let error
-  for (const script of scripts) {
-    try {
-      // Function pertenece a QuickJS, dentro del runtime sin acceso al host.
-      const run = new Function('pm','console','responseBody','responseCode', '"use strict";\n' + script.code)
-      const value = run(pm, console, response?.text, { code: response?.status, name: response?.reason })
-      if (value?.then) throw new Error('Solo se admiten scripts síncronos.')
-    } catch (e) { error = script.label + ' · ' + String(e); break }
+  if (response) pm.response = asResponse(response)
+  let result
+  async function runPhase() {
+    const AsyncFunction = (async () => {}).constructor
+    for (const script of scripts) {
+      try {
+        const run = new AsyncFunction('pm','console','responseBody','responseCode','setTimeout','clearTimeout',
+          '"use strict";\n' + script.code)
+        await run(pm, console, response?.text, { code: response?.status, name: response?.reason }, setTimer,clearTimer)
+        // Un callback puede lanzar otra petición o registrar una nueva prueba.
+        while (pending.size && !failure) await Promise.race(pending)
+        if (failure) throw failure
+      } catch (e) { return { error:script.label + ' · ' + String(e) } }
+    }
+    return { tests, logs, changes, headers: request.headers, body: body.raw }
   }
-  return JSON.stringify({ tests, logs, changes, error, headers: request.headers, body: body.raw })
+  runPhase().then(value => { result = value }, e => { result = { error:String(e) } })
+  return function exchange(message) {
+    if (!message) return JSON.stringify({ result, actions:actions.splice(0) })
+    const { id,value,error } = JSON.parse(message)
+    const job = callbacks.get(id)
+    callbacks.delete(id)
+    if (!job) return
+    if (error) job.reject(new Error(error))
+    else job.resolve(value)
+  }
 }
 
 const QuickJS = await getQuickJS()
 const vm = QuickJS.newContext()
 vm.runtime.setMemoryLimit(48 * 1024 * 1024)
 vm.runtime.setMaxStackSize(512 * 1024)
-const deadline = Date.now() + 1200
-vm.runtime.setInterruptHandler(() => Date.now() > deadline)
-function evaluate(source) {
-  const result = vm.evalCode(source)
-  if (result.error) {
-    const error = vm.dump(result.error)
-    result.error.dispose()
-    throw new Error(error?.message || 'Error de JavaScript')
+// Solo se descuenta ejecución de JavaScript del presupuesto de CPU. Las esperas
+// de red y los temporizadores siguen sujetos al plazo total de scripts.js.
+let deadline = Date.now() + 1200
+vm.runtime.setInterruptHandler(() => Date.now() >= deadline)
+const controller = new AbortController()
+const pending = new Map()
+const timers = new Map()
+let requests = 0, scheduled = 0, bytes = 0
+
+function dispatch(action) {
+  const { kind, id, value } = action
+  if (kind === 'cancel') {
+    if (timers.has(id)) {
+      clearTimeout(timers.get(id))
+      timers.delete(id)
+      pending.delete(id)
+    }
+    return
   }
-  return result.value
+  if (!Number.isSafeInteger(id) || pending.has(id)) throw new Error('Acción de script inválida.')
+  if (kind === 'timer') {
+    if (++scheduled > 64) throw new Error('Máximo de 64 temporizadores por fase.')
+    pending.set(id,new Promise(resolve => {
+      const timer = setTimeout(() => resolve({id,value:true}), Math.min(120000,Math.max(0,Number(value) || 0)))
+      timers.set(id,timer)
+    }))
+    return
+  }
+  if (kind !== 'http') throw new Error('Operación de script desconocida.')
+  if (++requests > 16) throw new Error('Máximo de 16 llamadas a pm.sendRequest por fase.')
+  const call = scriptRequest(value, workerData.timeout, controller.signal).then(
+    response => {
+      bytes += response.size
+      if (bytes > 8 * 1024 * 1024) return {id,error:'Las respuestas del script superan 8 MiB en total.'}
+      return {id,value:response}
+    },
+    e => ({ id, error:String(e.message || e) })
+  )
+  pending.set(id, call)
 }
+
+function drainJobs() {
+  while (vm.runtime.hasPendingJob()) {
+    if (Date.now() >= deadline) throw new Error('Se agotó el tiempo del script.')
+    const result = vm.runtime.executePendingJobs(128)
+    if (result.error) {
+      const message = vm.dump(result.error)?.message
+      result.error.dispose()
+      throw new Error(message || 'Falló la tarea asíncrona.')
+    }
+  }
+}
+
+async function drive(exchange) {
+  while (true) {
+    drainJobs()
+    const next = vm.unwrapResult(vm.callFunction(exchange,vm.undefined))
+    const json = vm.getString(next)
+    next.dispose()
+    if (json.length > 4 * 1024 * 1024) throw new Error('Mensaje de script demasiado grande.')
+    const { result,actions } = JSON.parse(json)
+    if (result) {
+      if (json.length > 2 * 1024 * 1024) throw new Error('Resultado de script demasiado grande.')
+      return result
+    }
+    for (const action of actions) dispatch(action)
+    if (!pending.size) throw new Error('Promesa sin resolver. Comprueba si falta llamar a done().')
+    const start = Date.now()
+    const event = await Promise.race(pending.values())
+    deadline += Date.now() - start
+    pending.delete(event.id)
+    timers.delete(event.id)
+    const message = vm.newString(JSON.stringify(event))
+    try { vm.unwrapResult(vm.callFunction(exchange,vm.undefined,message)).dispose() }
+    finally { message.dispose() }
+  }
+}
+
+let exchange
 try {
-  evaluate(await readFile(new URL('./node_modules/chai/chai.js', import.meta.url), 'utf8')).dispose()
-  const handle = evaluate('(' + sandbox.toString() + ')(JSON.parse(' + JSON.stringify(JSON.stringify(workerData)) + '))')
-  const json = vm.getString(handle)
-  handle.dispose()
-  if (json.length > 2 * 1024 * 1024) throw new Error('Resultado de script demasiado grande.')
-  parentPort.postMessage(JSON.parse(json))
+  const chai = await readFile(new URL(import.meta.resolve('chai/chai.js')), 'utf8')
+  vm.unwrapResult(vm.evalCode(chai)).dispose()
+  exchange = vm.unwrapResult(vm.evalCode('(' + sandbox.toString() + ')(JSON.parse(' + JSON.stringify(JSON.stringify(workerData)) + '))'))
+  parentPort.postMessage(await drive(exchange))
 } catch (e) {
   parentPort.postMessage({error: Date.now() >= deadline ? 'Se agotó el tiempo del script.' : e.message})
-} finally { vm.dispose() }
+} finally {
+  controller.abort()
+  for (const timer of timers.values()) clearTimeout(timer)
+  exchange?.dispose()
+  vm.dispose()
+}

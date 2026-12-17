@@ -13,13 +13,25 @@ entries = {}
 for name in ['extension.cjs', 'package.json', 'README.md']:
     entries['extension/' + name] = root / 'vscode' / name
 entries['extension/LICENSE.txt'] = root / 'LICENSE'
-for name in ['package.json', 'server.js', 'demo.js', 'scripts.js', 'script-worker.js', 'vscode.js',
-             'public/app.js', 'public/transport.js', 'public/model.js', 'public/icons.js',
+for name in ['package.json', 'server.js', 'http.js', 'script-http.js', 'demo.js', 'scripts.js', 'script-worker.js', 'vscode.js',
+             'public/app.js', 'public/runner.js', 'public/transport.js', 'public/model.js', 'public/icons.js',
              'public/index.html', 'public/style.css', 'public/icon.png']:
     entries['extension/app/' + name] = root / name
-for name, meta in json.loads((root / 'package-lock.json').read_text())['packages'].items():
-    if not name or meta.get('dev'):
-        continue
+# La extensión ejecuta el servidor HTTP. El SDK de MCP solo se usa desde la CLI.
+packages = json.loads((root / 'package-lock.json').read_text())['packages']
+required = set()
+def include(package):
+    name = 'node_modules/' + package
+    if name in required:
+        return
+    required.add(name)
+    for dep in packages[name].get('dependencies', {}):
+        include(dep)
+
+include('quickjs-emscripten')
+include('chai')
+for name in sorted(required):
+    meta = packages[name]
     folder = root / name
     assert json.loads((folder / 'package.json').read_text())['version'] == meta['version']
     for file in folder.rglob('*'):

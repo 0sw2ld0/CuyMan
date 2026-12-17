@@ -1,6 +1,20 @@
 export const methods = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS']
 export const uid = () => crypto.randomUUID()
 export const pair = (key = '', value = '', enabled = true) => ({ key, value, enabled })
+export const asyncExamples = {
+  prerequest: `const respuesta = await pm.sendRequest("{{baseUrl}}/uuid")
+pm.expect(respuesta.code).to.equal(200)
+const id = respuesta.json().uuid
+pm.variables.set("idPrueba", id)
+pm.request.headers.upsert({ key: "X-Id-Prueba", value: id })`,
+  test: `pm.test("Consulta secundaria", function (done) {
+  pm.sendRequest("{{baseUrl}}/usuarios/1", (error, respuesta) => {
+    if (error) return done(error)
+    pm.expect(respuesta.code).to.equal(200)
+    done()
+  })
+})`
+}
 export function request(name = 'Nueva solicitud', method = 'GET', url = '', data) {
   return {
     id: uid(), name, method, url, disabled: [], headers: [], parts: [], events: [],
@@ -22,6 +36,14 @@ export function initial(origin) {
       parts: [part('titulo', 'text', 'Ejemplo'), part('archivo', 'file')],
       events: [{listen:'prerequest', code:'pm.request.headers.upsert({ key: "X-Prueba", value: "CuyMan" })'},
         {listen:'test', code:'pm.test("Estado 200", () => pm.response.to.have.status(200))\npm.test("Archivo recibido", () => {\n  pm.expect(pm.response.json().archivos).to.have.length.above(0)\n})'}] },
+    { ...request('Peticiones asíncronas', 'GET', '{{baseUrl}}/eco'),
+      events: [
+        { listen:'prerequest', code:asyncExamples.prerequest },
+        { listen:'test', code:`pm.test("El eco recibió el UUID", () => {
+  pm.expect(pm.response.json().cabeceras["x-id-prueba"]).to.equal(pm.variables.get("idPrueba"))
+})
+${asyncExamples.test}` }
+      ] },
     request('Generar UUID', 'GET', '{{baseUrl}}/uuid'),
     request('Inspeccionar envío', 'POST', '{{baseUrl}}/eco', { mensaje: 'Hola, CuyMan' }),
     request('Probar error 404', 'GET', '{{baseUrl}}/usuarios/999')
@@ -266,5 +288,5 @@ export function importEnv(doc) {
 }
 export function exportEnv(env) {
   return { id: env.id, name: env.name, values: env.vars.map(row => ({ type: 'default', ...row })),
-    _postman_variable_scope: 'environment', _postman_exported_at: new Date().toISOString(), _postman_exported_using: 'CuyMan/0.2.0' }
+    _postman_variable_scope: 'environment', _postman_exported_at: new Date().toISOString(), _postman_exported_using: 'CuyMan/0.3.0' }
 }

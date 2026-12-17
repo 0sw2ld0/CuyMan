@@ -1,6 +1,6 @@
 {
   "name": "cuyman",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Cliente HTTP local de código abierto",
   "license": "MIT",
   "type": "module",
@@ -9,11 +9,18 @@
   },
   "scripts": {
     "start": "node server.js",
+    "mcp": "node cli.js mcp",
     "test": "node --test",
-    "vsix": "python3 tools/package-vsix.py"
+    "vsix": "python3 tools/package-vsix.py",
+    "cli": "node cli.js"
   },
   "dependencies": {
+    "@modelcontextprotocol/sdk": "1.32.3",
     "chai": "4.5.0",
-    "quickjs-emscripten": "0.32.0"
+    "quickjs-emscripten": "0.32.0",
+    "zod": "4.6.7"
+  },
+  "bin": {
+    "cuyman": "cli.js"
   }
 }

@@ -1,4 +1,5 @@
-import { uid, pair, request, initial, methods, params, updateQuery, prepare, curl, storable,
+import { activeScripts, scriptInput, applyScript, assign } from './runner.js'
+import { uid, pair, request, initial, methods, params, updateQuery, prepare, curl, storable, asyncExamples,
   importCollection, exportCollection, importEnv, exportEnv, part, scriptGroups } from './model.js'
 import { encodeRequest } from './transport.js'
 import { icon } from './icons.js'
@@ -308,8 +309,7 @@ async function send(demo = false) {
   try {
     const r = structuredClone(tab.r)
     const c = collection(tab.group), env = environment()
-    const groups = scriptGroups(r,c)
-    const scripts = tab.runWithout ? [] : groups.flatMap(g => g.events.map(e => ({...e,label:g.label}))).filter(e => !e.disabled && e.code.trim())
+    const scripts = tab.runWithout ? [] : activeScripts(r,c)
     if (scripts.length && !tab.allowScripts) throw new Error('Revisa y activa los scripts importados en la pestaña Scripts antes de enviar.')
     const scopes = structuredClone({ globals: db.globals ?? [], collection:c?.vars ?? [], environment:env.vars, local:[] })
     const before = scripts.filter(e => e.listen === 'prerequest')
@@ -527,7 +527,7 @@ const actions = {
   keys: () => dialog('Atajos de teclado', `<p>Usa ⌘ en Mac o Ctrl en Windows y Linux.</p>${[['Enviar o cancelar','Enter'],['Guardar solicitud','S'],['Buscar solicitudes','K'],['Nueva solicitud','O']].map(([name, k]) =>
     `<div class="shortcut">${name}<kbd>⌘ + ${k}</kbd></div>`).join('')}`),
   settings: () => dialog('Preferencias', `<label>Tiempo de espera en segundos<input id="timeout" type="number" min="1" max="120" required value="${db.timeout}"></label>
-    <p>CuyMan 0.2.0 · Código abierto bajo licencia MIT. Las colecciones y entornos se guardan en este navegador. El historial se borra al recargar.</p>`, 'Guardar', () => {
+    <p>CuyMan 0.3.0 · Código abierto bajo licencia MIT. Las colecciones y entornos se guardan en este navegador. El historial se borra al recargar.</p>`, 'Guardar', () => {
     db.timeout = $('#timeout').valueAsNumber
     persist()
   })
@@ -638,8 +638,9 @@ function scriptEditor(el) {
   el.innerHTML = `<div class="scriptBar">
     <select id="phase" aria-label="Fase del script">${option('prerequest','Antes de enviar',phase)}${option('test','Después de responder',phase)}</select>
     <label><input type="checkbox" id="allow" ${tab.allowScripts ? 'checked' : ''}> Ejecutar scripts</label>
-    <button id="example">Ejemplo</button></div>
-    ${!tab.allowScripts && !tab.runWithout ? '<p class="notice">Revisa ambas fases. Los scripts pueden leer y cambiar variables y modificar el envío. <button id="skipScripts">Omitir scripts</button></p>' : ''}
+    <button id="example">Ejemplo</button>
+    <button id="asyncExample" title="Insertar una consulta de ejemplo a la API de prueba con {{baseUrl}}">pm.sendRequest</button></div>
+    ${!tab.allowScripts && !tab.runWithout ? '<p class="notice">Revisa ambas fases. Los scripts pueden leer y cambiar variables y enviar peticiones HTTP a otros destinos. <button id="skipScripts">Omitir scripts</button></p>' : ''}
     ${inherited.length ? `<details><summary>Ver scripts heredados (${inherited.length})</summary><pre>${esc(inherited.join('\n\n'))}</pre></details>` : ''}
     <textarea spellcheck="false" id="script" aria-label="JavaScript" placeholder="${phase === 'test' ? 'pm.test(…)' : 'pm.variables.set(…)'}">${esc(current.map(e => e.code).join('\n'))}</textarea>`
   $('#phase').onchange = e => { tab.phase = e.target.value; renderInputs() }
@@ -655,53 +656,34 @@ function scriptEditor(el) {
     changed()
     renderFields()
   }
-  $('#example').onclick = () => {
+  function appendExample(example) {
     const code = $('#script')
-    code.value += (code.value ? '\n' : '') + (phase === 'test'
+    code.value += (code.value ? '\n' : '') + example
+    code.dispatchEvent(new Event('input'))
+    code.focus()
+    code.scrollTop = code.scrollHeight
+  }
+  $('#asyncExample').onclick = () => appendExample(asyncExamples[phase])
+  $('#example').onclick = () => appendExample(phase === 'test'
       ? 'pm.test("Respuesta exitosa", () => {\n  pm.expect(pm.response.code).to.be.within(200, 299)\n})'
       : 'pm.variables.set("ahora", Date.now())\npm.request.headers.upsert({ key: "X-Fecha", value: "{{ahora}}" })')
-    code.dispatchEvent(new Event('input'))
-  }
 }
 
 async function execute(tab, r, scopes, scripts, c, env, prepared) {
   const result = tab.result
-  const list = headers => headers.map(([key,value]) => ({key,value}))
-  const request = {
-    id:r.id, name:r.name, method:r.method, url:prepared?.url ?? r.url,
-    mode:r.format === 'form-data' ? 'formdata' : 'raw',
-    body:prepared?.body ?? (['Texto','JSON'].includes(r.format) ? r.body : ''),
-    headers:prepared ? list(prepared.headers) : r.headers.filter(h=>h.enabled)
-  }
-  const response = result && { status:result.status, reason:result.reason, text:result.text,
-    ms:result.ms, size:result.size, headers:list(result.headers) }
   const res = await fetch('/scripts', {
     method:'POST', headers:{'Content-Type':'application/json','X-CuyMan':$('meta[name=cuyman]').content},
-    body:JSON.stringify({scripts, phase:result ? 'test' : 'prerequest', request, response, scopes}), signal:tab.controller.signal
+    body:JSON.stringify(scriptInput({r,scopes,scripts,result,prepared,timeout:db.timeout})), signal:tab.controller.signal
   })
   const out = await res.json()
-  if (out.error) throw new Error(String(out.error))
-  for (const test of out.tests) tab.report.push({name:String(test.name),ok:test.ok,skipped:test.skipped,error:test.error})
-  for (const name of out.logs) tab.report.push({name:String(name)})
-  if (!result) {
-    r.headers = out.headers.map(h => pair(String(h.key),String(h.value)))
-    if (['Texto','JSON'].includes(r.format)) r.body = String(out.body)
-  }
-  function assign(rows,key,value) {
-    const index = rows.findIndex(h => h.key === key)
-    if (value === null) {
-      if (index >= 0) rows.splice(index,1)
-    } else if (index >= 0) Object.assign(rows[index],pair(key,value))
-    else rows.push(pair(key,value))
-  }
   let saveChanges = false
-  for (const [scope,key,value] of out.changes) {
-    if (!Object.hasOwn(scopes,scope) || typeof key !== 'string' || !(value === null || typeof value === 'string')) continue
-    assign(scopes[scope],key,value)
+  applyScript(out, r, scopes, prepared, (scope,key,value) => {
     const target = scope === 'environment' ? db.envs.find(e=>e.id === env.id)?.vars :
       scope === 'collection' && c ? (c.vars ??= []) : scope === 'globals' ? (db.globals ??= []) : null
     if (target) { assign(target,key,value); saveChanges = true }
-  }
+  })
+  for (const test of out.tests) tab.report.push({name:String(test.name),ok:test.ok,skipped:test.skipped,error:test.error})
+  for (const name of out.logs) tab.report.push({name:String(name)})
   if (saveChanges) { persist(); paintUrl() }
 }
 

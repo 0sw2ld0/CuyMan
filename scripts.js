@@ -9,7 +9,8 @@ export function runScripts(input, signal) {
       workerData: input, execArgv: [], resourceLimits: { maxOldGenerationSizeMb: 96 }
     })
     const stop = () => finish(new Error('Script cancelado.'))
-    const timer = setTimeout(() => finish(new Error('Se agotó el tiempo del script.')), 3000)
+    const seconds = Number.isInteger(input.timeout) && input.timeout >= 1 && input.timeout <= 120 ? input.timeout : 30
+    const timer = setTimeout(() => finish(new Error('Se agotó el tiempo de la fase de scripts.')), seconds * 1000)
     function finish(error, result) {
       clearTimeout(timer)
       signal?.removeEventListener('abort', stop)

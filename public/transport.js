@@ -1,9 +1,7 @@
 const MiB = 1024 * 1024
 
 // El prefijo JSON lleva la configuración. Se preservan los bytes multipart del navegador.
-export async function encodeRequest(payload) {
-  const { parts, ...config } = payload
-  if (!parts) return { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(config) }
+export function multipart(parts) {
   const form = new FormData()
   let size = 0
   for (const p of parts) {
@@ -14,7 +12,13 @@ export async function encodeRequest(payload) {
       form.append(p.key, p.contentType ? file.slice(0, file.size, p.contentType) : file, file.name)
     }
   }
-  const response = new Response(form)
+  return new Response(form)
+}
+
+export async function encodeRequest(payload) {
+  const { parts, ...config } = payload
+  if (!parts) return { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(config) }
+  const response = multipart(parts)
   const metadata = new TextEncoder().encode(JSON.stringify({
     ...config, headers:[...config.headers, ['Content-Type', response.headers.get('content-type')]]
   }))

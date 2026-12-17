@@ -1,0 +1,164 @@
+#!/usr/bin/env node
+import { parseArgs, stripVTControlCharacters } from 'node:util'
+import { basename } from 'node:path'
+import { readFile, stat } from 'node:fs/promises'
+import { startServer } from './server.js'
+import { exportCollection } from './public/model.js'
+import { single, select, describe, runCollection, asJSON, attach } from './client.js'
+
+const usage = `CuyMan · Cliente HTTP y ejecutor de colecciones Postman
+
+  cuyman [request] [MÉTODO] URL [opciones]
+  cuyman list colección.json
+  cuyman run colección.json [-r nombre] [-e entorno.json] [--scripts]
+  cuyman export [MÉTODO] URL [opciones] > colección.postman_collection.json
+  cuyman serve [--port 4177] [--open]
+  cuyman mcp [--dir directorio] [--allow-scripts]
+
+  -X, --method MÉTODO      Método HTTP
+  -H, --header "K: V"      Cabecera, se puede repetir
+  -d, --data TEXTO         Cuerpo JSON o de texto
+  -F, --form K=V           Campo multipart, usa K=@ruta para archivos
+  -e, --env ARCHIVO        Entorno de Postman
+      --var K=V            Variable, tiene prioridad sobre el entorno
+  -r, --request NOMBRE     Ejecutar solo esta solicitud o ruta de carpeta
+      --pre ARCHIVO.js     Script previo de una solicitud individual
+      --test ARCHIVO.js    Script posterior de una solicitud individual
+      --scripts            Ejecutar scripts de una colección de confianza
+      --skip-scripts       Ejecutar la colección omitiendo sus scripts
+      --timeout SEGUNDOS   De 1 a 120 por fase (30 por defecto)
+      --fail-fast          Detener la colección al primer fallo
+  -i, --include            Incluir estado y cabeceras en la salida individual
+      --json               Informe estructurado para automatizaciones
+  -h, --help               Mostrar esta ayuda
+  -v, --version            Mostrar versión
+
+Salidas: 0 éxito, 1 fallo HTTP, de red o de prueba, 2 configuración inválida.`
+const str = {type:'string'}, bool = {type:'boolean'}
+const many = { ...str, multiple:true, default:[] }
+const options = {
+  method:{...str,short:'X'},header:{...many,short:'H'}, data:{...str,short:'d'}, form:{...many,short:'F'},
+  env:{...str,short:'e'},var:many,request:{...str,short:'r'}, pre:str,test:str,scripts:bool,
+  'skip-scripts':bool,timeout:str,'fail-fast':bool,include:{...bool,short:'i'},json:bool,
+  port:str,open:bool,help:{...bool,short:'h'},version:{...bool,short:'v'},dir:str,'allow-scripts':bool
+}
+const clean = value => stripVTControlCharacters(String(value)).replace(/[\x00-\x1f\x7f]/g,' ')
+const json = value => console.log(JSON.stringify(value,null,2))
+const load = async path => JSON.parse((await readFile(path,'utf8')).replace(/^\uFEFF/,''))
+
+function split(text, sep) {
+  const i = text.indexOf(sep)
+  if (i < 1 || !text.slice(0,i).trim()) throw new Error('Se esperaba una clave seguida de «' + sep + '».')
+  return [text.slice(0,i).trim(),text.slice(i+1)]
+}
+
+async function setForm(r, forms, exporting) {
+  let total = 0
+  for (const field of forms) {
+    const [key,value] = split(field,'=')
+    if (!value.startsWith('@')) { attach(r,key,value); continue }
+    const path = value.slice(1)
+    if (!path) throw new Error('Falta la ruta del archivo.')
+    if (!exporting) {
+      const info = await stat(path)
+      if (!info.isFile()) throw new Error('Selecciona un archivo regular.')
+      total += info.size
+      if (total > 25 * 1024 * 1024) throw new Error('Los archivos superan 25 MiB.')
+    }
+    const file = new File(exporting ? [] : [await readFile(path)],basename(path),{type:'application/octet-stream'})
+    attach(r,key,null,file)
+  }
+}
+
+function printReport(report, v) {
+  if (v.collection || !report.ok) {
+    console.error(clean([report.ok ? '✓' : '✕', report.method, report.name, report.status, report.error].filter(Boolean).join(' ')))
+  }
+  if (!v.collection && report.data !== undefined) {
+    if (v.include) {
+      console.log(clean(report.status + ' ' + report.reason))
+      for (const [key,value] of report.headers) console.log(clean(key + ': ' + value))
+      console.log()
+    }
+    const bytes = Buffer.from(report.data,'base64')
+    if (process.stdout.isTTY) console.log(stripVTControlCharacters(bytes.toString('utf8')))
+    else process.stdout.write(bytes)
+  }
+  for (const t of report.tests) console.error(clean([t.skipped ? '–' : t.ok ? '✓' : '✕',t.name,t.error].filter(Boolean).join(' ')))
+  for (const log of report.logs) console.error(clean(log))
+}
+
+async function main() {
+  const {values:v,positionals:args} = parseArgs({options,allowPositionals:true})
+  if (v.version) return console.log((await load(new URL('package.json',import.meta.url))).version)
+  if (v.help || !args.length || args[0] === 'help') return console.log(usage)
+  const command = ['serve','mcp','list','run','export','request'].includes(args[0]) ? args.shift() : 'request'
+  if (command === 'mcp') {
+    if (args.length) throw new Error('Uso: cuyman mcp [--dir directorio] [--allow-scripts]')
+    const {startMcp} = await import('./mcp.js')
+    return startMcp(v.dir,!!v['allow-scripts'])
+  }
+  if (command === 'serve') {
+    if (args.length) throw new Error('Uso: cuyman serve [--port 4177] [--open]')
+    return startServer(v.port === undefined ? undefined : Number(v.port),v.open)
+  }
+  if (v.port || v.open) throw new Error('Usa --port y --open con cuyman serve.')
+  if (v.scripts && v['skip-scripts']) throw new Error('Elige --scripts o --skip-scripts.')
+  const exporting = command === 'export'
+  v.collection = command === 'run' || command === 'list'
+  let c
+  const headers = Object.fromEntries(v.header.map(h=>{
+    const [key,value] = split(h,':')
+    return [key,value.trim()]
+  }))
+  if (v.collection) {
+    if (args.length !== 1) throw new Error('Indica un archivo de colección Postman.')
+    if (v.method || v.pre || v.test || v.data !== undefined) throw new Error('-X, -d, --pre y --test son para solicitudes individuales.')
+    const doc = await load(args[0])
+    if (command === 'list') {
+      const list = describe(doc)
+      if (v.json) return json(list)
+      for (const row of list.items) console.log(clean(row.method + '  ' + row.name + '  (' + row.scripts + ' scripts)'))
+      return
+    }
+    const {collection,warnings} = select(doc,v.request)
+    c = collection
+    for (const warning of warnings) console.error('Se omite ' + clean(warning))
+    if (c.items.length > 1 && (v.form.length || v.header.length)) throw new Error('Para aplicar -F o -H selecciona una solicitud con -r.')
+    for (const [key,value] of Object.entries(headers)) {
+      const r = c.items[0]
+      r.headers = r.headers.filter(row=>row.key.toLowerCase() !== key.toLowerCase())
+      r.headers.push({key,value,enabled:true})
+    }
+  } else {
+    if (v.request) throw new Error('Usa -r con cuyman run.')
+    const method = v.method ?? (args.length === 2 ? args.shift() : (v.data !== undefined || v.form.length) ? 'POST' : 'GET')
+    if (args.length !== 1) throw new Error('Uso: cuyman [MÉTODO] URL')
+    c = single({method,url:args[0],headers,body:v.data,
+      pre:v.pre && await readFile(v.pre,'utf8'),test:v.test && await readFile(v.test,'utf8')})
+  }
+  if (v.form.length) await setForm(c.items[0],v.form,exporting)
+  if (exporting) return json(exportCollection(c))
+  const env = v.env ? await load(v.env) : undefined
+  const vars = Object.fromEntries(v.var.map(s=>split(s,'=')))
+  const scripts = v['skip-scripts'] ? false : v.collection ? v.scripts : true
+  const controller = new AbortController()
+  const stop = () => controller.abort()
+  process.once('SIGINT',stop)
+  const reports = []
+  try {
+    const ok = await runCollection(c,{scripts,env,vars,timeout:Number(v.timeout ?? 30),
+      signal:controller.signal,failFast:v['fail-fast']},report=>{
+      if (v.json) reports.push(asJSON(report))
+      else printReport(report,v)
+    })
+    if (v.json) json(v.collection ? {ok,results:reports} : reports[0])
+    process.exitCode = ok ? 0 : 1
+  } finally { process.removeListener('SIGINT',stop) }
+}
+
+main().catch(error => {
+  if (process.argv.includes('--json') && process.argv[2] !== 'mcp') json({ok:false,error:error.message})
+  else console.error('CuyMan · ' + clean(error.message))
+  process.exitCode = error.name === 'AbortError' ? 130 : 2
+})

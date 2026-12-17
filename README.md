@@ -21,6 +21,45 @@ Abre [CuyMan en tu navegador](http://127.0.0.1:4177). Detén el servidor con Ctr
 
 Selecciona **API de usuarios → Listar usuarios**, cambia `limite` a `2` y pulsa **Enviar**. El servicio local tiene datos de prueba que se reinician al cerrar el servidor. La primera vista sin datos guardados envía únicamente el GET de demostración local. Para probar tu API, pulsa **+**, introduce la URL, configura la solicitud y pulsa **Guardar**.
 
+## Terminal
+
+Después de instalar las dependencias, ejecuta `node cli.js --help`. Para tener `cuyman` en tu PATH puedes usar `npm link --ignore-scripts` en esta carpeta. Las peticiones a otras APIs funcionan sin abrir CuyMan. Para los ejemplos locales inicia `cuyman serve` y abre otra terminal en el proyecto.
+
+```sh
+cuyman GET http://127.0.0.1:4177/api/uuid
+cuyman POST http://127.0.0.1:4177/api/eco -H 'X-Prueba: hola' -d '{"id":1}'
+cuyman POST http://127.0.0.1:4177/api/eco -F titulo=demo -F archivo=@README.md
+cuyman list ejemplos/Pruebas.postman_collection.json
+cuyman run ejemplos/Pruebas.postman_collection.json \
+  -r 'Peticiones asíncronas' -e ejemplos/Local.postman_environment.json --scripts --json
+cuyman export GET '{{baseUrl}}/uuid' > mi-api.postman_collection.json
+```
+
+`run` ejecuta la colección en orden. Selecciona una solicitud con `-r`. Usa `--scripts` para código revisado o `--skip-scripts` para omitirlo. En una petición individual puedes pasar archivos JavaScript con `--pre` y `--test`. Las variables de `--var clave=valor` prevalecen sobre el entorno. Los cambios de variables duran esa ejecución.
+
+`--json` produce un informe apto para automatización. Sin esa opción, redirige la salida de una petición individual para guardar los bytes de respuesta. Un estado HTTP de 400 o superior, una prueba fallida o un error de ejecución producen el código de salida 1. Los errores de argumentos o configuración devuelven 2 y la cancelación devuelve 130. Usa `--fail-fast` para detener la colección al primer fallo.
+
+## MCP para Codex y otros clientes
+
+`cuyman mcp` inicia un servidor local por entrada y salida estándar. Lee los JSON de `ejemplos` por defecto. Para registrar únicamente las colecciones de ejemplo en Codex, desde la raíz del proyecto y tras revisar sus scripts, ejecuta lo siguiente.
+
+```sh
+codex mcp add cuyman -- "$(command -v node)" "$PWD/cli.js" mcp --dir "$PWD/ejemplos" --allow-scripts
+codex mcp get cuyman
+```
+
+Para otros clientes usa el ejecutable `node` y los argumentos `["/ruta/CuyMan/cli.js","mcp","--dir","/ruta/colecciones"]`. Mantén `cuyman serve` abierto si las solicitudes usan la API de ejemplo del puerto 4177.
+
+| Herramienta | Función |
+| --- | --- |
+| `cuyman_list` | Lista colecciones y entornos disponibles |
+| `cuyman_describe` | Muestra nombres, métodos y número de scripts |
+| `cuyman_request` | Envía una petición con cabeceras, variables y cuerpo o formulario |
+| `cuyman_run` | Ejecuta una solicitud por nombre o la colección en orden |
+| `cuyman_export_postman` | Devuelve JSON v2.1 sin enviar la solicitud |
+
+El servidor lee solo archivos regulares `.postman_collection.json` y `.postman_environment.json` del directorio configurado. Los adjuntos MCP llegan en `form` con `key`, `filename` y `base64`. Los scripts de una colección requieren `--allow-scripts` en el servidor y `scripts: true` en la llamada. Usa `scripts: false` para omitirlos. Tanto los scripts como las solicitudes pueden contactar servicios de tu red. Las respuestas y registros pueden contener secretos. El límite combinado de los cuerpos devueltos a MCP es de 131 072 caracteres por ejecución.
+
 ## Visual Studio Code para Mac
 
 1. En la barra superior de CuyMan abre **VS Code → Instalar en VS Code**. El instalador usa la aplicación de la carpeta `/Applications`.
@@ -72,7 +111,28 @@ console.log(pm.response.responseTime)
 
 En **Respuesta → Pruebas** verás aciertos, fallos, pruebas omitidas y mensajes de consola. Un error de ejecución previo detiene el envío. Los fallos de una prueba se muestran junto a la respuesta HTTP.
 
-La compatibilidad es parcial. CuyMan ofrece JavaScript síncrono con `pm.test`, `pm.expect` mediante Chai, `pm.info`, `pm.request.headers`, `pm.request.body.update` para cuerpos raw, `pm.response`, `pm.variables`, `pm.environment`, `pm.collectionVariables` y `pm.globals`. No incluye `pm.sendRequest`, temporizadores, paquetes externos ni el entorno completo de ejecución de Postman. Cada fase corre en QuickJS WebAssembly en un worker con 48 MiB de memoria del intérprete y un límite de tiempo. No se exponen archivos del equipo, el navegador ni las API de Node al intérprete.
+### Solicitudes asíncronas
+
+En **Pruebas HTTP → Peticiones asíncronas** pulsa **Enviar**. Si ya tienes colecciones guardadas, importa [el ejemplo actualizado](ejemplos/Pruebas.postman_collection.json). El script previo obtiene un UUID, el servicio de eco recibe el identificador y una prueba posterior consulta otra ruta.
+
+![Pruebas asíncronas en CuyMan](docs/async.png)
+
+```js
+const respuesta = await pm.sendRequest("{{baseUrl}}/uuid")
+pm.request.headers.upsert({ key: "X-Id", value: respuesta.json().uuid })
+
+pm.test("Consulta secundaria", function (done) {
+  pm.sendRequest("{{baseUrl}}/usuarios/1", (error, res) => {
+    if (error) return done(error)
+    pm.expect(res.code).to.equal(200)
+    done()
+  })
+})
+```
+
+Se admite [pm.sendRequest](https://learning.postman.com/docs/tests-and-scripts/write-scripts/postman-sandbox-reference/pm-send-request/) con URL o configuración, callbacks, `await`, `Promise.all`, pruebas asíncronas, `done` y `setTimeout` con `clearTimeout`. Las solicitudes secundarias aceptan cabeceras explícitas, texto, raw y urlencoded. Para autenticar una llamada secundaria agrega `Authorization` en `header`. Los estados 4xx y 5xx llegan como respuestas. Los errores de transporte rechazan la promesa o pasan al primer argumento del callback.
+
+El intérprete QuickJS usa 48 MiB, con 1,2 segundos de ejecución activa y el tiempo de espera configurado por fase. Cada fase permite 16 solicitudes secundarias, 64 temporizadores y respuestas de hasta 2 MiB cada una, con 8 MiB en total. La compatibilidad con Postman es parcial. No se admiten paquetes externos, `setInterval` ni adjuntos en `pm.sendRequest`. Los formularios con archivos se envían desde la petición principal.
 
 ## Datos y límites
 
@@ -94,7 +154,8 @@ Las pruebas usan `node:test` y un puerto temporal local. El empaquetado usa Pyth
 
 | Código | Función |
 | --- | --- |
-| `server.js`, `demo.js` | Cliente HTTP y API de prueba |
+| `server.js`, `http.js`, `demo.js` | Cliente HTTP y API de prueba |
+| `cli.js`, `mcp.js`, `client.js` | Terminal, servidor MCP y ejecución compartida |
 | `public/model.js`, `public/transport.js` | Solicitudes, archivos, cURL y formatos de Postman |
 | `public/app.js` | Editor, datos locales y ejecución por fases |
 | `scripts.js`, `script-worker.js` | Intérprete aislado y funciones de compatibilidad |

@@ -69,6 +69,62 @@
       ]
     },
     {
+      "name": "Peticiones asíncronas",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/eco",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "eco"
+          ],
+          "query": []
+        },
+        "auth": {
+          "type": "noauth"
+        }
+      },
+      "response": [],
+      "event": [
+        {
+          "listen": "prerequest",
+          "disabled": false,
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const respuesta = await pm.sendRequest(\"{{baseUrl}}/uuid\")",
+              "pm.expect(respuesta.code).to.equal(200)",
+              "const id = respuesta.json().uuid",
+              "pm.variables.set(\"idPrueba\", id)",
+              "pm.request.headers.upsert({ key: \"X-Id-Prueba\", value: id })"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "disabled": false,
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"El eco recibió el UUID\", () => {",
+              "  pm.expect(pm.response.json().cabeceras[\"x-id-prueba\"]).to.equal(pm.variables.get(\"idPrueba\"))",
+              "})",
+              "pm.test(\"Consulta secundaria\", function (done) {",
+              "  pm.sendRequest(\"{{baseUrl}}/usuarios/1\", (error, respuesta) => {",
+              "    if (error) return done(error)",
+              "    pm.expect(respuesta.code).to.equal(200)",
+              "    done()",
+              "  })",
+              "})"
+            ]
+          }
+        }
+      ]
+    },
+    {
       "name": "Generar UUID",
       "request": {
         "method": "GET",
