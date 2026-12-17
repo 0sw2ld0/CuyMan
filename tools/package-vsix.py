@@ -1,0 +1,55 @@
+"""Paquete VSIX reproducible con la aplicación local y sus dependencias bloqueadas."""
+import json
+from pathlib import Path
+from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
+
+root = Path(__file__).resolve().parents[1]
+manifest = json.loads((root / 'vscode/package.json').read_text())
+version = manifest['version']
+engine = manifest['engines']['vscode']
+out = root / 'dist/CuyMan.vsix'
+out.parent.mkdir(exist_ok=True)
+entries = {}
+for name in ['extension.cjs', 'package.json', 'README.md']:
+    entries['extension/' + name] = root / 'vscode' / name
+entries['extension/LICENSE.txt'] = root / 'LICENSE'
+for name in ['package.json', 'server.js', 'demo.js', 'scripts.js', 'script-worker.js', 'vscode.js',
+             'public/app.js', 'public/transport.js', 'public/model.js', 'public/icons.js',
+             'public/index.html', 'public/style.css', 'public/icon.png']:
+    entries['extension/app/' + name] = root / name
+for name, meta in json.loads((root / 'package-lock.json').read_text())['packages'].items():
+    if not name or meta.get('dev'):
+        continue
+    folder = root / name
+    assert json.loads((folder / 'package.json').read_text())['version'] == meta['version']
+    for file in folder.rglob('*'):
+        if not file.is_file() or file.is_symlink() or 'node_modules' in file.relative_to(folder).parts:
+            continue
+        if file.suffix in {'.js','.cjs','.mjs','.wasm','.json'} or file.name.startswith('LICENSE'):
+            entries['extension/app/' + file.relative_to(root).as_posix()] = file
+xml = f"""<?xml version="1.0" encoding="utf-8"?>
+<PackageManifest Version="2.0.0" xmlns="http://schemas.microsoft.com/developer/vsx-schema/2011">
+<Metadata><Identity Language="es-ES" Id="cuyman" Version="{version}" Publisher="cuycoders"/>
+<DisplayName>CuyMan</DisplayName><Description xml:space="preserve">{manifest['description']}</Description>
+<Categories>Other</Categories><Icon>extension/app/public/icon.png</Icon><Properties>
+<Property Id="Microsoft.VisualStudio.Code.Engine" Value="{engine}"/>
+<Property Id="Microsoft.VisualStudio.Code.ExtensionKind" Value="ui"/>
+</Properties><License>extension/LICENSE.txt</License></Metadata>
+<Installation><InstallationTarget Id="Microsoft.VisualStudio.Code"/></Installation><Dependencies/>
+<Assets><Asset Type="Microsoft.VisualStudio.Code.Manifest" Path="extension/package.json" Addressable="true"/>
+<Asset Type="Microsoft.VisualStudio.Services.Content.Details" Path="extension/README.md" Addressable="true"/>
+</Assets></PackageManifest>"""
+types = {'vsixmanifest':'text/xml','json':'application/json','html':'text/html','png':'image/png',
+         'css':'text/css','wasm':'application/wasm','js':'text/javascript','mjs':'text/javascript','cjs':'text/javascript'}
+for path in entries:
+    types.setdefault(Path(path).suffix.lstrip('.') or 'txt','text/plain')
+content = '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' + ''.join(
+    f'<Default Extension="{ext}" ContentType="{mime}"/>' for ext,mime in sorted(types.items())) + '</Types>'
+with ZipFile(out, 'w') as archive:
+    def write(name, data):
+        archive.writestr(ZipInfo(name), data, compress_type=ZIP_DEFLATED)
+    write('[Content_Types].xml', content)
+    write('extension.vsixmanifest', xml)
+    for path, file in sorted(entries.items()):
+        write(path, file.read_bytes())
+print(out, out.stat().st_size, 'bytes')

@@ -1,0 +1,146 @@
+{
+  "info": {
+    "_postman_id": "06af59b5-e1ef-4660-a67b-884070bba649",
+    "name": "Pruebas HTTP",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "Subir archivos",
+      "request": {
+        "method": "POST",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/eco",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "eco"
+          ],
+          "query": []
+        },
+        "auth": {
+          "type": "noauth"
+        },
+        "body": {
+          "mode": "formdata",
+          "formdata": [
+            {
+              "key": "titulo",
+              "type": "text",
+              "disabled": false,
+              "value": "Ejemplo"
+            },
+            {
+              "key": "archivo",
+              "type": "file",
+              "disabled": false,
+              "src": null
+            }
+          ]
+        }
+      },
+      "response": [],
+      "event": [
+        {
+          "listen": "prerequest",
+          "disabled": false,
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.request.headers.upsert({ key: \"X-Prueba\", value: \"CuyMan\" })"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "disabled": false,
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Estado 200\", () => pm.response.to.have.status(200))",
+              "pm.test(\"Archivo recibido\", () => {",
+              "  pm.expect(pm.response.json().archivos).to.have.length.above(0)",
+              "})"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Generar UUID",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/uuid",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "uuid"
+          ],
+          "query": []
+        },
+        "auth": {
+          "type": "noauth"
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Inspeccionar envío",
+      "request": {
+        "method": "POST",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/eco",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "eco"
+          ],
+          "query": []
+        },
+        "auth": {
+          "type": "noauth"
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"mensaje\": \"Hola, CuyMan\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Probar error 404",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/usuarios/999",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "usuarios",
+            "999"
+          ],
+          "query": []
+        },
+        "auth": {
+          "type": "noauth"
+        }
+      },
+      "response": []
+    }
+  ],
+  "variable": []
+}
