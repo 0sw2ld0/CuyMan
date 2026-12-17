@@ -48,6 +48,23 @@ export async function background(action,...extra) {
   const runtime=join(dataDir,'cron-runtime')
   const loaded=()=>spawnSync('/bin/launchctl',['print',target],{stdio:'ignore'}).status===0
   const ctl=(...args)=>execFileSync('/bin/launchctl',args)
+  // bootout puede volver antes de que launchd libere el nombre del servicio.
+  async function unload() {
+    ctl('bootout',target)
+    for (let i=0;i<100;i++) {
+      await wait(100)
+      if (!loaded()) return
+    }
+    throw new Error('macOS todavía está cerrando el agente. Reintenta la operación.')
+  }
+  async function bootstrap() {
+    for (let i=0;i<6;i++) {
+      const result=spawnSync('/bin/launchctl',['bootstrap',domain,plist],{encoding:'utf8'})
+      if (result.status===0 || loaded()) return
+      if (result.status!==5 || i===5) throw new Error(result.stderr?.trim() || 'macOS no pudo iniciar el agente.')
+      await wait(250*(i+1))
+    }
+  }
   const installed=existsSync(plist)
   if (action==='status') {
     if (!installed) return console.log('Cron local · Agente sin instalar.')
@@ -74,7 +91,7 @@ export async function background(action,...extra) {
     if (installed && !previous.toString().includes(label)) throw new Error('El archivo de inicio existente no pertenece a CuyMan.')
     if (loaded()) await inspect()
     if (action==='uninstall') {
-      if (loaded()) ctl('bootout',target)
+      if (loaded()) await unload()
       unlinkSync(plist)
       console.log('Inicio automático desactivado. Se conservan los flujos y el historial.')
       return
@@ -92,24 +109,24 @@ export async function background(action,...extra) {
     writeFileSync(file,definition(runtime),{mode:0o600})
     execFileSync('/usr/bin/plutil',['-lint',file])
     const active=loaded()
-    if (active) ctl('bootout',target)
+    if (active) await unload()
     try {
       if (existsSync(runtime)) renameSync(runtime,backup)
       renameSync(next,runtime)
       renameSync(file,plist)
-      ctl('bootstrap',domain,plist)
+      await bootstrap()
       for (let i=0;i<50;i++) {
         try { await connectScheduler(4177).handle({action:'status'}); break }
         catch (e) { if (i===49) throw e; await wait(120) }
       }
     } catch (error) {
       keepBackup=true
-      if (loaded()) ctl('bootout',target)
+      if (loaded()) await unload()
       if (!existsSync(next)) renameSync(runtime,next)
       if (existsSync(backup)) renameSync(backup,runtime)
       if (previous) writeFileSync(plist,previous,{mode:0o600})
       else if (existsSync(plist)) unlinkSync(plist)
-      if (active) ctl('bootstrap',domain,plist)
+      if (active) await bootstrap()
       keepBackup=false
       throw error
     }

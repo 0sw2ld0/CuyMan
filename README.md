@@ -65,7 +65,18 @@ Cada tarjeta muestra las variables que necesita o las que faltan. Selecciona el 
 
 1. Escribe `{{baseUrl}}/usuarios/{{id}}` en el destino HTTP. Para Bash, usa por ejemplo `"$CUYMAN_VAR_id"`. La detección de Bash reconoce referencias escritas literalmente con el prefijo `CUYMAN_VAR_`.
 2. En **Variables del paso** asigna a `baseUrl` un valor fijo o una copia del entorno, la colección o las variables globales. Los cambios posteriores en el entorno no modifican la copia.
-3. En `id` elige un paso anterior y **Campo JSON**. Si devuelve `{"cliente":{"id":1}}`, escribe `cliente.id`. También se admiten índices como `datos.0.id`, el código de estado y la salida de texto.
+3. En `id` elige un paso anterior y **Campo JSON → Elegir en JSON**. Despliega los objetos o listas y marca los campos. También puedes escribir una ruta como `cliente.id`, usar el código de estado o elegir la salida de texto.
+
+### Elegir campos de una respuesta
+
+1. Conecta **Listar usuarios** con **Consultar usuario**. En el segundo servicio puedes usar una URL como `{{baseUrl}}/usuarios/{{id}}`.
+2. Selecciona el primer paso y pulsa **Probar servicio**. Se envía una solicitud HTTP real sin guardar el flujo, ejecutar las demás tareas ni activar cron. Para probar varios servicios encadenados, pruébalos en orden. Las muestras de prueba se mantienen temporalmente en memoria y se descartan al cambiar de flujo o recargar la página.
+3. Abre `usuarios`, despliega `[0]` y marca `id`. Puedes seleccionar varios campos, elegir el destino y asignar cada uno a una variable existente. También puedes crear parámetros de URL y cabeceras HTTP. Evita poner credenciales en la URL.
+4. Pulsa **Vincular campos** y **Guardar**. En cada ejecución, el destino recibe los valores de la respuesta nueva. Los índices se refieren a posiciones en la lista.
+
+![Selección de id y ciudad en la primera fila de una lista JSON](docs/campos-json.png)
+
+Usa **Ver JSON** en el paso o **Ver JSON y vincular campos** en el historial para reutilizar una respuesta guardada sin repetir la petición. Si desactivaste **Guardar cuerpos en el historial**, usa una prueba individual. Los valores de claves sensibles habituales se ocultan en el selector. El flujo usa la respuesta real al ejecutarse.
 
 Solo se ofrecen pasos presentes en todas las rutas que llegan al destino. Puedes guardar un flujo incompleto sin horario. Antes de ejecutar o programar, completa las asignaciones. Si en ejecución falta un campo JSON se toma la rama de error sin enviar la solicitud de destino.
 
@@ -212,6 +223,7 @@ Las pruebas usan `node:test` y un puerto temporal local. El empaquetado usa Pyth
 | `cli.js`, `mcp.js`, `client.js` | Terminal, servidor MCP y ejecución compartida |
 | `workflows.js`, `public/flows.js` | Programador, historial, avisos y canvas |
 | `scheduler.js`, `background.js`, `public/flow-vars.js` | Agente de macOS y dependencias de variables |
+| `public/flow-json.js` | Pruebas individuales, explorador JSON y selección de campos |
 | `public/model.js`, `public/transport.js` | Solicitudes, archivos, cURL y formatos de Postman |
 | `public/app.js` | Editor, datos locales y ejecución por fases |
 | `scripts.js`, `script-worker.js` | Intérprete aislado y funciones de compatibilidad |

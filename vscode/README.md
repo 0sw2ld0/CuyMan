@@ -6,4 +6,6 @@ La extensión incluye el servidor y las dependencias. Usa el puerto local 4178. 
 
 En **Flujos**, selecciona un paso para ver sus variables y elegir de dónde se obtienen. Si instalaste el agente de CuyMan para macOS con `cuyman background install`, el cron del puerto 4178 sigue activo al cerrar VS Code. Compruébalo en la barra de estado de Flujos.
 
+Para reutilizar datos, conecta dos servicios y pulsa **Probar servicio** en el primero. Marca los campos de la respuesta JSON, elige las variables del destino y pulsa **Vincular campos**. Guarda el flujo para conservar los vínculos. Actualiza el agente con `cuyman background install` si usas cron en segundo plano.
+
 [Manual y código fuente](https://github.com/0sw2ld0/CuyMan) · MIT

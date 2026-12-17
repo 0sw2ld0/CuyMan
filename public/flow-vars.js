@@ -45,7 +45,9 @@ export function dependencies(flow) {
       const provider=nodes.get(binding?.from)
       const ready=automatic ? n.id!==flow.entry && parents.get(n.id).length>0 :
         binding?.from ? sources.includes(provider) && (['status','output'].includes(binding.field) ||
-          binding.field==='json' && typeof binding.path==='string' && binding.path.trim()!=='') :
+          binding.field==='json' && (Array.isArray(binding.path)
+            ? binding.path.length>0 && binding.path.every(key=>typeof key==='string')
+            : typeof binding.path==='string' && binding.path.trim()!=='')) :
         typeof binding?.value==='string' && binding.value!==''
       const origin=automatic ? parents.get(n.id).map(p=>p.name).join(' / ') :
         provider?.name ?? (typeof binding?.label==='string'?binding.label:'Valor fijo')
@@ -64,12 +66,18 @@ export function resolveInputs(needs,results,previous) {
     if (b.field==='output') return [key,result.output]
     try {
       let value=JSON.parse(result.jsonText ?? result.output)
-      for (const field of b.path.trim().split('.')) {
+      const keys=Array.isArray(b.path)?b.path:b.path.trim().split('.')
+      for (const field of keys) {
         if (!value || typeof value!=='object' || !Object.hasOwn(value,field)) throw new Error()
         value=value[field]
       }
       if (value==null) throw new Error()
-      return [key,typeof value==='string'?value:JSON.stringify(value)]
-    } catch { throw new Error('No se pudo leer «'+b.path+'» para {{'+key+'}} en la respuesta de origen.') }
+      const text=typeof value==='string'?value:JSON.stringify(value)
+      return [key,b.encodeQuery?encodeURIComponent(text):text]
+    } catch { throw new Error('No se pudo leer «'+pathLabel(b.path)+'» para {{'+key+'}} en la respuesta de origen.') }
   }))
+}
+
+export function pathLabel(path) {
+  return Array.isArray(path)?path.map(k=>'['+JSON.stringify(k)+']').join(''):path
 }
