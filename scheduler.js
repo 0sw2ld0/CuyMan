@@ -16,7 +16,7 @@ export async function readFlowCommand(req) {
   // Los JSON corregidos pueden ocupar hasta el tamaño de un lote de fallidos.
   const bytes=await readBody(req,25*1024*1024)
   const command=JSON.parse(bytes)
-  if (bytes.length>2*1024*1024 && command.action!=='retry') throw new Error('Se excedió el límite de 2 MiB.')
+  if (bytes.length>2*1024*1024 && !['retry','previewFrom','runFrom'].includes(command.action)) throw new Error('Se excedió el límite de 2 MiB.')
   return command
 }
 

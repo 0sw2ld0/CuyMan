@@ -1,4 +1,6 @@
 const shapes = {
+  undo:'M8 4 3 9l5 5M3 9h11a6 6 0 0 1 0 12H9',
+  redo:'m16 4 5 5-5 5m5-5H10a6 6 0 0 0 0 12h5',
   minus:'M5 12h14',
   fit:'M3 8V3h5m8 0h5v5M3 16v5h5m8 0h5v-5M7 8h10v8H7z',
   flow:'M3 3h6v6H3zM15 3h6v6h-6zM15 15h6v6h-6zM9 6h6M6 9v7q0 2 2 2h7',

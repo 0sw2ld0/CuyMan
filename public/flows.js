@@ -1,12 +1,14 @@
+import {journal,draftStore} from './flow-edit.js'
+import {curlDialog} from './curl-import.js'
 import {flowView,createsCycle,connectionPath,dragConnection} from './flow-view.js'
 import {retryEditor} from './retry-editor.js'
 import {uid,methods} from './model.js'
-import {dependencies,pathLabel,loopField,listLabel,defaultLoopLimit,loopConcurrency,retryPolicy} from './flow-vars.js'
+import {dependencies,downstream,sensitive,pathLabel,loopField,listLabel,defaultLoopLimit,loopConcurrency,retryPolicy} from './flow-vars.js'
 import {openResponse,previewRequest,loopControls} from './flow-json.js'
 
 const $ = selector=>document.querySelector(selector)
 const states = {start:'Inicio',success:'Correcto',error:'Error',cancelled:'Cancelado',skipped:'Omitido',retrying:'Reintentando'}
-const originLabel=e=>e.source==='cron'?'Cron':e.source==='retry'?'Fallidos':'Manual'
+const originLabel=e=>e.source==='partial'?'Desde nodo':e.source==='cron'?'Cron':e.source==='retry'?'Fallidos':'Manual'
 const time = date => new Date(date).toLocaleString('es-PE',{dateStyle:'short',timeStyle:'medium'})
 const title = n=>n.type==='http' ? n.method : 'Bash'
 const progress=e=>e?.iteration?(e.originalPosition ?? e.iteration)+'/'+(e.originalTotal ?? e.total):e?.total===0?'Lista vacía':''
@@ -86,21 +88,82 @@ export function setupFlows({db,dialog,notify,esc,icon,environment,unpack}) {
     return {id:uid(),name:example?'Monitor de API':'Nuevo flujo',entry:start.id,nodes,zone:status.zone,
       timeout:30,enabled:false,cron:'*/15 * * * *',mac:status.mac!==false}
   }
-  function load(flow) {
+  const drafts=draftStore('flow',notify)
+  let changes,base,stored=true
+  function choices() {
+    const list=new Map(saved.map(f=>[f.id,f]))
+    const pending=new Set()
+    for (const {flow} of drafts.list()) {
+      if (!flow?.nodes?.length) continue
+      pending.add(flow.id)
+      list.set(flow.id,flow)
+    }
+    if (current) list.set(current.id,current)
+    return Array.from(list.values(),f=>({...f,draft:pending.has(f.id)}))
+  }
+  function syncControls() {
+    $('#wfUndo').disabled=!changes.undo
+    $('#wfRedo').disabled=!changes.redo
+    $('#wfDirty').hidden=!dirty
+    $('#wfDirty').textContent=stored?'Borrador':'Sin guardar'
+    $('#wfDiscard').hidden=!dirty
+    if ($('#wfName').value!==current.name) $('#wfName').value=current.name
+    $('#wfPick').innerHTML=choices().map(f=>option(f.id,(f.draft?'• ':'')+(f.name||'Sin nombre'),current.id)).join('')
+  }
+  function updateDraft() {
+    dirty=JSON.stringify(current)!==base
+    if (dirty) stored=drafts.put(current.id,{flow:current,selected})
+    else {stored=true;drafts.remove(current.id)}
+    syncControls()
+  }
+  function load(flow,restore=true) {
     testing?.abort()
     samples.clear()
-    current=structuredClone(flow)
-    selected=current.entry
+    const draft=restore && drafts.list().find(d=>d.flow?.id===flow.id)
+    const original=saved.find(f=>f.id===flow.id)
+    base=JSON.stringify(original ?? (draft?null:flow))
+    current=structuredClone(draft?.flow ?? flow)
+    selected=node(draft?.selected)?.id ?? current.entry
     link=null
-    dirty=false
+    stored=true
+    dirty=!!draft
+    changes=journal(original ?? current,original?.entry ?? selected)
+    if (draft) changes.record(current,selected)
     render()
+    if (draft) notify('Borrador local recuperado. Guardar aplicará los cambios al flujo.')
   }
-  function mark() {
-    dirty=true
-    $('#wfDirty').hidden=false
+  function mark(key) {
+    changes.record(current,selected,key)
+    updateDraft()
+  }
+  function travel(direction) {
+    const state=changes.move(direction)
+    if (!state) return
+    testing?.abort()
+    samples.clear()
+    current=state.flow
+    selected=node(state.selection)?.id ?? current.entry
+    link=null
+    updateDraft()
+    draw();inspector();refresh()
+    viewport.focus(node(selected))
+  }
+  document.addEventListener('keydown',e=>{
+    if (root.hidden || $('#modal').open || !(e.metaKey || e.ctrlKey) || e.altKey) return
+    if (e.key.toLowerCase()==='s') {e.preventDefault();if (!$('#wfSave').disabled) save(false);return}
+    if (e.target.closest('input,textarea,[contenteditable]')) return
+    const k=e.key.toLowerCase()
+    if (k==='z' || k==='y') {
+      e.preventDefault()
+      travel(k==='y' || e.shiftKey?1:-1)
+    }
+  })
+  function discard() {
+    drafts.remove(current.id)
+    load(saved.find(f=>f.id===current.id) ?? saved[0] ?? create(false),false)
   }
   function switchTo(flow) {
-    if (dirty) dialog('Descartar cambios','<p>Los cambios sin guardar de este flujo se perderán.</p>','Descartar',()=>load(flow))
+    if (dirty && !stored) dialog('Descartar cambios','<p>No se pudo guardar el borrador. Se perderán los cambios.</p>','Descartar',()=>load(flow))
     else load(flow)
   }
   async function open() {
@@ -111,7 +174,7 @@ export function setupFlows({db,dialog,notify,esc,icon,environment,unpack}) {
       document.body.classList.add('flowMode')
       $('#showFlows').classList.add('chosen')
       $('#showHttp').classList.remove('chosen')
-      if (!current) load(saved[0] ?? create(true))
+      if (!current) load(drafts.list()[0]?.flow ?? saved[0] ?? create(true))
       else refresh()
     } catch(e) {notify(e.message)}
   }
@@ -128,7 +191,10 @@ export function setupFlows({db,dialog,notify,esc,icon,environment,unpack}) {
     root.innerHTML=`<div class="wfBar">
       <select id="wfPick" aria-label="Flujo">${[...saved.filter(f=>f.id!==current.id),current].map(f=>option(f.id,f.name,current.id)).join('')}</select>
       ${button('wfNew','plus','Nuevo','')}<span class="divider"></span>
-      <input id="wfName" aria-label="Nombre del flujo" value="${esc(current.name)}" maxlength="100"><b id="wfDirty" hidden>•</b>
+      <input id="wfName" aria-label="Nombre del flujo" value="${esc(current.name)}" maxlength="100"><b id="wfDirty" hidden></b>
+      <button id="wfDiscard" hidden title="Descartar borrador" aria-label="Descartar borrador">${icon('close',14)}</button>
+      <div class="wfUndo"><button id="wfUndo" title="Deshacer (⌘Z)" aria-label="Deshacer">${icon('undo')}</button>
+      <button id="wfRedo" title="Rehacer (⇧⌘Z)" aria-label="Rehacer">${icon('redo')}</button></div>
       <span class="grow"></span>${button('wfDelete','trash','','square')}${button('wfCron','clock','Programar')}
       ${button('wfSave','save','Guardar')}${button('wfRun','send','Ejecutar','primary')}</div>
       <div id="wfInfo"></div>
@@ -146,12 +212,15 @@ export function setupFlows({db,dialog,notify,esc,icon,environment,unpack}) {
         <button id="wfRetry" hidden></button></div>
         <div id="wfEvents"></div></div>`
     $('#wfPick').onchange=e=>{
-      const match=saved.find(f=>f.id===e.target.value)
+      const match=drafts.list().find(d=>d.flow.id===e.target.value)?.flow ?? saved.find(f=>f.id===e.target.value)
       e.target.value=current.id
       if(match) switchTo(match)
     }
+    $('#wfUndo').onclick=()=>travel(-1)
+    $('#wfRedo').onclick=()=>travel(1)
+    $('#wfDiscard').onclick=()=>dialog('Descartar borrador','<p>Se descartarán los cambios locales de este flujo.</p>','Descartar',discard)
     $('#wfNew').onclick=()=>switchTo(create(false))
-    $('#wfName').oninput=e=>{current.name=e.target.value;$('#wfPick').selectedOptions[0].textContent=current.name;mark()}
+    $('#wfName').oninput=e=>{current.name=e.target.value;mark(e.target)}
     $('#wfSave').onclick=()=>save(false)
     $('#wfRetry').onclick=()=>retryDialog()
     $('#wfRun').onclick=()=>status.running.includes(current.id)?command('stop'):save(true)
@@ -162,22 +231,24 @@ export function setupFlows({db,dialog,notify,esc,icon,environment,unpack}) {
     $('#wfBash').onclick=()=>add('bash')
     $('#wfArrange').onclick=arrange
     viewport=flowView(root,()=>current.nodes,icon)
-    draw(); inspector(); refresh()
+    syncControls();draw(); inspector(); refresh()
   }
   async function command(action,extra={}) {
     try {
       const data=await api(action,{id:current.id,...extra})
       apply(data)
-      if (action==='delete') load(saved[0] ?? create(false))
+      if (action==='delete') {drafts.remove(current.id);load(saved[0] ?? create(false))}
     } catch (e) {notify(e.message)}
   }
   async function commit(run) {
     try {
+      const snapshot=JSON.stringify(current),id=current.id
       const data=await api('save',{flow:current})
       apply(data)
-      dirty=false
-      $('#wfDirty').hidden=true
-      $('#wfPick').selectedOptions[0].textContent=current.name
+      if (current.id!==id) return
+      base=snapshot
+      changes.separate()
+      updateDraft()
       if (run) await command('run')
       else notify(current.enabled?'Programación guardada':'Flujo guardado')
     } catch (e) {notify(e.message)}
@@ -209,6 +280,64 @@ export function setupFlows({db,dialog,notify,esc,icon,environment,unpack}) {
         ${shell.map(n=>`<div><b>${esc(n.name)}${n.forEach?' · '+modeLabel(n.forEach.concurrency):''}</b><pre class="wfPreview">${esc(n.command)}</pre></div>`).join('')}
         <p>${current.enabled?'Cron activo · '+esc(current.cron)+' · '+esc(current.zone):'Ejecución manual'}</p>`,run?'Guardar y ejecutar':'Guardar y activar',()=>{commit(run)})
     } else commit(run)
+  }
+  async function runFrom(n) {
+    const ids=downstream(current,n.id)
+    const payload={id:current.id,flow:structuredClone(current),start:n.id,
+      samples:[...samples].filter(([id])=>!ids.has(id)).map(([id,s])=>({id,time:s.time,status:s.status,jsonText:s.jsonText}))}
+    try {
+      const {sources}=await api('previewFrom',payload)
+      if (current.id!==payload.id || selected!==n.id || $('#modal').open) return
+      const steps=payload.flow.nodes.filter(p=>ids.has(p.id))
+      dialog('Ejecutar desde «'+n.name+'»',`<p>Se ejecutará este paso y se seguirá su ruta de éxito o error. La programación y el flujo guardado permanecerán intactos.</p>
+        <strong>Respuestas anteriores</strong>
+        ${sources.length?sources.map(s=>`<p>${esc(s.name)} · ${s.test?'Prueba':'Historial'} · ${esc(time(s.time))}</p>`).join(''):'<p>No se necesitan respuestas previas.</p>'}
+        <strong>Pasos posibles · ${steps.length}</strong>
+        ${steps.map(s=>`<div>${esc(s.name)}${s.forEach?' · Por cada elemento':''}<pre class="wfPreview">${esc(s.type==='bash'?s.command:s.method+' '+s.url)}</pre></div>`).join('')}
+        ${steps.some(s=>s.type==='bash')?'<p>Bash se ejecutará con los permisos de tu usuario. Revisa los comandos.</p>':''}`,
+        'Ejecutar desde aquí',()=>{command('runFrom',{...payload,expectedSources:sources})})
+    } catch(e) {notify(e.message==='Acción inválida.'?'Actualiza el agente de CuyMan con cuyman background install.':e.message)}
+  }
+  function dropStep(source,route,point) {
+    link=null
+    draw()
+    const name=route==='success'?'Éxito':'Error'
+    const existing=node(source[route])
+    dialog('Conectar un paso',`<p>${esc(source.name)} · ${name}${existing?' · Reemplazará la conexión a '+esc(existing.name):''}</p>
+      <div class="menu"><button id="wfDropHttp" type="button" class="outline">${icon('code')}Servicio HTTP</button>
+      <button id="wfDropBash" type="button" class="outline">${icon('terminal')}Tarea Bash</button></div>
+      <p>Cierra esta ventana para conservar el flujo actual.</p>`)
+    for (const type of ['http','bash']) {
+      $(type==='http'?'#wfDropHttp':'#wfDropBash').onclick=()=>{
+        $('#modal').close()
+        const coord=v=>Math.max(12,Math.min(8000,Math.round(v)))
+        const n=make(type,coord(point.x),coord(point.y-78))
+        while (n.y<7800 && current.nodes.some(t=>Math.abs(t.x-n.x)<230 && Math.abs(t.y-n.y)<164)) n.y+=178
+        source[route]=n.id
+        current.nodes.push(n)
+        selected=n.id
+        mark();draw();inspector()
+        viewport.showPanel()
+        viewport.focus(n)
+      }
+    }
+  }
+  function pasteStep(n,initial='') {
+    curlDialog({dialog,initial,flow:true,accept(r){
+      if (r.parts.length) throw new Error('Importa los formularios en Solicitudes para elegir los archivos.')
+      if (r.auth.type==='bearer' && /^{{[^{}]+}}$/.test(r.auth.secret)) {
+        r.headers.push({key:'Authorization',value:'Bearer '+r.auth.secret})
+        r.auth.type='none'
+      }
+      if (r.auth.type!=='none' || r.headers.some(h=>sensitive.test(h.key) && !h.value.includes('{{'))) {
+        throw new Error('Para un flujo, usa una variable como {{token}} en lugar de una credencial directa.')
+      }
+      const headers=Object.fromEntries(r.headers.map(h=>[h.key,h.value]))
+      if (r.format==='JSON' && !r.headers.some(h=>h.key.toLowerCase()==='content-type')) headers['Content-Type']='application/json'
+      Object.assign(n,{method:r.method,url:r.url,headers:JSON.stringify(headers,null,2),body:r.body})
+      samples.delete(n.id)
+      mark();draw();inspector()
+    }})
   }
   function cron() {
     dialog('Programar con cron',`<label class="wfCheck"><input type="checkbox" id="cronOn" ${current.enabled?'checked':''}>Activar horario</label>
@@ -313,7 +442,7 @@ export function setupFlows({db,dialog,notify,esc,icon,environment,unpack}) {
         dragConnection(b,n,{
           point:viewport.point,target:node,
           valid:id=>!createsCycle(current.nodes,n.id,id),
-          finish:id=>connect(n,route,id)
+          finish:(id,empty)=>empty?dropStep(n,route,empty):connect(n,route,id)
         })
         b.onclick=()=>{
           link=link?.id===n.id && link.route===route?null:{id:n.id,route}
@@ -343,9 +472,9 @@ export function setupFlows({db,dialog,notify,esc,icon,environment,unpack}) {
           moved=true
           n.x=x
           n.y=y
-          position();edges();mark()
+          position();edges()
         }
-        el.onlostpointercapture=()=>{el.onpointermove=null;if (moved) draw()}
+        el.onlostpointercapture=()=>{el.onpointermove=null;if (moved) {mark();draw()}}
       }
       el.ondblclick=e=>{if(!e.target.closest('button')) viewport.showPanel()}
       canvas.append(el)
@@ -490,7 +619,7 @@ export function setupFlows({db,dialog,notify,esc,icon,environment,unpack}) {
         const ok=dependencies(current).get(n.id).needs.find(i=>i.key===key).ready
         row.querySelector('span').className=ok?'success':'error'
         row.querySelector('span').textContent=ok?'Vinculada':'Falta'
-        mark();draw()
+        mark(input);draw()
       }
     }
     if (needs.some(i=>!i.automatic)) box.insertAdjacentHTML('beforeend','<p>Los valores fijos y las copias se guardan en texto plano en esta Mac. Solo puedes elegir pasos comunes a todas las rutas.</p>')
@@ -522,6 +651,7 @@ export function setupFlows({db,dialog,notify,esc,icon,environment,unpack}) {
     edit.innerHTML=`<div class="wfEditTitle"><strong>${n.type==='bash'?'Tarea Bash':'Servicio HTTP'}</strong><span class="grow"></span>
       ${current.entry===n.id?'<small>Inicio</small>':'<button id="wfStart">Hacer inicial</button>'}
       ${button('wfRemove','trash','','square')}</div>
+      <div class="wfNodeActions">${button('wfRunFrom','send','Ejecutar desde aquí','outline')}${n.type==='http'?button('wfCurl','code','cURL',''):''}</div>
       ${field('name','Nombre del paso')}
       ${n.type==='bash' ? `${area('command','Comando Bash')}<div id="wfVars"></div>${field('cwd','Directorio de trabajo (opcional)')}
         <p>Usa "$CUYMAN_PREVIOUS_OUTPUT" y "$CUYMAN_PREVIOUS_STATUS" para leer el paso anterior o "$CUYMAN_VAR_id" para asignar una variable.</p>` :
@@ -547,9 +677,19 @@ export function setupFlows({db,dialog,notify,esc,icon,environment,unpack}) {
       }
       if (['method','url','headers','body'].includes(prop)) samples.delete(n.id)
       n[prop]=input.type==='checkbox'?input.checked:input.type==='number'?Number(input.value):input.value
-      mark()
+      mark(input.matches('textarea,input:not([type=checkbox])')?input:null)
       if (['name','method','success','error','url','body','headers','command'].includes(prop)) { draw(); variablesPanel(n) }
     })
+    $('#wfRunFrom').onclick=()=>runFrom(n)
+    $('#wfRunFrom').disabled=status.running.includes(current.id)
+    if ($('#wfCurl')) {
+      $('#wfCurl').title='Importar cURL en este paso'
+      $('#wfCurl').onclick=()=>pasteStep(n)
+      edit.querySelector('[data-prop=url]').onpaste=e=>{
+        const text=e.clipboardData.getData('text/plain')
+        if (/^\s*curl\s/i.test(text)) {e.preventDefault();pasteStep(n,text)}
+      }
+    }
     edit.scrollTop=0
     variablesPanel(n)
     if ($('#wfTest')) {
@@ -618,6 +758,7 @@ export function setupFlows({db,dialog,notify,esc,icon,environment,unpack}) {
     $('#wfRetry').textContent='↻ Reejecutar fallidos ('+pendingCount+')'
     $('#wfRun').innerHTML=active?icon('close')+'Detener':icon('send')+'Ejecutar'
     $('#wfSave').disabled=active
+    if ($('#wfRunFrom')) $('#wfRunFrom').disabled=active
     $('#wfDelete').disabled=active
     const next=status.next[current.id]
     $('#wfInfo').textContent=status.warning || (current.enabled?'Cron · '+current.cron+' · '+current.zone+

@@ -413,3 +413,48 @@ test('reenvía dos cuerpos POST corregidos en paralelo y restaura valores proteg
     {id:10,perfil:{token:'secreto-1',ciudad:'Lima'}},{id:30,perfil:{token:'secreto-3',ciudad:'Lima'}}
   ])
 })
+
+test('desde nodo recupera el historial compatible tras reiniciar sin repetir el origen ni guardar el borrador',async t=>{
+  const {calls,flow,target}=await fixture(t,{usuarios:[{id:1},{id:3}]})
+  const options={dir:mkdtempSync(join(tmpdir(),'cm-from-')),port:25}
+  flow.mac=false
+  flow.nodes[0].recordBody=true
+  const m=workflows(options)
+  m.handle({action:'save',flow})
+  const args={id:flow.id,flow,start:'b'}
+  assert.throws(()=>m.handle({...args,action:'runFrom'}),/Falta la respuesta/)
+  m.handle({action:'run',id:flow.id})
+  await settled(m)
+  calls.length=0
+  const next=workflows(options)
+  target.url+='?draft=1'
+  const preview=next.handle({...args,action:'previewFrom'})
+  assert.deepEqual(preview.sources.map(s=>s.name),['a'])
+  assert.throws(()=>next.handle({...args,action:'runFrom',expectedSources:[]}),/Han cambiado/)
+  assert.deepEqual(calls,[])
+  next.handle({...args,action:'runFrom',expectedSources:preview.sources})
+  const {events}=await settled(next)
+  assert.equal(events[0].source,'partial')
+  assert.equal(events.some(e=>e.run===events[0].run && e.node==='a'),false)
+  assert.deepEqual(calls,['/item/1?draft=1','/item/3?draft=1','/ok/200'])
+  assert.doesNotMatch(next.handle({action:'list'}).flows[0].nodes[1].url,/draft/)
+  flow.nodes[0].url+='/other'
+  assert.throws(()=>next.handle({...args,action:'runFrom'}),/Falta la respuesta/)
+})
+
+test('desde nodo usa muestras, respeta la ruta de error y permite ramas sueltas en el borrador',async t=>{
+  const {calls,flow}=await fixture(t,{})
+  flow.mac=false
+  const m=workflows({dir:mkdtempSync(join(tmpdir(),'cm-test-from-')),port:25})
+  flow.nodes.push({...flow.nodes[0],id:'loose',success:''})
+  assert.throws(()=>validateFlow(flow),/Conecta/)
+  const sample={id:'a',status:200,jsonText:JSON.stringify({usuarios:[{id:1,token:'***'},{id:2}]}),time:Date.now()}
+  const args={id:flow.id,flow,start:'b',samples:[sample]}
+  assert.equal(m.handle({...args,action:'previewFrom'}).sources[0].test,true)
+  m.handle({...args,action:'runFrom'})
+  await settled(m)
+  assert.deepEqual(calls,['/item/1','/item/2','/bad/422'])
+  assert.deepEqual(m.handle({action:'list'}).flows,[])
+  sample.jsonText=JSON.stringify({usuarios:[{id:1},{id:'***'}]})
+  assert.throws(()=>m.handle({...args,action:'runFrom'}),/valores ocultos/)
+})

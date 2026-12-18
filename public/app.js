@@ -1,4 +1,7 @@
 import { activeScripts, scriptInput, applyScript, assign } from './runner.js'
+import {curlDialog} from './curl-import.js'
+import {draftStore} from './flow-edit.js'
+import {sensitive} from './flow-vars.js'
 import { setupFlows } from './flows.js'
 import { uid, pair, request, initial, methods, params, updateQuery, prepare, curl, storable, asyncExamples,
   importCollection, exportCollection, importEnv, exportEnv, part, scriptGroups } from './model.js'
@@ -19,6 +22,47 @@ const collection = id => db.collections.find(c => c.id === id)
 const environment = () => db.envs.find(e => e.id === db.envId)
 const modal = $('#modal')
 const tabs = []
+const requests=draftStore('http',notify)
+function saveDraft(tab) {
+  const r=storable(tab.r)
+  for (const h of r.headers) if (sensitive.test(h.key) && !/^{{[^{}]+}}$/.test(h.value)) {
+    h.value=''
+    h.enabled=false
+  }
+  requests.put(r.id,{r,group:tab.group,field:tab.field})
+}
+function pasteCurl(initial='') {
+  curlDialog({dialog,initial,accept(r){
+    if (!$('#flows').hidden) $('#showHttp').click()
+    openTab(r)
+    changed()
+  }})
+}
+async function checkUpdates() {
+  const result=$('#updateResult')
+  if (!result) return
+  const button=$('[data-act=updates]')
+  button.disabled=true
+  result.textContent='Consultando la última versión en GitHub…'
+  try {
+    const res=await fetch('/updates',{method:'POST',headers:{'Content-Type':'application/json','X-CuyMan':$('meta[name=cuyman]').content},body:'{}'})
+    const data=await res.json()
+    if (!res.ok) throw new Error(data.error)
+    result.textContent=data.available?'Disponible · CuyMan '+data.latest+'  ':'Tu versión está al día · '+data.installed
+    if (data.available && data.download) {
+      const link=document.createElement('a')
+      link.href=data.download
+      link.textContent='Descargar DMG para Mac'
+      result.append(link)
+    }
+  } catch(e) {result.textContent='No se pudo comprobar la versión. '+e.message}
+  finally {button.disabled=false}
+}
+window.addEventListener('cuyman-updates',()=>{
+  if (modal.open && !$('#updateResult')) return notify('Cierra esta ventana antes de buscar actualizaciones.')
+  if (!modal.open) actions.settings()
+  checkUpdates()
+})
 const history = []
 const folded = new Set(db.collections.slice(1).map(c => c.id))
 let active, side = 'Colecciones', timer, wrap = true
@@ -122,6 +166,7 @@ function closeTab(id) {
   const tab = tabs[i]
   const close = () => {
     tab.controller?.abort()
+    requests.remove(tab.r.id)
     tabs.splice(i, 1)
     if (tab === active) {
       const next = tabs[Math.min(i, tabs.length - 1)]
@@ -139,6 +184,7 @@ function renderTabs() {
 }
 function changed() {
   active.dirty = true
+  saveDraft(active)
   renderTabs()
 }
 function render() {
@@ -148,6 +194,7 @@ function render() {
   const r = active.r
   $('#crumb').innerHTML = `<div class="breadcrumb">${icon('folder', 18)}<span class="clip">${esc(collection(active.group)?.name || 'Sin colección')}</span>
     ${icon('right', 14)}<strong class="clip">${esc(r.name)}</strong></div><div class="grow"></div>
+    <button data-act="pasteCurl" title="Importar cURL">${icon('download')}<span>Importar cURL</span></button>
     <button data-act="code" title="Generar cURL">${icon('code')}<span>cURL</span></button>
     <button class="outline" data-act="save" title="Guardar solicitud">${icon('save')}Guardar</button>`
   $('#method').value = r.method
@@ -361,12 +408,14 @@ function save() {
       c = { id: uid(), name, items: [] }
       db.collections.push(c)
     }
+    const oldId=r.id
     if (active.group && active.group !== c.id) { r.id = uid(); r.folders = [] }
     r.name = $('#name').value.trim()
     const i = c.items.findIndex(item => item.id === r.id)
     c.items[i < 0 ? c.items.length : i] = storable(r)
     active.group = c.id
     active.dirty = !persist()
+    if (!active.dirty) requests.remove(oldId)
     folded.delete(c.id)
     side = 'Colecciones'
     $('#filter').value = ''
@@ -468,6 +517,7 @@ function detach(ids) {
     t.group = ''
     t.dirty = true
     t.r.folders = []
+    saveDraft(t)
   }
   persist()
   render()
@@ -477,7 +527,10 @@ const actions = {
   dismiss: () => modal.close(),
   theme: () => { db.dark = !db.dark; skin(); persist() },
   sidebar: () => $('#work').classList.toggle('toggle'),
-  import: () => $('#file').click(),
+  pasteCurl: () => pasteCurl(),
+  updates: checkUpdates,
+  import: () => dialog('Importar',`<div class="menu"><button type="button" class="outline" data-act="postman">Archivo Postman JSON</button><button type="button" class="outline" data-act="pasteCurl">Pegar cURL</button></div>`),
+  postman: () => {modal.close();$('#file').click()},
   export: exporter,
   env: editEnv,
   side: id => { side = id; renderTree() },
@@ -528,7 +581,8 @@ const actions = {
   keys: () => dialog('Atajos de teclado', `<p>Usa ⌘ en Mac o Ctrl en Windows y Linux.</p>${[['Enviar o cancelar','Enter'],['Guardar solicitud','S'],['Buscar solicitudes','K'],['Nueva solicitud','O']].map(([name, k]) =>
     `<div class="shortcut">${name}<kbd>⌘ + ${k}</kbd></div>`).join('')}`),
   settings: () => dialog('Preferencias', `<label>Tiempo de espera en segundos<input id="timeout" type="number" min="1" max="120" required value="${db.timeout}"></label>
-    <p>CuyMan 0.12.2 · Código abierto bajo licencia MIT. Las colecciones y entornos se guardan en este navegador. El historial se borra al recargar.</p>`, 'Guardar', () => {
+    <button type="button" class="outline" data-act="updates">Buscar actualizaciones</button><p id="updateResult" role="status"></p>
+    <p>CuyMan 0.13.0 · Código abierto bajo licencia MIT. Las colecciones y entornos se guardan en este navegador. El historial se borra al recargar.</p>`, 'Guardar', () => {
     db.timeout = $('#timeout').valueAsNumber
     persist()
   })
@@ -540,6 +594,10 @@ document.addEventListener('click', event => {
 })
 $('#filter').oninput = renderTree
 $('#address').onsubmit = event => { event.preventDefault(); send() }
+$('#url').onpaste=e=>{
+  const text=e.clipboardData.getData('text/plain')
+  if (/^\s*(?:\/usr\/bin\/)?curl(?:\.exe)?\s/i.test(text)) {e.preventDefault();pasteCurl(text)}
+}
 $('#url').oninput = e => {
   active.r.url = e.target.value
   paintUrl()
@@ -581,13 +639,23 @@ document.querySelectorAll('[data-icon]').forEach(i => { i.outerHTML = icon(i.dat
 $('#method').innerHTML = methods.map(m => option(m, m)).join('')
 skin()
 const first = db.collections.find(c => c.items.length)
-openTab(first?.items[0], first?.id)
+const recovered=requests.list().reverse().filter(d=>d?.r?.id)
+if (!recovered.length) openTab(first?.items[0], first?.id)
+for (const d of recovered) {
+  openTab(d.r,collection(d.group)?d.group:'')
+  active.dirty=true
+  active.allowScripts=false
+}
+if (recovered.length) {
+  render()
+  notify('Borradores recuperados. Revisa las credenciales, archivos y scripts antes de enviar.')
+}
 setupFlows({db, dialog, notify, esc, icon, variables, environment, unpack})
 const editorMode = new URLSearchParams(location.search).has('editor')
 if (editorMode) $('[data-act=vscode]').hidden = true
 const selection = new URLSearchParams(location.hash.slice(1)).get('url')
 if (editorMode && /^https?:\/\//i.test(selection)) openTab(request('Desde VS Code','GET',selection))
-else if (!savedData) send(true)
+else if (!savedData && !recovered.length) send(true)
 
 
 function multipartEditor(r) {

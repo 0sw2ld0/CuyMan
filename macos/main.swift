@@ -82,6 +82,27 @@ final class Desktop: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigation
         try? control.fileHandleForWriting.close()
     }
 
+    @objc private func checkUpdates() {
+        web.evaluateJavaScript("window.dispatchEvent(new Event('cuyman-updates'))")
+    }
+
+    @objc private func editHistory(_ sender: NSMenuItem) {
+        let redo = sender.tag == 1
+        let control = redo ? "wfRedo" : "wfUndo"
+        web.evaluateJavaScript("""
+        (() => {
+          if (document.querySelector('#flows')?.hidden !== false || document.querySelector('#modal')?.open ||
+              document.activeElement?.closest('input,textarea,[contenteditable]')) return false
+          document.getElementById('\(control)')?.click()
+          return true
+        })()
+        """) { handled, _ in
+            if handled as? Bool != true {
+                NSApp.sendAction(NSSelectorFromString(redo ? "redo:" : "undo:"), to: nil, from: nil)
+            }
+        }
+    }
+
     private func menu() {
         let bar = NSMenu()
         func submenu(_ title: String) -> NSMenu {
@@ -93,12 +114,17 @@ final class Desktop: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigation
         }
         let app = submenu("CuyMan")
         app.addItem(withTitle: "Acerca de CuyMan", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
+        app.addItem(withTitle: "Buscar actualizaciones…", action: #selector(checkUpdates), keyEquivalent: "").target = self
         app.addItem(.separator())
         app.addItem(withTitle: "Ocultar CuyMan", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
         app.addItem(withTitle: "Salir de CuyMan", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         let edit = submenu("Edición")
-        for (title, selector, key) in [("Deshacer","undo:","z"), ("Rehacer","redo:","Z"),
-                                      ("Cortar","cut:","x"), ("Copiar","copy:","c"),
+        for (tag, title, key) in [(0, "Deshacer", "z"), (1, "Rehacer", "Z")] {
+            let item = edit.addItem(withTitle: title, action: #selector(editHistory(_:)), keyEquivalent: key)
+            item.tag = tag
+            item.target = self
+        }
+        for (title, selector, key) in [("Cortar","cut:","x"), ("Copiar","copy:","c"),
                                       ("Pegar","paste:","v"), ("Seleccionar todo","selectAll:","a")] {
             edit.addItem(withTitle: title, action: NSSelectorFromString(selector), keyEquivalent: key)
         }
@@ -112,6 +138,12 @@ final class Desktop: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigation
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
                  decisionHandler: @escaping @MainActor @Sendable (WKNavigationActionPolicy) -> Void) {
         guard let url = action.request.url else { decisionHandler(.cancel); return }
+        if action.navigationType == .linkActivated,
+           url.absoluteString.range(of: #"^https://github\.com/0sw2ld0/CuyMan/releases/download/v[0-9]+\.[0-9]+\.[0-9]+/CuyMan\.dmg$"#, options: .regularExpression) != nil {
+            NSWorkspace.shared.open(url)
+            decisionHandler(.cancel)
+            return
+        }
         let local = url.scheme == origin.scheme && url.host == origin.host && url.port == origin.port
         if action.shouldPerformDownload && (local || url.scheme == "blob") {
             decisionHandler(.download)

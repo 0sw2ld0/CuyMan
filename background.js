@@ -35,7 +35,8 @@ export function definition(runtime) {
 
 async function inspect() {
   for (const port of ports) {
-    const {running,warning}=await connectScheduler(port).handle({action:'status'})
+    const {running,warning,pending}=await connectScheduler(port).handle({action:'status'})
+    if (pending?.some(g=>g.volatile)) throw new Error('Recupera primero los fallidos que solo están en memoria en '+port+'.')
     if (running.length) throw new Error('Espera a que terminen los flujos en '+port+'.')
     if (warning) console.warn(port+' · '+warning)
   }
@@ -80,7 +81,9 @@ export async function background(action,...extra) {
   const locks=[]
   let staging, keepBackup=false
   try {
-    for (const port of ports) {
+    // Al actualizar un agente ya activo, sus clientes usan el socket y se reconectan.
+    const updating=action==='install' && installed && loaded()
+    for (const port of updating?[]:ports) {
       const lock=createServer(socket=>socket.destroy())
       lock.listen(port,'127.0.0.1')
       try { await once(lock,'listening') }
@@ -109,7 +112,7 @@ export async function background(action,...extra) {
     writeFileSync(file,definition(runtime),{mode:0o600})
     execFileSync('/usr/bin/plutil',['-lint',file])
     const active=loaded()
-    if (active) await unload()
+    if (active) { await inspect(); await unload() }
     try {
       if (existsSync(runtime)) renameSync(runtime,backup)
       renameSync(next,runtime)

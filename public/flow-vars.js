@@ -146,3 +146,18 @@ export function resolveInputs(needs,results,previous,batch,index=0) {
 export function pathLabel(path) {
   return Array.isArray(path)?path.map(k=>'['+JSON.stringify(k)+']').join(''):path
 }
+
+export function downstream(flow,start) {
+  const nodes=new Map(flow.nodes.map(n=>[n.id,n]))
+  const ids=new Set()
+  function visit(id) {
+    if (!id || ids.has(id)) return
+    const n=nodes.get(id)
+    if (!n) throw new Error('Paso de inicio no disponible.')
+    ids.add(id)
+    visit(n.success)
+    visit(n.error)
+  }
+  visit(start)
+  return ids
+}

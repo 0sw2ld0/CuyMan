@@ -1,4 +1,5 @@
 import http from 'node:http'
+import {checkUpdates} from './updates.js'
 import { randomBytes } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { pathToFileURL } from 'node:url'
@@ -15,7 +16,7 @@ const assets = new Map(Object.entries({
   'index.html': 'text/html', 'app.js': 'text/javascript', 'model.js': 'text/javascript',
   'icons.js': 'text/javascript', 'style.css': 'text/css', 'icon.png': 'image/png',
   'transport.js': 'text/javascript', 'runner.js': 'text/javascript',
-  'flows.js':'text/javascript', 'flows.css':'text/css', 'flow-vars.js':'text/javascript', 'flow-json.js':'text/javascript', 'flow-view.js':'text/javascript',
+  'flows.js':'text/javascript', 'flows.css':'text/css', 'flow-vars.js':'text/javascript', 'flow-json.js':'text/javascript', 'flow-view.js':'text/javascript', 'flow-edit.js':'text/javascript', 'curl-import.js':'text/javascript',
   'retry-editor.js':'text/javascript', 'retry-bulk.js':'text/javascript'
 }))
 
@@ -39,11 +40,12 @@ export function createServer({ embedKey, workflowOptions } = {}) {
         return reply(403, { error: 'Origen inválido' })
       }
       const url = new URL(req.url, origin)
-      if (['/send','/scripts','/install-vscode','/flows'].includes(url.pathname) && req.method === 'POST') {
+      if (['/send','/scripts','/install-vscode','/flows','/updates'].includes(url.pathname) && req.method === 'POST') {
         const binary = url.pathname === '/send' && req.headers['content-type'] === 'application/octet-stream'
         if (req.headers.origin !== origin || req.headers['x-cuyman'] !== token || (!binary && req.headers['content-type'] !== 'application/json')) {
           return reply(403, { error: 'Sesión inválida. Recarga CuyMan.' })
         }
+        if (url.pathname === '/updates') return reply(200,await checkUpdates())
         if (url.pathname === '/flows') {
           if (req.headers['sec-fetch-site'] !== 'same-origin') return reply(403,{error:'Abre Flujos desde CuyMan.'})
           const command = await readFlowCommand(req)

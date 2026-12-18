@@ -81,8 +81,8 @@ test('envía multipart con texto y dos archivos sin persistir su contenido',asyn
   assert.deepEqual(echo.archivos.map(f=>[f.nombre,f.bytes]),[['test.bin',3],['nota.txt',4]])
   assert.match(echo.cabeceras['content-type'],/multipart\/form-data; boundary=/)
 })
-test('protege la ejecución y la instalación con la misma sesión local',async()=>{
-  for(const path of ['/scripts','/install-vscode']){
+test('protege ejecución, instalación y actualizaciones con la misma sesión local',async()=>{
+  for(const path of ['/scripts','/install-vscode','/updates']){
     const res=await fetch(origin+path,{method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},body:'{}'})
     assert.equal(res.status,403)
   }

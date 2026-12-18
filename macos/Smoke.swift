@@ -38,7 +38,18 @@ Task { @MainActor in
         }
         $('#wfExpand').click()
         check($('#wfDirty').hidden && area.clientWidth===w,'Cambió el flujo al restaurar')
-        return 'WebKit · HTTP 200 · Ampliar, zoom, encuadre y restauración correctos'
+        const count=()=>document.querySelectorAll('.wfNode').length, initial=count()
+        $('#wfHttp').click()
+        check(count()===initial+1 && !$('#wfDirty').hidden, 'Falta el nuevo borrador')
+        $('#wfUndo').click()
+        check(count()===initial && $('#wfDirty').hidden, 'No se deshizo el cambio')
+        $('#wfRedo').click()
+        check(count()===initial+1 && $('#wfRunFrom') && $('#wfCurl'), 'Falló rehacer')
+        $('#wfCurl').click()
+        $('#curlText').value='curl -X PUT --json {} https://example.test/uno'
+        $('#modal .primary').click()
+        check($('[data-prop=url]').value==='https://example.test/uno','Falló cURL')
+        return 'WebKit · HTTP 200 · zoom, encuadre, borrador, deshacer, rehacer y cURL correctos'
         """, arguments: [:], in: nil, contentWorld: .page)
         print(result as? String ?? "OK")
         exit(0)

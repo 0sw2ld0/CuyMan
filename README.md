@@ -10,6 +10,8 @@ Cliente HTTP local en español para probar APIs, subir archivos e intercambiar c
 
 La app universal para macOS 13 o posterior incluye Node.js y la extensión de VS Code. Está firmada con Developer ID y notarizada por Apple. Abre el DMG, arrastra **CuyMan** a **Aplicaciones** y abre la copia instalada. Para actualizar, sal de la versión anterior antes de reemplazarla.
 
+Desde la versión 0.13.0 puedes usar **CuyMan → Buscar actualizaciones…** en el menú de macOS o **Preferencias → Buscar actualizaciones** en CuyMan. Al pulsarlo, la aplicación consulta la última versión estable publicada en GitHub. Si hay una versión posterior con DMG, verás el enlace de descarga. La instalación es manual.
+
 La ventana de la app usa el puerto local 4177. Cierra cualquier servidor que esté usando ese puerto antes de abrirla. Las colecciones y los entornos se guardan en el almacenamiento de la app, separado del navegador. Usa **Exportar** e **Importar** para trasladarlos. Los flujos del puerto 4177 se comparten con la versión web local.
 
 La app incluye la CLI. Para usarla en una sesión de Terminal puedes definir esta función.
@@ -41,6 +43,26 @@ Abre [CuyMan en tu navegador](http://127.0.0.1:4177). Detén el servidor con Ctr
 
 Selecciona **API de usuarios → Listar usuarios**, cambia `limite` a `2` y pulsa **Enviar**. El servicio local tiene datos de prueba que se reinician al cerrar el servidor. La primera vista sin datos guardados envía únicamente el GET de demostración local. Para probar tu API, pulsa **+**, introduce la URL, configura la solicitud y pulsa **Guardar**.
 
+## Importar cURL
+
+Pega un comando en la barra de URL o elige **Importar → Pegar cURL**. Revisa el resumen y pulsa **Abrir solicitud**. Se crea una pestaña editable. Para enviar la solicitud pulsa **Enviar**.
+
+```sh
+curl 'https://api.ejemplo.com/usuarios' \
+  -H 'Authorization: Bearer {{token}}' \
+  --json '{"nombre":"Ada"}'
+```
+
+El importador interpreta un solo comando localmente, sin invocar la shell ni leer archivos. Admite métodos, cabeceras, autenticación básica y Bearer, datos de texto, JSON y formularios. Para `-F archivo=@foto.png` tendrás que elegir el archivo en **Solicitudes**. Revisa los avisos por opciones omitidas o no compatibles.
+
+En un paso HTTP del canvas pulsa **cURL** o pega el comando en el campo URL. **Aplicar al paso** sustituye método, URL, cabeceras y cuerpo. Usa variables como `{{token}}` para credenciales y configura su origen en el paso. Los formularios con archivos se importan desde **Solicitudes**.
+
+## Borradores locales
+
+Los cambios de solicitudes y flujos se recuperan al volver a abrir el mismo cliente y origen. En **Flujos**, el punto del selector identifica borradores. La **×** junto a **Borrador** permite descartarlo. **Guardar** aplica los cambios al flujo y a su programación. El cron sigue usando la última versión guardada mientras editas.
+
+Los borradores se guardan sin cifrar en el almacenamiento local del cliente. Evita secretos en URL, comandos, cuerpos y valores fijos. En solicitudes se omiten archivos, secretos de autenticación directos y valores literales de cabeceras sensibles conocidas. Revisa estos campos y habilita los scripts de confianza al recuperar una pestaña. Si aparece un aviso de espacio insuficiente, guarda tus cambios antes de cerrar.
+
 ## Flujos, cron y alertas de lentitud
 
 Abre **Flujos** para ver el ejemplo **Monitor de API**. Consulta el servicio local de UUID y conecta el resultado con dos tareas Bash. El ejemplo se abre sin programación activa. Usa **Nuevo** para empezar con un solo comando Bash.
@@ -64,9 +86,19 @@ El encuadre y el zoom conservan las posiciones de los servicios. **Ordenar** sí
 
 Arrastra el punto verde de **Éxito** o el rojo de **Error** hasta cualquier parte de la tarjeta de destino. La línea punteada sigue el puntero y el borde del destino se ilumina con el color de la ruta. Al soltar, solo cambia esa salida. Pulsa **Guardar** para conservar el flujo.
 
-Para cancelar, suelta en el fondo o pulsa **Esc** mientras arrastras. Se conserva la conexión anterior. CuyMan rechaza conexiones a la misma tarjeta y rutas que formen un ciclo. Para desconectar una salida elige **Finalizar** en el editor del paso.
+Suelta en el fondo para crear un **Servicio HTTP** o una **Tarea Bash** ya conectada. Pulsa **Esc** mientras arrastras o cierra el selector para conservar la conexión anterior. CuyMan rechaza conexiones a la misma tarjeta y rutas que formen un ciclo. Para desconectar una salida elige **Finalizar** en el editor del paso.
 
 ![La ruta de error se arrastra hasta otro servicio con el canvas al 150 %](docs/conectar-arrastrando.png)
+
+### Deshacer y rehacer
+
+Usa los botones de flecha del canvas o **⌘Z** y **⇧⌘Z** en Mac. También funcionan **Ctrl+Z** y **Ctrl+Y**. Dentro de los campos de texto se conserva la edición nativa. Cada arrastre cuenta como un cambio. El historial de edición mantiene hasta 60 estados en memoria y se reinicia al cambiar de flujo o recargar. Deshacer una edición no revierte solicitudes o comandos ya ejecutados.
+
+### Ejecutar desde un paso
+
+Selecciona la tarjeta de partida y pulsa **Ejecutar desde aquí**. Revisa las respuestas previas, los destinos posibles y los comandos Bash antes de confirmar. Se ejecuta el borrador desde ese nodo siguiendo las rutas de éxito o error, con sus listas y reintentos. Esta acción queda en el historial como **Desde nodo** y conserva el flujo guardado y su horario.
+
+Las entradas que vienen de pasos omitidos se toman de **Probar servicio** o del historial compatible generado desde la versión 0.13.0. Si varios pasos llegan al nodo inicial, `previousStatus` y `previousOutput` usan la respuesta disponible más reciente de sus predecesores directos. Si faltan datos, el cuerpo estaba desactivado o se ocultó un valor necesario, vuelve a probar el servicio de origen antes de continuar. Para usar esta función con cron en segundo plano actualiza el agente con `cuyman background install`.
 
 ### Crear y programar un flujo
 
@@ -83,7 +115,7 @@ Para cancelar, suelta en el fondo o pulsa **Esc** mientras arrastras. Se conserv
 
 ### Segundo plano en macOS
 
-El agente de tu usuario inicia el cron al entrar en la sesión de macOS después de encender o reiniciar la Mac. Funciona con el navegador, la Terminal y VS Code cerrados. Para instalarlo o actualizarlo, cierra los servidores de CuyMan y la extensión. Desde la carpeta del proyecto ejecuta lo siguiente.
+El agente de tu usuario inicia el cron al entrar en la sesión de macOS después de encender o reiniciar la Mac. Funciona con el navegador, la Terminal y VS Code cerrados. Para la primera instalación, cierra los servidores de CuyMan y la extensión. Si el agente ya está activo puedes actualizarlo con las ventanas abiertas cuando no haya ejecuciones en curso ni fallidos pendientes que solo estén en memoria. Desde la carpeta del proyecto ejecuta lo siguiente.
 
 ```sh
 node cli.js background install

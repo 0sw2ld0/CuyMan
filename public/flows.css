@@ -278,3 +278,18 @@ dialog:has(#retryEditor) {width:min(900px,95vw)}
 .wfTarget.errorTarget {--target:var(--red)}
 .wfTarget::before {content:'';position:absolute;top:72px;left:-6px;width:10px;height:10px;border-radius:50%;background:var(--target);box-shadow:0 0 0 2px var(--bg)}
 #wfCanvas.wiring .wfBlocked:not(:has(.wiring)) {opacity:.65}
+
+.wfUndo,.wfNodeActions {display:flex;align-items:center;gap:4px}
+.wfUndo {border-left:1px solid var(--line);padding-left:6px}
+.wfUndo button,#wfDiscard {padding:5px}
+#wfDirty {font-size:11px;background:var(--tint);padding:3px 6px;border-radius:5px;white-space:nowrap}
+.wfNodeActions {margin-top:10px;justify-content:space-between}
+#wfRunFrom {color:var(--purple);font-size:12px}
+#wfCurl {font-size:12px}
+#curlText {font:13px/1.5 var(--mono);width:100%;min-height:156px;resize:vertical;border:1px solid var(--border);border-radius:7px;padding:12px}
+#updateResult:empty {display:none}
+@media(max-width:1160px) {
+  .wfBar {flex-wrap:wrap;gap:4px;padding:6px 10px}
+  .wfBar #wfName {width:135px}
+  #wfPick {width:130px}
+}

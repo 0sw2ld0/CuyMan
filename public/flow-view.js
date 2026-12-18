@@ -215,7 +215,8 @@ export function dragConnection(port,source,{point,target,valid,finish}) {
       port.classList.remove('wiring')
       canvas.classList.remove('wiring')
       hover?.classList.remove('wfTarget','wfBlocked',route+'Target')
-      finish(id)
+      const blank=!id && event?.type==='pointerup' && document.elementFromPoint(event.clientX,event.clientY)?.closest('#wfScroll')
+      finish(id,blank?point(event):null)
     }
     port.addEventListener('pointermove',move,options)
     for (const event of ['pointerup','pointercancel','lostpointercapture']) port.addEventListener(event,end,options)

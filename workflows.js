@@ -1,5 +1,5 @@
 import { execFile, spawn } from 'node:child_process'
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
@@ -7,7 +7,7 @@ import { Cron } from 'croner'
 import { setTimeout as wait } from 'node:timers/promises'
 import { retryQueue, redact } from './retry-queue.js'
 import { methods } from './public/model.js'
-import { dependencies, resolveInputs, readList, defaultLoopLimit, loopConcurrency, retryPolicy, loopField, sensitive } from './public/flow-vars.js'
+import { downstream, dependencies, resolveInputs, readList, defaultLoopLimit, loopConcurrency, retryPolicy, loopField, sensitive } from './public/flow-vars.js'
 import { single, runCollection } from './client.js'
 
 const preview = value => String(value ?? '').slice(0,8192)
@@ -49,7 +49,7 @@ function schedule(flow, trigger) {
   } catch { throw new Error('Revisa la expresión cron y la zona horaria.') }
 }
 
-export function validateFlow(flow) {
+export function validateFlow(flow,{partial=false}={}) {
   if (!validId(flow?.id) || typeof flow.name !== 'string' || !flow.name.trim() || flow.name.length>100) throw new Error('Indica el nombre del flujo.')
   if (!Array.isArray(flow.nodes) || !flow.nodes.length || flow.nodes.length>60) throw new Error('Cada flujo admite entre 1 y 60 pasos.')
   if (typeof flow.enabled !== 'boolean' || typeof flow.zone !== 'string') throw new Error('Programación inválida.')
@@ -85,6 +85,8 @@ export function validateFlow(flow) {
     visited.add(id)
   }
   visit(flow.entry)
+  // El borrador puede tener ramas sueltas. También comprobamos sus referencias y ciclos.
+  if (partial) for (const id of nodes.keys()) visit(id)
   if (visited.size !== nodes.size) throw new Error('Conecta todos los pasos con el inicio o elimina los que no uses.')
   const plan=dependencies(flow)
   for (const n of flow.nodes) {
@@ -103,9 +105,10 @@ export function validateFlow(flow) {
   return nodes
 }
 
-function checkInputs(flow) {
+function checkInputs(flow,ids) {
   const plan=dependencies(flow)
   for (const n of flow.nodes) {
+    if (ids && !ids.has(n.id)) continue
     const {missing}=plan.get(n.id)
     if (missing.length) throw new Error(n.name+' · Faltan variables: '+missing.map(m=>m.key).join(', '))
   }
@@ -151,13 +154,13 @@ async function httpStep(n,vars,timeout,signal) {
   return result
 }
 
-export async function executeFlow(flow,signal,emit,{replay,onItem}={}) {
-  const nodes=validateFlow(flow)
-  const plan=checkInputs(flow), results=new Map()
+export async function executeFlow(flow,signal,emit,{replay,onItem,resume}={}) {
+  const nodes=validateFlow(flow,{partial:!!resume})
+  const plan=checkInputs(flow,resume?.reachable), results=resume?.results ?? new Map()
   const jsonSources=new Set([...plan.values()].flatMap(p=>p.needs.filter(i=>i.binding?.field==='json').map(i=>i.binding.from)))
   for (const n of flow.nodes) if (n.forEach) jsonSources.add(n.forEach.from)
-  let jsonBytes=0, next=replay?.node ?? flow.entry, failed=false
-  let previous=replay?.previous ?? {status:'',output:''}
+  let jsonBytes=0, next=replay?.node ?? resume?.start ?? flow.entry, failed=false
+  let previous=replay?.previous ?? resume?.previous ?? {status:'',output:''}
 
   async function runStep(n,batch,index,iteration,row) {
     const started=Date.now(), clock=performance.now()
@@ -311,7 +314,7 @@ export function workflows({dir=join(homedir(),'.cuyman'),port,notify=macNotifica
   }
   function record(flow,run,source,state,node,detail) {
     const event = {id:randomUUID(),time:Date.now(),flow:flow.id,name:flow.name,run,source,state,
-      node:node?.id,step:node?.name,status:detail?.status,ms:detail?.ms,started:detail?.started,
+      node:node?.id,step:node?.name,signature:node && signature(node),status:detail?.status,ms:detail?.ms,started:detail?.started,
       type:node?.type,slow:detail?.slow,threshold:node?.threshold,cron:flow.cron,zone:flow.zone,
       iteration:detail?.iteration,total:detail?.total,errors:detail?.errors,slowCount:detail?.slowCount,
       attempt:detail?.attempt,maxAttempts:detail?.maxAttempts,retryDelayMs:detail?.retryDelayMs,
@@ -334,8 +337,8 @@ export function workflows({dir=join(homedir(),'.cuyman'),port,notify=macNotifica
       try { persist() } catch (e) { warning=e.message }
     }
   }
-  function launch(flow,source,groupId,selection) {
-    checkInputs(flow)
+  function launch(flow,source,groupId,selection,resume) {
+    checkInputs(flow,resume?.reachable)
     const run = randomUUID()
     if (running.has(flow.id)) {
       if (source==='cron') return record(flow,run,source,'skipped')
@@ -352,7 +355,7 @@ export function workflows({dir=join(homedir(),'.cuyman'),port,notify=macNotifica
       running.delete(flow.id)
       emit(state,null,{started,ms:Date.now()-started,output:error?.message})
     }
-    executeFlow(flow,controller.signal,emit,session).then(state=>finish(state),error=>finish('error',error))
+    executeFlow(flow,controller.signal,emit,{...session,resume}).then(state=>finish(state),error=>finish('error',error))
   }
   function plan(flow) {
     jobs.get(flow.id)?.stop()
@@ -378,7 +381,7 @@ export function workflows({dir=join(homedir(),'.cuyman'),port,notify=macNotifica
       for (const job of jobs.values()) job.stop()
       for (const controller of running.values()) controller.abort()
     },
-    handle({action,id,flow,since,group,position,positions,selection}) {
+    handle({action,id,flow,since,group,position,positions,selection,start,samples,expectedSources}) {
       if (action==='failures') return queue.inspect(id,group,position,positions)
       if (action==='detail') {
         const event=events.find(e=>e.id===id)
@@ -400,6 +403,16 @@ export function workflows({dir=join(homedir(),'.cuyman'),port,notify=macNotifica
         }
         if (action==='save') plan(flow)
         else { queue.removeFlow(id); jobs.get(id)?.stop(); jobs.delete(id) }
+      } else if (action==='runFrom' || action==='previewFrom') {
+        if (!validId(start) || !flow || flow.id!==id) throw new Error('Elige un paso del flujo.')
+        const manual={...flow,enabled:false}
+        validateFlow(manual,{partial:true})
+        const resume=resumeInputs(manual,start,samples,events,details)
+        if (action==='previewFrom') return {sources:resume.sources}
+        if (expectedSources && JSON.stringify(expectedSources)!==JSON.stringify(resume.sources)) {
+          throw new Error('Han cambiado las respuestas anteriores. Revisa de nuevo la ejecución.')
+        }
+        launch(manual,'partial',undefined,undefined,resume)
       } else if (action==='retry') {
         if (!flows.has(id) || !validId(group)) throw new Error('Elige un lote de fallidos.')
         launch(flows.get(id),'retry',group,selection)
@@ -415,4 +428,77 @@ export function workflows({dir=join(homedir(),'.cuyman'),port,notify=macNotifica
         flows:action==='status' ? undefined : [...flows.values()]}
     }
   }
+}
+
+// Una ejecución parcial usa únicamente entradas anteriores que consume su rama.
+function signature(n) {
+  const {type,method,url,body,headers,command,cwd,bindings,forEach}=n
+  return createHash('sha256').update(JSON.stringify({type,method,url,body,headers,command,cwd,bindings,forEach})).digest('hex')
+}
+function resumeInputs(flow,start,samples,events,details) {
+  const reachable=downstream(flow,start)
+  const plan=checkInputs(flow,reachable)
+  const results=new Map(), sources=[]
+  let previous,bytes=0
+  const need=new Map()
+  for (const n of flow.nodes) if (reachable.has(n.id)) {
+    for (const i of plan.get(n.id).needs) {
+      const b=i.binding
+      if (b?.from && !reachable.has(b.from)) need.set(b.from,need.get(b.from) || b.field!=='status')
+    }
+    if (n.forEach && !reachable.has(n.forEach.from)) need.set(n.forEach.from,true)
+  }
+  function find(n) {
+    const sample=samples?.find(s=>s.id===n.id)
+    if (sample && n.type==='http' && typeof sample.jsonText==='string' && Number.isInteger(sample.status)) {
+      return {time:sample.time,output:preview(sample.jsonText),jsonText:sample.jsonText,status:sample.status,test:true}
+    }
+    const event=events.find(e=>e.flow===flow.id && e.node===n.id && e.source!=='retry' && ['success','error'].includes(e.state) && e.signature===signature(n))
+    if (!event) return
+    const attempts=event.iteration?events.filter(e=>e.run===event.run && e.node===n.id && ['success','error'].includes(e.state)):[event]
+    const last=attempts.filter(e=>e.state==='error').sort((a,b)=>a.iteration-b.iteration)[0] ||
+      attempts.find(e=>!e.iteration || e.iteration===e.total)
+    if (!last) return
+    const info=details.get(last.id)
+    const body=n.recordBody===false?undefined:info?.response?info.response.body:info?.output
+    const text=typeof body==='string'?body:JSON.stringify(body)
+    return {event:last.id,time:last.time,status:last.status,output:preview(text),jsonText:text}
+  }
+  function use(n,body,found=find(n)) {
+    if (!found || body && found.jsonText===undefined) throw new Error('Falta la respuesta de «'+n.name+'». Prueba ese paso antes de continuar.')
+    if (!results.has(n.id)) {
+      bytes+=Buffer.byteLength(found.jsonText ?? '')
+      if (bytes>24*1024*1024) throw new Error('Las respuestas anteriores superan 24 MiB.')
+      sources.push({name:n.name,event:found.event,time:found.time,test:!!found.test})
+      results.set(n.id,found)
+    }
+    return found
+  }
+  for (const [id,body] of need) use(flow.nodes.find(n=>n.id===id),body)
+  const automatic=plan.get(start).needs.filter(i=>i.automatic)
+  if (automatic.length) {
+    const parents=flow.nodes.filter(n=>n.success===start || n.error===start)
+    const last=parents.map(n=>({n,s:find(n)})).filter(p=>p.s).sort((a,b)=>b.s.time-a.s.time)[0]
+    if (!last) throw new Error('Falta la respuesta del paso anterior.')
+    previous=use(last.n,automatic.some(i=>i.key==='previousOutput'),last.s)
+  }
+  for (const n of flow.nodes) if (reachable.has(n.id)) {
+    const external=plan.get(n.id).needs.filter(i=>i.automatic?n.id===start:results.has(i.binding?.from))
+    const batch=n.forEach && results.has(n.forEach.from)?readList(n.forEach,results):null
+    const check=values=>{
+      if (Object.values(values).some(v=>v.includes('***'))) {
+        throw new Error('El historial contiene valores ocultos. Prueba el servicio de origen para obtener una respuesta nueva.')
+      }
+    }
+    const perItem=i=>batch && loopField(i.binding,batch.loop)
+    check(resolveInputs(external.filter(i=>!perItem(i)),results,previous,batch))
+    // Un campo ausente se registra como fallo individual durante la ejecución.
+    const fields=external.filter(perItem)
+    if (fields.length) for (const index of batch.items.keys()) for (const field of fields) {
+      let values
+      try { values=resolveInputs([field],results,previous,batch,index) } catch { continue }
+      check(values)
+    }
+  }
+  return {start,reachable,results,previous,sources}
 }

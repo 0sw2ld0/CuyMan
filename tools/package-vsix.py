@@ -13,7 +13,7 @@ entries = {}
 for name in ['extension.cjs', 'package.json', 'README.md']:
     entries['extension/' + name] = root / 'vscode' / name
 entries['extension/LICENSE.txt'] = root / 'LICENSE'
-for name in ['package.json', 'server.js', 'http.js', 'script-http.js', 'demo.js', 'scripts.js', 'script-worker.js', 'vscode.js',
+for name in ['package.json', 'server.js', 'updates.js', 'public/curl-import.js', 'public/flow-edit.js', 'http.js', 'script-http.js', 'demo.js', 'scripts.js', 'script-worker.js', 'vscode.js',
              'workflows.js', 'retry-queue.js', 'scheduler.js', 'client.js', 'public/flows.js', 'public/flows.css', 'public/flow-vars.js', 'public/flow-json.js', 'public/flow-view.js',
              'public/retry-editor.js', 'public/retry-bulk.js',
              'public/app.js', 'public/runner.js', 'public/transport.js', 'public/model.js', 'public/icons.js',
