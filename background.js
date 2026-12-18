@@ -35,8 +35,8 @@ export function definition(runtime) {
 
 async function inspect() {
   for (const port of ports) {
-    const {running,warning,pending}=await connectScheduler(port).handle({action:'status'})
-    if (pending?.some(g=>g.volatile)) throw new Error('Recupera primero los fallidos que solo están en memoria en '+port+'.')
+    const {running,warning,pending,branchRetries}=await connectScheduler(port).handle({action:'status'})
+    if (pending?.some(g=>g.volatile) || branchRetries?.some(g=>g.volatile)) throw new Error('Recupera primero los fallidos que solo están en memoria en '+port+'.')
     if (running.length) throw new Error('Espera a que terminen los flujos en '+port+'.')
     if (warning) console.warn(port+' · '+warning)
   }

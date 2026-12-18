@@ -130,7 +130,7 @@ async function flowCommand(args,v) {
       const type=({bash:'Bash',http:step.method,parallel:'Paralelo',join:'Unión',condition:'Condición'})[step.type]
       const ports=step.branches ?? (step.mode==='route'?{'Sí':step.success,No:step.error}:{'Éxito':step.success,Error:step.error})
       const paths=Object.entries(ports).map(([label,id])=>label+' → '+(id || 'Fin')).join(' · ')
-      console.log(clean(`${step.id}  ${type}  ${step.name} · ${paths}`))
+      console.log(clean(`${step.id}  ${type}${step.concurrency?' ×'+step.concurrency:''}  ${step.name} · ${paths}`))
     }
     if (info.missing.length) console.log(clean('Faltan variables · '+info.missing.join(', ')))
     return

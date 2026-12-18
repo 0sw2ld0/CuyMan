@@ -6,6 +6,7 @@ export const guides=[
   ['condition','Decidir con un campo JSON','Consulta un usuario. Si activo vale true, sigue la salida Sí. Cambia el valor a false en la condición para probar la otra ruta.'],
   ['refresh','Recuperar una petición con 401','El servicio devuelve 401. CuyMan renueva un token ficticio y repite la petición una vez. Busca Recuperado en el historial.'],
   ['parallel','Consultar dos servicios a la vez','A y B empiezan juntas. Unión espera a ambas y envía sus dos resultados a Eco. Abre el JSON de Eco para verlos.'],
+  ['limits','Limitar y reintentar ramas','Ejecuta tres ramas con un máximo de dos simultáneas. La B devuelve 503 la primera vez. Pulsa Reejecutar ramas fallidas para recuperar solo B.'],
   ['nested','Tres ramas y un paralelo anidado','A y B consultan usuarios. C abre dos servicios en paralelo. Su unión entrega el resultado a la unión principal, que comprueba C.ok.'],
   ['combined','Combinar paralelo, 401 y condición','A renueva su token mientras B solicita un identificador. Tras la unión, la condición comprueba A.ok y elige una ruta.']
 ]
@@ -41,7 +42,17 @@ export function guideFlow(make,flow,id,origin) {
     c.error=service('Revisar','eco?resultado=no',x+300,y+100).id
     nodes.push(c)
   }
-  if (id==='nested') {
+  if (id==='limits') {
+    const [p,a,b,j]=parallelBlock(make,0,0)
+    nodes.push(p,a,b,j)
+    p.concurrency=2
+    a.name='A · Identificador'
+    Object.assign(b,{name:'B · Fallo temporal',url:url('guia/reintento?id='+flow.id)})
+    const c=service('C · Consulta','usuarios',0,0)
+    c.success=j.id
+    setRoute(p,'C',c.id)
+    arrangeFlow({entry:p.id,nodes})
+  } else if (id==='nested') {
     const [p,a,b,j]=parallelBlock(make,0,0)
     const [sub,c,d,inner]=parallelBlock(make,0,0)
     nodes.push(p,a,b,sub,c,d,inner,j)

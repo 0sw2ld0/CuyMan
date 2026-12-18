@@ -119,6 +119,7 @@ Abre **Flujos → Ejemplos**. Cada guía crea una copia editable, sin cron ni no
 | Decidir con un campo JSON | Cambia la comparación de `activo` de `true` a `false` para probar la otra salida. |
 | Recuperar una petición con 401 | El historial muestra el 401, la renovación y la petición original como **Recuperado**. |
 | Consultar dos servicios a la vez | Abre el JSON de Eco para ver los campos de las dos respuestas. |
+| Limitar y reintentar ramas | Con dos plazas para tres ramas, B falla una vez con 503. Reejecuta solo B y comprueba que A y C no se repiten. |
 | Tres ramas y un paralelo anidado | La rama C reúne dos consultas antes de que se evalúe el resultado de A, B y C. |
 | Combinar paralelo, 401 y condición | La rama A renueva su sesión. La unión espera a B y después una condición evalúa `A.ok`. |
 
@@ -142,7 +143,19 @@ Prueba **Flujos → Ejemplos → Tres ramas y un paralelo anidado**. Pulsa **Eje
 
 Cada paralelo conserva al menos dos ramas. Puedes quitar una adicional con la papelera de la rama y revisar los pasos afectados antes de confirmar. Las demás conservan sus letras. El límite del flujo es de 60 pasos, incluidos los paralelos y las uniones. **Ordenar** distribuye las ramas y **Encuadrar** ajusta la vista.
 
-Para la CLI y MCP usa [el ejemplo anidado](ejemplos/Paralelo-anidado.cuyman.flow.json) o [la guía de recuperación de 401](ejemplos/Renovar-401.cuyman.flow.json) con el entorno Local y la API de CuyMan abierta. Si usas un agente de cron anterior a 0.20.0, actualízalo con `cuyman background install` antes de guardar los bloques nuevos.
+### Limitar y reejecutar ramas fallidas
+
+En **Flujos → Ejemplos → Limitar y reintentar ramas**, pulsa **Ejecutar**. La primera petición de B devuelve 503 a propósito. Selecciona **Paralelo → Reejecutar ramas fallidas**. Comprueba que solo aparece B y pulsa **Reejecutar selección**. Al abrir otra copia de la guía podrás repetir la demostración.
+
+- En **Ramas simultáneas**, elige **Todas** (valor inicial), **1 · Secuencial** o un máximo entre 2 y el número de ramas. Cuando termina una rama, la siguiente ocupa la plaza libre. El límite es por nodo y se conserva al compartir el flujo. Se aplica también a cron, la CLI y MCP.
+- Cada paralelo anidado usa su propio límite y ocupa una plaza en el padre hasta que termina su rama. Si un paso recorre una lista, la concurrencia de sus elementos se configura por separado. El límite de ramas no es un límite global de peticiones HTTP.
+- Abre **Ramas fallidas** en el historial o **Reejecutar ramas fallidas** en el nodo. Elige el paralelo y la ejecución. Puedes repetir todas las pendientes o solo las que marques, incluso si la unión aceptó el resultado con una sola rama correcta.
+- **Se repite la rama seleccionada desde su primer paso hasta su unión** con las entradas de esa ejecución. Comprueba que se puedan repetir los envíos, comandos y otros cambios de la rama. Se reutilizan las ramas correctas de paralelos internos. La unión vuelve a calcular su resultado y el reintento termina ahí. No se disparan los servicios posteriores.
+- Guarda los cambios antes de reintentar. Puedes variar el límite simultáneo. Si cambiaste solicitudes, comandos, conexiones o variables, restaura la configuración original o ejecuta el flujo nuevo. Al detener un reintento, se conservan las ramas pendientes que no terminaron.
+
+Los pendientes de la app y del agente de cron se guardan localmente cifrados, hasta 50 ejecuciones o 24 MiB. Si un paso tiene el registro del cuerpo desactivado, los datos de reintento se mantienen solo en memoria. No se incluyen al exportar el flujo. Las ejecuciones independientes de CLI, MCP y depuración no crean pendientes en la app.
+
+Para la CLI y MCP usa [el ejemplo anidado](ejemplos/Paralelo-anidado.cuyman.flow.json) o [la guía de recuperación de 401](ejemplos/Renovar-401.cuyman.flow.json) con el entorno Local y la API de CuyMan abierta. Si usas un agente de cron anterior a 0.21.0, actualízalo con `cuyman background install` antes de guardar los bloques nuevos.
 
 ```sh
 cuyman flow run ejemplos/Paralelo-anidado.cuyman.flow.json --env ejemplos/Local.postman_environment.json --outputs

@@ -1,6 +1,6 @@
 {
   "name": "cuyman",
-  "version": "0.20.0",
+  "version": "0.21.0",
   "description": "Cliente HTTP local de código abierto",
   "license": "MIT",
   "type": "module",

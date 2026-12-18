@@ -181,6 +181,7 @@ test('CLI y MCP describen todas las ramas y ejecutan la guía anidada',async t=>
   const options={flow,variables:{baseUrl}}
   const info=value(await call('describe_flow',options))
   assert.deepEqual(Object.keys(info.steps[0].branches),['A','B','C'])
+  assert.equal(info.steps[0].concurrency,2)
   const mcp=value(await call('run_flow',{...options,includeOutput:true}))
   const cli=JSON.parse((await run('flow','run','ejemplos/'+flow,'--json','--outputs','--var','baseUrl='+baseUrl)).stdout)
   for (const report of [mcp,cli]) {

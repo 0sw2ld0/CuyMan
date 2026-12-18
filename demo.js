@@ -9,12 +9,21 @@ export function createDemo() {
     id: i + 1, nombre, email: nombre.split(' ')[0].toLowerCase().normalize('NFD').replace(/\p{M}/gu, '') + '@example.com',
     ciudad, activo: i % 3 !== 1
   }))
+  const attempts=new Set()
   let nextId = users.length + 1
   return function demo(req, url, body, reply) {
     const { pathname, searchParams } = url
     const { method } = req
     if (pathname === '/api/eco') {
       return reply(200, { metodo: method, parametros: [...searchParams], cabeceras: req.headers, cuerpo: body })
+    }
+    if (pathname==='/api/guia/reintento') {
+      const id=searchParams.get('id')
+      if (!id || id.length>80) return reply(400,{error:'Indica el identificador de la guía.'})
+      if (attempts.has(id)) return reply(200,{recuperado:true})
+      if (attempts.size>=500) attempts.delete(attempts.values().next().value)
+      attempts.add(id)
+      return reply(503,{error:'Fallo de ejemplo. Pulsa Reejecutar ramas fallidas.'})
     }
     if (pathname==='/api/guia/privado') {
       if (req.headers.authorization!=='Bearer cuyman-demo') return reply(401,{error:'Sesión de ejemplo vencida'})

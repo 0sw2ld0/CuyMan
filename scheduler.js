@@ -36,7 +36,12 @@ export function connectScheduler(port,dir=dataDir) {
   let freeCanvas=false
   return {
     close() {}, // Cerrar una interfaz no debe detener los trabajos de launchd.
-    handle(command) {
+    async handle(command) {
+      if (command.action==='retryBranches' || command.flow?.nodes?.some(n=>n.type==='parallel' && n.concurrency!==undefined)) {
+        // El agente de 0.20 acepta el flujo pero ignora el límite de concurrencia.
+        const status=await this.handle({action:'status'})
+        if (!Array.isArray(status.branchRetries)) throw Error('Actualiza el agente de cron con cuyman background install para limitar y reintentar ramas.')
+      }
       return new Promise((resolve,reject)=>{
         const req=http.request({socketPath:socketPath(dir),method:'POST',path:'/'+port,agent:false},async res=>{
           try {

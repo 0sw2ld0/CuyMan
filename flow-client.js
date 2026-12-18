@@ -75,7 +75,7 @@ export function describeFlow(flow) {
     missing:[...new Set([...plan.values()].flatMap(p=>p.missing.map(m=>m.key)))],
     steps:flow.nodes.map(n=>({
       id:n.id,name:n.name,type:n.type,method:n.method,mode:n.mode,rule:n.rule,join:n.join,policy:n.policy,
-      branches:n.type==='parallel'?routes(n):undefined,success:n.success||null,error:n.error||null,
+      branches:n.type==='parallel'?routes(n):undefined,concurrency:n.type==='parallel'?n.concurrency ?? Object.keys(routes(n)).length:undefined,success:n.success||null,error:n.error||null,
       variables:plan.get(n.id).needs.map(v=>({key:v.key,from:v.binding?.from,automatic:v.automatic,ready:v.ready})),
       loop:n.forEach?{from:n.forEach.from,concurrency:n.forEach.concurrency??1,retries:n.forEach.retries??0}:undefined
     }))
@@ -104,7 +104,7 @@ export async function runFlow(flow,{allowBash=false,includeOutput=false,signal=n
     if (state==='start') return
     counts[state]++
     const row={id:n.id,name:n.name,type:n.type,method:n.method,state,status:info.status,ms:info.ms,
-      slow:!!info.slow,iteration:info.iteration,total:info.total,attempt:info.attempt,
+      slow:!!info.slow,concurrency:info.concurrency,iteration:info.iteration,total:info.total,attempt:info.attempt,
       next:info.next||null,error:reason(state,info,n)}
     if (includeOutput && n.recordBody!==false && state!=='retrying' && info.status!==-1) {
       const d=info.details

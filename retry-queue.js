@@ -1,6 +1,7 @@
 import {createCipheriv,createDecipheriv,createHash,randomBytes,randomUUID} from 'node:crypto'
 import {existsSync,mkdirSync,readFileSync,writeFileSync} from 'node:fs'
 import {join} from 'node:path'
+import {joinResult} from './flow-control.js'
 import {defaultLoopLimit,editedInputs,sensitive} from './public/flow-vars.js'
 
 export function redact(value) {
@@ -69,6 +70,11 @@ function fingerprint(n) {
     from:forEach?.from,path:forEach?.path})).digest('hex')
 }
 
+function branchFingerprint(flow) {
+  const nodes=flow.nodes.map(({x,y,name,concurrency,...step})=>step)
+  return createHash('sha256').update(JSON.stringify({entry:flow.entry,nodes})).digest('hex')
+}
+
 export function retryQueue(dir,port,warn) {
   const groups=new Map()
   const file=join(dir,'retry-'+port+'.key')
@@ -124,8 +130,94 @@ export function retryQueue(dir,port,warn) {
       if (++count>50 || bytes>maxBytes) groups.delete(id)
     }
   }
+  // Un único registro cifrado por ejecución. Los bloques comparten las mismas
+  // entradas y resultados, sin exponerlos en el estado que consulta el canvas.
+  const branches=new Map()
+  function keepBranches(group,encoded) {
+    const text=JSON.stringify(group), size=Buffer.byteLength(text)
+    if (size>maxBytes) {
+      warn('Las entradas del paralelo superan 24 MiB. No se guardó el reintento.')
+      return
+    }
+    if (!group.volatile && !encoded) {
+      try { encoded=seal(text) }
+      catch { group.volatile=true;warn('Las ramas fallidas están disponibles solo en memoria.') }
+    }
+    branches.set(group.id,{group,encoded,size})
+    let bytes=0,count=0
+    for (const [id,item] of [...branches].reverse()) {
+      bytes+=item.size
+      if (++count>50 || bytes>maxBytes) branches.delete(id)
+    }
+  }
+  function beginBranches(flow,run,request) {
+    if (!request && !flow.nodes.some(n=>n.type==='parallel')) return
+    const original=request && branches.get(request.group)?.group
+    const signature=branchFingerprint(flow)
+    const blocks=new Map(structuredClone(original?.blocks))
+    const results=new Map(original?.results)
+    let retry
+    if (request) {
+      if (!original || original.flow!==flow.id || !blocks.has(request.node)) throw Error('Estas ramas ya no están pendientes.')
+      if (signature!==original.signature) throw Error('El flujo cambió. Restaura los pasos y las variables originales antes de reintentar.')
+      const {outcomes,previous}=blocks.get(request.node)
+      const keys=request.selection ?? Object.keys(outcomes).filter(key=>!outcomes[key].ok)
+      if (!Array.isArray(keys) || !keys.length || keys.length>Object.keys(outcomes).length || new Set(keys).size!==keys.length ||
+          keys.some(key=>typeof key!=='string' || !Object.hasOwn(outcomes,key) || outcomes[key].ok!==false)) {
+        throw Error('Selecciona solo ramas fallidas de esta ejecución, sin repetirlas.')
+      }
+      retry={node:request.node,keys,previous,run:original.run}
+    }
+    const byId=new Map(flow.nodes.map(n=>[n.id,n]))
+    const required=new Set()
+    for (const n of flow.nodes) {
+      if (n.forEach) required.add(n.forEach.from)
+      for (const b of Object.values(n.bindings ?? {})) if (b?.from) required.add(b.from)
+    }
+    return {
+      blocks,results,retry,
+      finish() {
+        if (original) branches.delete(original.id)
+        // Propagar un resultado interno solo cuando la rama terminó en esa
+        // unión y no hubo otro fallo previo. Nunca disparar servicios al hacerlo.
+        const seen=new Set()
+        function update(id) {
+          if (seen.has(id)) return
+          seen.add(id)
+          const block=blocks.get(id)
+          const join=byId.get(byId.get(id).join)
+          for (const [key,child] of Object.entries(block.terminals)) {
+            if (blocks.has(child)) {
+              update(child)
+              const state=results.get(byId.get(child).join)
+              block.outcomes[key]={ok:state.status===200,status:state.status}
+            }
+          }
+          const {ok,body}=joinResult(join,block.outcomes)
+          results.set(join.id,{status:ok?200:500,output:JSON.stringify(body)})
+        }
+        for (const id of blocks.keys()) update(id)
+        if (![...blocks.values()].some(b=>Object.values(b.outcomes).some(r=>!r.ok))) return
+        keepBranches({id:randomUUID(),flow:flow.id,signature,run,time:Date.now(),
+          volatile:flow.nodes.some(n=>n.recordBody===false),
+          blocks:[...blocks],results:[...results].filter(([id])=>required.has(id))})
+      }
+    }
+  }
   return {
-    restore(records) {
+    beginBranches,
+    branchSummaries:()=>[...branches.values()].reverse().flatMap(({group:g})=>g.blocks.flatMap(([node,block])=>{
+      const failed=Object.entries(block.outcomes).filter(([,r])=>!r.ok)
+      if (!failed.length) return []
+      return [{id:g.id,flow:g.flow,node,run:g.run,time:g.time,volatile:g.volatile,
+        failed:failed.map(([key,r])=>({key,status:r.status})),total:Object.keys(block.outcomes).length}]
+    })),
+    serializeBranches:removed=>[...branches.values()].filter(g=>g.group.flow!==removed).map(g=>g.encoded).filter(Boolean),
+    restore(records,branchRecords) {
+      for (const encoded of branchRecords ?? []) {
+        try { keepBranches(open(encoded),encoded) }
+        catch {warn('No se pudo recuperar un paralelo pendiente. Revisa la clave local de CuyMan.')}
+      }
       for (const encoded of records ?? []) {
         try { add(open(encoded),encoded) }
         catch { warn('No se pudo recuperar un lote de fallidos. Revisa la clave local de CuyMan.') }
@@ -155,6 +247,7 @@ export function retryQueue(dir,port,warn) {
       return {position,item:redact(row.item),editable:Object.hasOwn(row,'item'),failure:row.failure}
     },
     removeFlow(id) {
+      for (const [key,{group}] of branches) if (group.flow===id) branches.delete(key)
       for (const [key,{group}] of groups) if (group.flow===id) groups.delete(key)
     },
     begin(flow,run,groupId,selection) {

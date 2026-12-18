@@ -1,4 +1,4 @@
-import {destinations} from './public/flow-vars.js'
+import {destinations,routes} from './public/flow-vars.js'
 export const recovery=n=>n?.type==='condition' && n.mode!=='route'
 const pathOK=p=>typeof p==='string' && p.length<=512 && p.split('.').every(k=>k.trim())
 const codes=/^([1-5]\d\d)(?:-([1-5]\d\d))?$/
@@ -9,6 +9,10 @@ export function validateControls(flow,nodes) {
   // Reservar primero las uniones permite validar independientemente del orden del archivo.
   for (const n of nodes.values()) if (n.type==='parallel') {
     if (nodes.get(n.join)?.type!=='join' || owners.has(n.join)) throw Error(n.name+' · Cada bloque necesita su propia unión.')
+    const count=destinations(n).length
+    if (n.concurrency!==undefined && (!Number.isInteger(n.concurrency) || n.concurrency<1 || n.concurrency>count)) {
+      throw Error(n.name+' · Elige entre 1 y '+count+' ramas simultáneas.')
+    }
     owners.set(n.join,n.id)
   }
   for (const n of nodes.values()) {
@@ -87,4 +91,39 @@ export function matches(n,result) {
   }
   const [min,max=min]=n.codes.split('-').map(Number)
   return result.status>=min && result.status<=max
+}
+
+// Un trabajador ocupa una plaza hasta que la rama completa llega a su unión.
+// Un bloque interno administra sus propias plazas sin bloquear las del padre.
+export async function runBranches(n,previous,walk,signal,session) {
+  const entries=Object.entries(routes(n))
+  const limit=n.concurrency ?? entries.length
+  const saved=session?.blocks.get(n.id)
+  const selection=session?.retry?.node===n.id?session.retry.keys:undefined
+  const pending=entries.filter(([key])=>!saved?.outcomes[key]?.ok && (!selection || selection.includes(key)))
+  const block=saved ?? {outcomes:{},terminals:{},previous}
+  let cursor=0
+  async function worker() {
+    while (!signal.aborted && cursor<pending.length) {
+      const [key,id]=pending[cursor++]
+      const value=await walk(id,previous,n.join)
+      if (signal.aborted) return
+      block.outcomes[key]={ok:!value.failed,status:value.previous.status}
+      if (value.terminal) block.terminals[key]=value.terminal
+      else delete block.terminals[key]
+    }
+  }
+  const workers=Array.from({length:Math.min(limit,pending.length)},worker)
+  const rejected=(await Promise.allSettled(workers)).find(r=>r.status==='rejected')
+  if (rejected) throw rejected.reason
+  if (signal.aborted) return
+  block.outcomes=Object.fromEntries(entries.map(([key])=>[key,block.outcomes[key]]))
+  session?.blocks.set(n.id,block)
+  return {outcomes:block.outcomes,limit,executed:pending.map(([key])=>key)}
+}
+
+export function joinResult(join,outcomes) {
+  const passed=Object.values(outcomes).map(b=>b.ok)
+  const ok=join.policy==='any'?passed.some(Boolean):passed.every(Boolean)
+  return {ok,body:{...outcomes,ok}}
 }

@@ -155,7 +155,22 @@ Task { @MainActor in
           check(!$('#wfEvents strong.error'),'Falló el ejemplo '+id)
           if (['refresh','combined'].includes(id)) check($('#wfEvents strong.recovered'),'Falta Recuperado')
         }
-        return 'WebKit · cinco guías, ramas dinámicas, paralelo anidado, 401, mock, comparación, OpenAPI, depuración · HTTP 200 · zoom, borradores, cURL, arrastre negativo, conexiones y flujo manual compartido'
+        $('#wfGuides').click()
+        $('[data-guide=limits]').click()
+        check($('#wfBranchLimit').value==='2','Falta el límite inicial')
+        const limit=$('#wfBranchLimit')
+        limit.value='1'
+        limit.dispatchEvent(new Event('change'))
+        check($('.wfNode.selected .wfNeeds').textContent.includes('secuencial'),'No se aplicó el límite')
+        $('#wfUndo').click()
+        check($('#wfBranchLimit').value==='2','No se recuperó el límite')
+        $('#wfRun').click()
+        await until(()=>!$('#wfNodeRetry').hidden && !$('#wfNodeRetry').disabled,'Faltan las ramas pendientes')
+        $('#wfNodeRetry').click()
+        check(document.querySelectorAll('#wfRetryChoices input').length===1 && $('#wfRetryChoices input').value==='B','La selección incluye ramas correctas')
+        $('#modal .primary').click()
+        await until(()=>$('#wfNodeRetry').hidden && $('#wfEvents button strong.success'),'No se recuperó la rama B')
+        return 'WebKit · seis guías, límite y reintento selectivo, ramas dinámicas, paralelo anidado, 401, mock, comparación, OpenAPI, depuración · HTTP 200 · zoom, borradores, cURL, arrastre negativo, conexiones y flujo manual compartido'
         """, arguments: [:], in: nil, contentWorld: .page)
         print(result as? String ?? "OK")
         exit(0)

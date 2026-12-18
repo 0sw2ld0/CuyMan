@@ -333,3 +333,11 @@ dialog:has(#retryEditor) {width:min(900px,95vw)}
 .wfBranches [data-nest] {color:var(--purple)}
 .wfBranches select {width:100%;margin-top:5px}
 #flows .wfNode[data-kind=parallel] .wfPort span {max-width:128px}
+
+#wfRetryBranches,#wfNodeRetry {padding:6px 10px;background:var(--tint);color:var(--purple);font-size:12px}
+#wfNodeRetry {margin-top:10px}
+#wfRetryChoices {display:grid;gap:8px;margin:12px 0}
+#wfRetryChoices>div {padding:10px;border:1px solid var(--line);border-radius:8px}
+#wfRetryChoices label {display:flex;align-items:center;gap:8px;margin:0;cursor:pointer}
+#wfRetryChoices input {width:16px;height:16px;accent-color:var(--purple)}
+#wfRetryChoices span {margin-left:auto;color:var(--red);font-family:var(--mono)}

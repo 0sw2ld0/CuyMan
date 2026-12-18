@@ -10,13 +10,13 @@ import {openResponse,previewRequest,loopControls} from './flow-json.js'
 
 const $ = selector=>document.querySelector(selector)
 const states = {start:'Inicio',recovered:'Recuperado',success:'Correcto',error:'Error',cancelled:'Cancelado',skipped:'Omitido',retrying:'Reintentando'}
-const originLabel=e=>e.source==='partial'?'Desde nodo':e.source==='cron'?'Cron':e.source==='retry'?'Fallidos':'Manual'
+const originLabel=e=>e.source==='partial'?'Desde nodo':e.source==='cron'?'Cron':e.source==='branches'?'Ramas':e.source==='retry'?'Fallidos':'Manual'
 const time = date => new Date(date).toLocaleString('es-PE',{dateStyle:'short',timeStyle:'medium'})
 const title=n=>({http:n.method,bash:'Bash',condition:'Condición',parallel:'Paralelo',join:'Unión'})[n.type]
 const portName=(n,route)=>n.type==='parallel'?'Rama '+route:({
   condition:n.mode==='route'?['Sí','No']:['Recuperado','Otro / fallo']
 }[n.type] ?? ['Éxito','Error'])[route==='success'?0:1]
-const controlHint=n=>n.type==='parallel'?Object.keys(routes(n)).length+' ramas en paralelo':n.type==='join'?(n.policy==='any'?'Al menos una correcta':'Todas correctas'):
+const controlHint=n=>n.type==='parallel'?Object.keys(routes(n)).length+' ramas · '+(n.concurrency===1?'secuencial':n.concurrency?'máx. '+n.concurrency:'todas a la vez'):n.type==='join'?(n.policy==='any'?'Al menos una correcta':'Todas correctas'):
   n.type==='condition'?(n.mode==='refresh'?'401 → renovar y repetir':(n.mode==='retry'?'↻ ':'')+
     (n.rule==='status'?'HTTP '+n.codes:n.rule==='timeout'?'Tiempo agotado':n.path+' = '+n.equals)):''
 const progress=e=>e?.iteration?(e.originalPosition ?? e.iteration)+'/'+(e.originalTotal ?? e.total):e?.total===0?'Lista vacía':''
@@ -306,7 +306,7 @@ export function setupFlows({db,dialog,notify,esc,icon,environment,unpack,downloa
       </div>
       <div class="wfHistory"><div><strong>Historial de ejecución</strong> <small id="wfCount"></small>
         <span class="grow"></span><span>Selecciona un paso para ver los detalles</span>
-        <button id="wfRetry" hidden></button></div>
+        <button id="wfRetryBranches" hidden>↻ Ramas fallidas</button><button id="wfRetry" hidden></button></div>
         <div id="wfEvents"></div></div>`
     $('#wfPick').onchange=e=>{
       const match=drafts.list().find(d=>d.flow.id===e.target.value)?.flow ?? saved.find(f=>f.id===e.target.value)
@@ -321,6 +321,7 @@ export function setupFlows({db,dialog,notify,esc,icon,environment,unpack,downloa
     $('#wfShare').onclick=share
     $('#wfSave').onclick=()=>save(false)
     $('#wfRetry').onclick=()=>retryDialog()
+    $('#wfRetryBranches').onclick=()=>retryBranches()
     $('#wfRun').onclick=()=>status.running.includes(current.id)?command('stop'):save(true)
     $('#wfDebug').onclick=()=>{
       if (status.running.includes(current.id)) return notify('Espera a que finalice la ejecución en curso.')
@@ -576,6 +577,7 @@ export function setupFlows({db,dialog,notify,esc,icon,environment,unpack,downloa
       '<p>Se quitará solo el puerto. Los pasos sin conexión quedarán en el canvas para que puedas reconectarlos.</p>','Quitar rama',()=>{
         fork.branches={...routes(fork)}
         delete fork.branches[key]
+        if (fork.concurrency>Object.keys(fork.branches).length) fork.concurrency=Object.keys(fork.branches).length
         if (steps) {
           for (const s of steps) samples.delete(s.id)
           current.nodes=current.nodes.filter(n=>!steps.has(n))
@@ -881,6 +883,12 @@ export function setupFlows({db,dialog,notify,esc,icon,environment,unpack,downloa
       <div class="wfNodeActions">${standalone?button('wfRunFrom','send','Ejecutar desde aquí','outline'):''}${request?button('wfCurl','code','cURL',''):''}</div>
       ${field('name','Nombre del paso')}
       ${parallel?`<div class="wfBranchTitle"><b>${ports.length} ramas</b>${button('wfAddBranch','plus','Añadir rama')}</div>
+        <label>Ramas simultáneas<select id="wfBranchLimit">
+          <option value="">Todas (${ports.length})</option>
+          ${ports.map((_,i)=>option(i+1,i===0?'1 · Secuencial':String(i+1),n.concurrency)).join('')}
+        </select></label>
+        <p>Al liberarse un lugar, empieza la siguiente rama. Los paralelos internos tienen su propio límite.</p>
+        <button id="wfNodeRetry" class="outline" hidden>↻ Reejecutar ramas fallidas</button>
         <p>Todas se reúnen en <b>${esc(node(n.join)?.name || 'Unión')}</b>. Anidar conserva los pasos de esa rama y añade otra en paralelo con su propia unión.</p>
         <div class="wfBranches">${ports.map(([key,id])=>`<div>
           <div><b>Rama ${key}</b><span class="grow"></span>
@@ -915,6 +923,13 @@ export function setupFlows({db,dialog,notify,esc,icon,environment,unpack,downloa
       <p>Los pasos se guardan en esta Mac. Evita incluir secretos en comandos, direcciones o cabeceras.</p>`
     if (parallel) {
       $('#wfAddBranch').onclick=()=>appendBranch(n,'http')
+      $('#wfBranchLimit').onchange=e=>{
+        if (e.target.value) n.concurrency=Number(e.target.value)
+        else delete n.concurrency
+        mark();draw()
+      }
+      $('#wfNodeRetry').onclick=()=>retryBranches(n.id)
+      refreshBranchButtons()
       edit.querySelectorAll('[data-nest]').forEach(b=>b.onclick=()=>nested(n,b.dataset.nest))
       edit.querySelectorAll('[data-remove-branch]').forEach(b=>b.onclick=()=>removeBranch(n,b.dataset.removeBranch))
       edit.querySelectorAll('[data-branch]').forEach(s=>s.onchange=()=>{
@@ -1008,6 +1023,61 @@ export function setupFlows({db,dialog,notify,esc,icon,environment,unpack,downloa
       el.dataset.state=e?.errors?'error':e?.slow || e?.slowCount?'slow':e?.state || ''
     })
   }
+  const branchGroups=()=>status.branchRetries?.filter(g=>g.flow===current.id) ?? []
+  function refreshBranchButtons() {
+    const groups=branchGroups(),busy=status.running.includes(current.id)
+    $('#wfRetryBranches').hidden=!groups.length
+    $('#wfRetryBranches').disabled=busy
+    if ($('#wfNodeRetry')) {
+      const latest=groups.find(g=>g.node===selected)
+      $('#wfNodeRetry').hidden=!latest
+      $('#wfNodeRetry').textContent=latest?'↻ Reejecutar ramas fallidas ('+latest.failed.length+')':'↻ Reejecutar ramas fallidas'
+      $('#wfNodeRetry').disabled=busy
+    }
+  }
+  function retryBranches(id) {
+    if (dirty) return notify('Guarda o descarta los cambios antes de reejecutar ramas.')
+    const groups=branchGroups().filter(g=>!id || g.node===id)
+    if (!groups.length) return notify('Ya no quedan ramas fallidas.')
+    let group
+    dialog('Reejecutar ramas fallidas',`<label>Paralelo y ejecución<select id="wfBranchRun">
+      ${groups.map((g,i)=>option(i,(node(g.node)?.name ?? 'Paralelo')+' · '+time(g.time)+' · '+g.failed.length+' de '+g.total+' · '+g.run.slice(0,6),0)).join('')}
+      </select></label><div id="wfRetryChoices"></div>
+      <p>Se ejecutarán las ramas marcadas desde su inicio hasta la unión. Se conservan los resultados correctos y no se ejecutan los pasos posteriores a la unión.</p>
+      <p>Revisa las operaciones que podrían repetirse dentro de cada rama.</p>`,'Reejecutar selección',()=>{
+        const selection=Array.from(document.querySelectorAll('#wfRetryChoices input:checked'),b=>b.value)
+        if (!selection.length) throw Error('Selecciona una rama fallida.')
+        command('retryBranches',{group:group.id,start:group.node,selection})
+      })
+    function show() {
+      group=groups[Number($('#wfBranchRun').value)]
+      const fork=node(group.node)
+      const choices=$('#wfRetryChoices')
+      const submit=$('#dialogForm .primary')
+      if (!fork || fork.type!=='parallel') {
+        choices.textContent='Restaura el paralelo original para reintentar.'
+        submit.disabled=true
+        return
+      }
+      choices.innerHTML=group.failed.map(({key,status})=>{
+        const first=node(routes(fork)[key])
+        const steps=branchSteps(current,fork,key)
+        const bash=steps?[...steps].filter(s=>s.type==='bash'):[]
+        return `<div><label><input type="checkbox" value="${esc(key)}" checked>
+          <b>Rama ${esc(key)}</b> ${esc(first?.name || 'Sin destino')}<span>${esc(status ?? '—')}</span></label>
+          ${bash.map(n=>`<p>Bash · ${esc(n.name)}</p><pre class="wfPreview">${esc(n.command)}</pre>`).join('')}</div>`
+      }).join('')+(group.volatile?'<p>Disponible solo mientras el agente siga activo.</p>':'')
+      const count=()=>{
+        const size=choices.querySelectorAll('input:checked').length
+        submit.disabled=!size
+        submit.textContent='Reejecutar selección ('+size+')'
+      }
+      choices.onchange=count
+      count()
+    }
+    $('#wfBranchRun').onchange=show
+    show()
+  }
   const failedGroups=()=>status.pending?.filter(g=>g.flow===current.id) ?? []
   function retryDialog(preferred) {
     const groups=failedGroups()
@@ -1017,6 +1087,7 @@ export function setupFlows({db,dialog,notify,esc,icon,environment,unpack,downloa
   }
   function refresh() {
     const active=status.running.includes(current.id)
+    refreshBranchButtons()
     const pendingCount=failedGroups().reduce((sum,g)=>sum+g.count,0)
     $('#wfRetry').hidden=!pendingCount
     $('#wfRetry').disabled=active
@@ -1052,7 +1123,7 @@ export function setupFlows({db,dialog,notify,esc,icon,environment,unpack,downloa
             ['Inicio',time(e.started ?? e.time)],['Fin',e.started?time(e.time):null],
             ['Duración',e.ms!=null?e.ms+' ms':null],['Umbral',e.threshold?e.threshold+' ms':null],
             ['Estado',e.status],['Elemento',progress(e)],['Servicio',details?.request && details.request.method+' '+details.request.url],
-            ['Ejecución',e.concurrency?modeLabel(e.concurrency):null],['Terminadas',e.completed],['En curso',e.active],
+            ['Ramas ejecutadas',details?.executed?.join(', ')],['Ejecución',e.concurrency?modeLabel(e.concurrency):null],['Terminadas',e.completed],['En curso',e.active],
             ['Errores acumulados',e.errors],['Respuestas lentas acumuladas',e.slowCount],
             ['Decisión',details?.route || details?.action],['Motivo',details?.error || details?.reason],
             ['Siguiente paso',e.node && e.started?(e.next || 'Finalizar'):null],

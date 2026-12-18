@@ -13,6 +13,7 @@
         "y": 314,
         "name": "En paralelo",
         "join": "paso4",
+        "concurrency": 2,
         "branches": {
           "A": "paso2",
           "B": "paso3",

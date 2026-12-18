@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { Cron } from 'croner'
 import { setTimeout as wait } from 'node:timers/promises'
 import { retryQueue, redact } from './retry-queue.js'
-import { recovery, validateControls, matches, field } from './flow-control.js'
+import { recovery, validateControls, matches, field, runBranches, joinResult } from './flow-control.js'
 import { send } from './http.js'
 import { methods, prepare } from './public/model.js'
 import { routes, destinations, downstream, dependencies, resolveInputs, readList, defaultLoopLimit, loopConcurrency, retryPolicy, loopField, sensitive } from './public/flow-vars.js'
@@ -180,9 +180,9 @@ async function httpStep(n,vars,timeout,signal,bearer) {
       body:n.recordBody===false?undefined:bodyLog(text)}}}
 }
 
-export async function executeFlow(flow,signal,emit,{replay,onItem,resume,beforeNode}={}) {
+export async function executeFlow(flow,signal,emit,{replay,onItem,resume,beforeNode,parallel}={}) {
   const nodes=validateFlow(flow,{partial:!!resume})
-  const plan=checkInputs(flow,resume?.reachable), results=resume?.results ?? new Map()
+  const plan=checkInputs(flow,resume?.reachable), results=parallel?.results ?? resume?.results ?? new Map()
   const jsonSources=new Set([...plan.values()].flatMap(p=>p.needs.filter(i=>i.binding?.field==='json').map(i=>i.binding.from)))
   for (const n of flow.nodes) if (n.forEach) jsonSources.add(n.forEach.from)
   let jsonBytes=0
@@ -262,9 +262,10 @@ export async function executeFlow(flow,signal,emit,{replay,onItem,resume,beforeN
   }
 
   async function walk(next,previous,stop) {
-    let failed=false
+    let failed=false,terminal
     while (next && next!==stop && !signal.aborted) {
       const n=nodes.get(next)
+      terminal=undefined
       let batch
       if (beforeNode) {
         // La pausa precede al temporizador. Un paso de lista conserva su concurrencia.
@@ -279,27 +280,27 @@ export async function executeFlow(flow,signal,emit,{replay,onItem,resume,beforeN
       if (n.type==='parallel') {
         results.set(n.id,previous)
         const join=nodes.get(n.join),started=Date.now()
-        emit('start',n,{})
-        const entries=Object.entries(routes(n))
-        emit('success',n,{ms:0,details:{branches:routes(n)}})
-        const branches=await Promise.allSettled(entries.map(([,id])=>walk(id,previous,n.join)))
-        if (signal.aborted) break
-        const rejected=branches.find(b=>b.status==='rejected')
-        if (rejected) throw rejected.reason
-        const outcomes=Object.fromEntries(branches.map(({value},i)=>[entries[i][0],{
-          ok:!value.failed,status:value.previous.status
-        }]))
+        const retryHere=parallel?.retry?.node===n.id
+        emit('start',n,{concurrency:n.concurrency ?? destinations(n).length})
+        const run=await runBranches(n,previous,walk,signal,parallel)
+        if (!run || signal.aborted) {
+          emit('cancelled',n,{started,ms:Date.now()-started})
+          break
+        }
+        const {outcomes,limit,executed}=run
+        emit('success',n,{started,ms:Date.now()-started,concurrency:limit,
+          details:{branches:routes(n),executed,concurrency:limit}})
         if (beforeNode) await inspect(join,()=>({count:1,vars:[outcomes]}))
         if (signal.aborted) break
         emit('start',join,{})
-        const passed=Object.values(outcomes).map(b=>b.ok)
-        const ok=join.policy==='any'?passed.some(Boolean):passed.every(Boolean)
-        const body={...outcomes,ok}
+        const {ok,body}=joinResult(join,outcomes)
         previous={status:ok?200:500,output:JSON.stringify(body)}
         results.set(join.id,previous)
-        next=ok?join.success:join.error
+        next=retryHere?undefined:ok?join.success:join.error
+        if (!failed && destinations(join).every(id=>!id || id===stop)) terminal=n.id
         if (!ok) failed=true
-        emit(ok?'success':'error',join,{started,ms:Date.now()-started,status:previous.status,next,details:{response:{body},policy:join.policy}})
+        emit(ok?'success':'error',join,{started,ms:Date.now()-started,status:previous.status,next,
+          details:{response:{body},policy:join.policy,executed,concurrency:limit}})
         continue
       }
       if (n.type==='condition') {
@@ -407,9 +408,11 @@ export async function executeFlow(flow,signal,emit,{replay,onItem,resume,beforeN
       results.set(n.id,saved)
       if (nodes.get(next)?.type==='condition' && outcome.jsonText!=null) previous.jsonText=outcome.jsonText
     }
-    return {failed,previous}
+    return {failed,previous,terminal}
   }
-  const {failed}=await walk(replay?.node ?? resume?.start ?? flow.entry,replay?.previous ?? resume?.previous ?? {status:'',output:''})
+  const retry=parallel?.retry
+  const {failed}=await walk(retry?.node ?? replay?.node ?? resume?.start ?? flow.entry,
+    retry?.previous ?? replay?.previous ?? resume?.previous ?? {status:'',output:''})
   return signal.aborted ? 'cancelled' : failed ? 'error' : 'success'
 }
 
@@ -438,7 +441,7 @@ export function workflows({dir=join(homedir(),'.cuyman'),port,notify=macNotifica
     if (invalid) throw new Error(warning)
     mkdirSync(dir,{recursive:true,mode:0o700})
     const tmp = file + '.' + randomUUID()
-    writeFileSync(tmp,JSON.stringify({flows:[...flows.values()],events,details:[...details],pending:queue.serialize(removed)}),{mode:0o600,flag:'wx'})
+    writeFileSync(tmp,JSON.stringify({flows:[...flows.values()],events,details:[...details],pending:queue.serialize(removed),branchRetries:queue.serializeBranches(removed)}),{mode:0o600,flag:'wx'})
     renameSync(tmp,file)
   }
   function record(flow,run,source,state,node,detail) {
@@ -466,25 +469,31 @@ export function workflows({dir=join(homedir(),'.cuyman'),port,notify=macNotifica
       try { persist() } catch (e) { warning=e.message }
     }
   }
-  function launch(flow,source,groupId,selection,resume) {
+  function launch(flow,source,groupId,selection,resume,branchRequest) {
     checkInputs(flow,resume?.reachable)
     const run = randomUUID()
     if (running.has(flow.id)) {
       if (source==='cron') return record(flow,run,source,'skipped')
       throw new Error('El flujo ya está en ejecución.')
     }
+    const parallel=groupId?undefined:queue.beginBranches(flow,run,branchRequest)
+    if (resume && parallel) for (const [id,result] of resume.results) parallel.results.set(id,result)
     const session=queue.begin(flow,run,groupId,selection)
     const controller = new AbortController()
     running.set(flow.id,controller)
-    const emit = (state,node,detail)=>record(flow,run,source,state,node,session.replay?{...detail,retryOf:session.replay.run}:detail)
+    const originalRun=session.replay?.run ?? parallel?.retry?.run
+    const emit = (state,node,detail)=>record(flow,run,source,state,node,originalRun?{...detail,retryOf:originalRun}:detail)
     const started=Date.now()
     emit('start')
     function finish(state,error) {
-      session.finish()
+      try {
+        session.finish()
+        parallel?.finish()
+      } catch (e) {warning='No se pudo conservar el reintento. '+e.message}
       running.delete(flow.id)
       emit(state,null,{started,ms:Date.now()-started,output:error?.message})
     }
-    executeFlow(flow,controller.signal,emit,{...session,resume}).then(state=>finish(state),error=>finish('error',error))
+    executeFlow(flow,controller.signal,emit,{...session,resume,parallel}).then(state=>finish(state),error=>finish('error',error))
   }
   function plan(flow) {
     jobs.get(flow.id)?.stop()
@@ -496,7 +505,7 @@ export function workflows({dir=join(homedir(),'.cuyman'),port,notify=macNotifica
       const stored = JSON.parse(readFileSync(file,'utf8'))
       for (const flow of stored.flows) { validateFlow(restoreCanvas(flow)); flows.set(flow.id,flow) }
       events = stored.events ?? []
-      queue.restore(stored.pending)
+      queue.restore(stored.pending,stored.branchRetries)
       for (const [key,value] of stored.details ?? []) remember(key,value)
       for (const flow of flows.values()) plan(flow)
     } catch (e) {
@@ -542,6 +551,9 @@ export function workflows({dir=join(homedir(),'.cuyman'),port,notify=macNotifica
           throw new Error('Han cambiado las respuestas anteriores. Revisa de nuevo la ejecución.')
         }
         launch(manual,'partial',undefined,undefined,resume)
+      } else if (action==='retryBranches') {
+        if (!flows.has(id) || !validId(group) || !validId(start)) throw Error('Elige un paralelo y una ejecución pendiente.')
+        launch(flows.get(id),'branches',undefined,undefined,undefined,{group,node:start,selection})
       } else if (action==='retry') {
         if (!flows.has(id) || !validId(group)) throw new Error('Elige un lote de fallidos.')
         launch(flows.get(id),'retry',group,selection)
@@ -551,7 +563,7 @@ export function workflows({dir=join(homedir(),'.cuyman'),port,notify=macNotifica
       } else if (action==='stop') running.get(id)?.abort()
       else if (!['list','status'].includes(action)) throw new Error('Acción inválida.')
       const index = since && events.findIndex(e=>e.id===since)
-      return {zone, warning, mac:process.platform==='darwin', running:[...running.keys()],pending:queue.summaries(),
+      return {zone, warning, mac:process.platform==='darwin', running:[...running.keys()],pending:queue.summaries(),branchRetries:queue.branchSummaries(),
         next:Object.fromEntries([...jobs].map(([id,job])=>[id,job.nextRun()])),
         events:index>=0 && since ? events.slice(0,index) : events,
         flows:action==='status' ? undefined : [...flows.values()]}

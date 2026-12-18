@@ -2,7 +2,11 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {createServer} from 'node:http'
 import {once} from 'node:events'
-import {executeFlow,validateFlow} from '../workflows.js'
+import {mkdtemp,readFile} from 'node:fs/promises'
+import {tmpdir} from 'node:os'
+import {join as filePath} from 'node:path'
+import {setTimeout as wait} from 'node:timers/promises'
+import {executeFlow,validateFlow,workflows} from '../workflows.js'
 import {shareFlow} from '../flow-share.js'
 import {describeFlow,runFlow} from '../flow-client.js'
 import {routes,downstream,nextBranch,dependencies} from '../public/flow-vars.js'
@@ -128,4 +132,200 @@ test('cancelar durante el paralelo detiene ambos niveles antes de sus uniones',a
   const result=await executeFlow(flow,controller.signal,(state,n)=>events.push(n))
   assert.equal(result,'cancelled')
   assert(!events.some(n=>n.type==='join' || n===end))
+})
+
+function simple(url) {
+  const f=build(url)
+  f.fork.branches.C=f.c.id
+  f.c.success=f.join.id
+  f.flow.nodes=[f.fork,f.a,f.b,f.c,f.join,f.end]
+  f.flow.mac=false
+  return f
+}
+async function scheduler(t,flow) {
+  const dir=await mkdtemp(filePath(tmpdir(),'branches-'))
+  const start=()=>workflows({dir,port:4177,notify(){}})
+  let app=start()
+  const call=(action,extra={})=>app.handle({action,id:flow.id,...extra})
+  const save=()=>call('save',{flow:structuredClone(flow)})
+  save()
+  t.after(()=>app.close())
+  return {call,save,restart(){app.close();app=start()},
+    disk:()=>readFile(filePath(dir,'flows-4177.json'),'utf8'),
+    async run(group,selection) {
+      if (!group) call('run')
+      else call('retryBranches',{group:group.id,start:group.node,selection})
+      for(let i=0;i<500;i++){
+        const data=call('status')
+        if (!data.running.length) return data
+        await wait(10)
+      }
+      assert.fail('La ejecución no terminó')
+    }}
+}
+
+test('cada paralelo limita las ramas completas y conserva el límite al compartir',async t=>{
+  let active=0,peak=0
+  const log=[]
+  const url=await server(t,async path=>{
+    log.push(path)
+    peak=Math.max(peak,++active)
+    await wait(35)
+    active--
+    return 200
+  })
+  const {flow,fork,a,b,c,end}=simple(url)
+  for (const concurrency of [1,2,3]) {
+    fork.concurrency=concurrency
+    const copy=shareFlow({action:'importFlow',document:shareFlow({action:'exportFlow',flow}).document}).draft
+    assert.equal(describeFlow(copy).steps[0].concurrency,concurrency)
+    log.length=peak=0
+    const report=await runFlow(copy)
+    assert.equal(report.ok,true)
+    assert.equal(peak,concurrency)
+    assert.equal(log.at(-1),'/'+end.id)
+    if (concurrency===1) assert.deepEqual(log,[a,b,c,end].map(n=>'/'+n.id))
+  }
+  for (const bad of [0,-1,1.5,4,'2',null]) {
+    fork.concurrency=bad
+    assert.throws(()=>validateFlow(flow),/simultáneas/)
+  }
+})
+test('reintentar selección no repite aciertos, entradas ni continuación y sobrevive un reinicio',async t=>{
+  const calls=[]
+  let ready=false
+  const url=await server(t,async path=>{
+    calls.push(path)
+    return !ready && ['/bad1','/bad2'].includes(path)?503:200
+  })
+  const {flow,fork,a,b,c,join,make}=simple(url)
+  const input=make('http')
+  input.success=fork.id
+  flow.entry=input.id
+  flow.nodes.unshift(input)
+  a.url=url+'/bad1'
+  b.url=url+'/bad2'
+  c.url=url+'/good'
+  join.policy='any'
+  const app=await scheduler(t,flow)
+  const first=await app.run()
+  assert.equal(first.events[0].state,'success')
+  const [batch]=first.branchRetries
+  assert.deepEqual(batch.failed.map(b=>b.key),['A','B'])
+  app.restart()
+  assert.deepEqual(app.call('status').branchRetries,[batch])
+  const retry=selection=>app.call('retryBranches',{group:batch.id,start:fork.id,selection})
+  for(const selection of [[],['C'],['A','A'],['X']]) assert.throws(()=>retry(selection),/fallidas/)
+  b.url=url+'/changed'
+  app.save()
+  assert.throws(()=>retry(['B']),/cambió/)
+  b.url=url+'/bad2'
+  fork.concurrency=1
+  app.save()
+  calls.length=0
+  ready=true
+  const one=await app.run(batch,['B'])
+  assert.deepEqual(calls,['/bad2'])
+  assert.equal(one.events[0].retryOf,batch.run)
+  assert.deepEqual(one.branchRetries[0].failed.map(b=>b.key),['A'])
+  assert.throws(()=>retry(['A']),/pendientes/)
+  app.restart()
+  const two=await app.run(one.branchRetries[0])
+  assert.deepEqual(calls,['/bad2','/bad1'])
+  assert.deepEqual(two.branchRetries,[])
+  assert.equal(two.events[0].state,'success')
+  assert.equal(two.events.filter(e=>e.run===two.events[0].run && e.type==='join' && e.state==='success').length,1)
+})
+test('los paralelos anidados no repiten sus ramas sanas al reintentar desde el padre o el hijo',async t=>{
+  const calls=[]
+  let ready=false
+  const url=await server(t,async path=>{
+    calls.push(path)
+    return !ready && path==='/bad'?502:200
+  })
+  for (const retryParent of [true,false]) {
+    const {flow,fork,inner,d}=build(url)
+    fork.concurrency=1
+    inner.concurrency=2
+    d.url=url+'/bad'
+    const app=await scheduler(t,flow)
+    ready=false
+    const first=await app.run()
+    assert.equal(first.branchRetries.length,2)
+    const batch=first.branchRetries.find(g=>g.node===(retryParent?fork.id:inner.id))
+    calls.length=0
+    ready=true
+    const second=await app.run(batch)
+    assert.deepEqual(calls,['/bad'])
+    assert.deepEqual(second.branchRetries,[])
+    assert.equal(second.events[0].state,'success')
+  }
+})
+test('los datos de ramas con historial desactivado permanecen en memoria y se respetan las entradas originales',async t=>{
+  const calls=[]
+  const url=await server(t,async path=>{
+    calls.push(path)
+    return path.startsWith('/retry')?503:200
+  })
+  for (const recordBody of [true,false]) {
+    const {flow,fork,b,make}=simple(url)
+    const input=make('http')
+    Object.assign(input,{recordBody,success:fork.id})
+    flow.entry=input.id
+    flow.nodes.unshift(input)
+    b.url=url+'/retry?id={{id}}'
+    b.bindings={id:{from:input.id,field:'json',path:['id']}}
+    const app=await scheduler(t,flow)
+    const [batch]=(await app.run()).branchRetries
+    assert.equal(batch.volatile,!recordBody)
+    const saved=JSON.parse(await app.disk())
+    assert.equal(saved.branchRetries.length,recordBody?1:0)
+    if(recordBody) app.restart()
+    calls.length=0
+    const after=await app.run(batch)
+    assert.deepEqual(calls,['/retry?id='+input.id])
+    assert.equal(after.branchRetries.length,1)
+    app.restart()
+    assert.equal(app.call('status').branchRetries.length,recordBody?1:0)
+  }
+})
+
+test('cancelar el reintento conserva las ramas no terminadas y no inicia ramas en espera',async t=>{
+  const calls=[]
+  let retry=false, app
+  const url=await server(t,async path=>{
+    calls.push(path)
+    if (!retry) return 503
+    if (calls.length===2) app.call('stop')
+    return 200
+  })
+  const {flow,fork,a,b}=simple(url)
+  fork.concurrency=1
+  app=await scheduler(t,flow)
+  const [batch]=(await app.run()).branchRetries
+  calls.length=0
+  retry=true
+  const data=await app.run(batch)
+  assert.equal(data.events[0].state,'cancelled')
+  assert.deepEqual(calls,['/'+a.id,'/'+b.id])
+  assert.deepEqual(data.branchRetries[0].failed.map(f=>f.key),['B','C'])
+})
+test('ejecutar desde el paralelo conserva las ramas para reintento y no activa su continuación',async t=>{
+  const log=[]
+  let retry=false
+  const url=await server(t,async path=>{
+    log.push(path)
+    return !retry && path==='/bad'?503:200
+  })
+  const {flow,fork,a}=simple(url)
+  a.url=url+'/bad'
+  const app=await scheduler(t,flow)
+  app.call('runFrom',{flow,start:fork.id})
+  for(let i=0;i<500 && app.call('status').running.length;i++) await wait(10)
+  const [batch]=app.call('status').branchRetries
+  assert.equal(batch.node,fork.id)
+  log.length=0
+  retry=true
+  assert.equal((await app.run(batch)).events[0].state,'success')
+  assert.deepEqual(log,['/bad'])
 })
