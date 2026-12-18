@@ -126,7 +126,12 @@ async function flowCommand(args,v) {
     const info=describeFlow(flow)
     if (v.json) return json(info)
     console.log(clean(info.name+' · Inicio '+info.entry))
-    for (const step of info.steps) console.log(clean(`${step.id}  ${({bash:'Bash',http:step.method,parallel:'Paralelo',join:'Unión',condition:'Condición'})[step.type]}  ${step.name} · ${step.type==='parallel'?'A':step.mode==='route'?'Sí':'Éxito'} → ${step.success || 'Fin'} · ${step.type==='parallel'?'B':step.mode==='route'?'No':'Error'} → ${step.error || 'Fin'}`))
+    for (const step of info.steps) {
+      const type=({bash:'Bash',http:step.method,parallel:'Paralelo',join:'Unión',condition:'Condición'})[step.type]
+      const ports=step.branches ?? (step.mode==='route'?{'Sí':step.success,No:step.error}:{'Éxito':step.success,Error:step.error})
+      const paths=Object.entries(ports).map(([label,id])=>label+' → '+(id || 'Fin')).join(' · ')
+      console.log(clean(`${step.id}  ${type}  ${step.name} · ${paths}`))
+    }
     if (info.missing.length) console.log(clean('Faltan variables · '+info.missing.join(', ')))
     return
   }

@@ -322,3 +322,14 @@ dialog:has(#retryEditor) {width:min(900px,95vw)}
 .wfGuideList button:hover,.wfGuideList button:focus-visible {border-color:var(--purple);background:var(--tint)}
 .wfGuideList b {color:var(--purple)}
 .wfGuideList span {color:var(--mid);font-size:13px;font-weight:400;line-height:1.4}
+
+.wfTarget.parallelTarget {--target:var(--blue)}
+.wfBranchTitle,.wfBranches>div>div {display:flex;align-items:center;gap:5px}
+.wfBranchTitle {justify-content:space-between;margin-top:16px;font-size:13px}
+.wfBranches {display:grid;gap:10px;margin:12px 0}
+.wfBranches>div {border:1px solid var(--border);border-radius:9px;padding:8px 10px;min-width:0}
+.wfBranches b {font-size:12px;color:var(--blue)}
+.wfBranches button,.wfBranchTitle button {font-size:12px;padding:5px 7px}
+.wfBranches [data-nest] {color:var(--purple)}
+.wfBranches select {width:100%;margin-top:5px}
+#flows .wfNode[data-kind=parallel] .wfPort span {max-width:128px}

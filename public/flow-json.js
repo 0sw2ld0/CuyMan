@@ -1,5 +1,5 @@
 import {pair,prepare,request} from './model.js'
-import {dependencies,requirements,resolveInputs,pathLabel,readList,loopField,listLabel,defaultLoopLimit,maxConcurrency,maxRetries,maxRetryDelay,sensitive} from './flow-vars.js'
+import {destinations,dependencies,requirements,resolveInputs,pathLabel,readList,loopField,listLabel,defaultLoopLimit,maxConcurrency,maxRetries,maxRetryDelay,sensitive} from './flow-vars.js'
 
 const $=selector=>document.querySelector(selector)
 const isGroup=value=>value!==null && typeof value==='object'
@@ -52,7 +52,7 @@ export function loopControls(host,loop,change) {
 export function previewRequest(flow,n,samples) {
   const {needs,missing}=dependencies(flow).get(n.id)
   if (missing.length) throw new Error('Completa primero '+missing.map(i=>i.key).join(', '))
-  const parents=flow.nodes.filter(p=>[p.success,p.error].includes(n.id))
+  const parents=flow.nodes.filter(p=>destinations(p).includes(n.id))
   const previous=parents.length===1?samples.get(parents[0].id):null
   for (const i of needs) {
     if ((i.automatic && !previous) || (i.binding?.from && !samples.has(i.binding.from))) {

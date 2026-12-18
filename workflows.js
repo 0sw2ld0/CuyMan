@@ -9,7 +9,7 @@ import { retryQueue, redact } from './retry-queue.js'
 import { recovery, validateControls, matches, field } from './flow-control.js'
 import { send } from './http.js'
 import { methods, prepare } from './public/model.js'
-import { downstream, dependencies, resolveInputs, readList, defaultLoopLimit, loopConcurrency, retryPolicy, loopField, sensitive } from './public/flow-vars.js'
+import { routes, destinations, downstream, dependencies, resolveInputs, readList, defaultLoopLimit, loopConcurrency, retryPolicy, loopField, sensitive } from './public/flow-vars.js'
 import { single } from './client.js'
 
 const preview = value => String(value ?? '').slice(0,8192)
@@ -84,6 +84,15 @@ export function validateFlow(flow,{partial=false}={}) {
       const h = JSON.parse(n.headers || '{}')
       if (!h || Array.isArray(h) || typeof h !== 'object' || Object.values(h).some(v=>typeof v !== 'string')) throw new Error('Usa un objeto JSON de cabeceras con valores de texto.')
     } else if (!['condition','parallel','join'].includes(n.type)) throw new Error('Tipo de paso desconocido.')
+    if (n.type==='parallel') {
+      const branches=routes(n)
+      if (!branches || typeof branches!=='object' || Array.isArray(branches) ||
+          (n.branches!==undefined && (n.success || n.error)) ||
+          Object.keys(branches).length<2 || Object.keys(branches).length>flow.nodes.length ||
+          Object.entries(branches).some(([key,id])=>!(/^[A-Z]{1,2}$/).test(key) || !validId(id))) {
+        throw Error(n.name+' · Conecta dos o más ramas independientes con claves A, B, C…')
+      }
+    }
     nodes.set(n.id,n)
   }
   const visiting = new Set(), visited = new Set()
@@ -93,8 +102,7 @@ export function validateFlow(flow,{partial=false}={}) {
     const node = nodes.get(id)
     if (!node) throw new Error('Falta el paso inicial o el destino de una conexión.')
     visiting.add(id)
-    if (node.success) visit(node.success)
-    if (node.error) visit(node.error)
+    for (const dest of destinations(node)) if (dest) visit(dest)
     visiting.delete(id)
     visited.add(id)
   }
@@ -272,17 +280,21 @@ export async function executeFlow(flow,signal,emit,{replay,onItem,resume,beforeN
         results.set(n.id,previous)
         const join=nodes.get(n.join),started=Date.now()
         emit('start',n,{})
-        emit('success',n,{ms:0,details:{branches:[n.success,n.error]}})
-        const branches=await Promise.allSettled([walk(n.success,previous,n.join),walk(n.error,previous,n.join)])
+        const entries=Object.entries(routes(n))
+        emit('success',n,{ms:0,details:{branches:routes(n)}})
+        const branches=await Promise.allSettled(entries.map(([,id])=>walk(id,previous,n.join)))
         if (signal.aborted) break
         const rejected=branches.find(b=>b.status==='rejected')
         if (rejected) throw rejected.reason
-        const [A,B]=branches.map(({value})=>({ok:!value.failed,status:value.previous.status}))
-        if (beforeNode) await inspect(join,()=>({count:1,vars:[{A,B}]}))
+        const outcomes=Object.fromEntries(branches.map(({value},i)=>[entries[i][0],{
+          ok:!value.failed,status:value.previous.status
+        }]))
+        if (beforeNode) await inspect(join,()=>({count:1,vars:[outcomes]}))
         if (signal.aborted) break
         emit('start',join,{})
-        const ok=join.policy==='any'?A.ok || B.ok:A.ok && B.ok
-        const body={A,B,ok}
+        const passed=Object.values(outcomes).map(b=>b.ok)
+        const ok=join.policy==='any'?passed.some(Boolean):passed.every(Boolean)
+        const body={...outcomes,ok}
         previous={status:ok?200:500,output:JSON.stringify(body)}
         results.set(join.id,previous)
         next=ok?join.success:join.error
@@ -597,7 +609,7 @@ function resumeInputs(flow,start,samples,events,details) {
   for (const [id,body] of need) use(flow.nodes.find(n=>n.id===id),body)
   const automatic=plan.get(start).needs.filter(i=>i.automatic)
   if (automatic.length) {
-    const parents=flow.nodes.filter(n=>n.success===start || n.error===start)
+    const parents=flow.nodes.filter(n=>destinations(n).includes(start))
     const last=parents.map(n=>({n,s:find(n)})).filter(p=>p.s).sort((a,b)=>b.s.time-a.s.time)[0]
     if (!last) throw new Error('Falta la respuesta del paso anterior.')
     previous=use(last.n,automatic.some(i=>i.key==='previousOutput'),last.s)

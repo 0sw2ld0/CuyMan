@@ -1,3 +1,6 @@
+import {routes,destinations} from './flow-vars.js'
+
+export const nodeHeight=n=>160+28*Math.max(0,Object.keys(routes(n)).length-2)
 const clamp=(n,lo,hi)=>Math.max(lo,Math.min(hi,n))
 
 // Proyectar solo al dibujar evita crear una superficie del tamaño de todo el flujo.
@@ -20,7 +23,7 @@ export function zoomAt(view,scale,x,y) {
 
 export function fitView(nodes,width,height,maxZoom=1.5) {
   const left=Math.min(...nodes.map(n=>n.x)), top=Math.min(...nodes.map(n=>n.y))
-  const right=Math.max(...nodes.map(n=>n.x))+232, bottom=Math.max(...nodes.map(n=>n.y))+160
+  const right=Math.max(...nodes.map(n=>n.x))+232, bottom=Math.max(...nodes.map(n=>n.y+nodeHeight(n)))
   const z=Math.min(Math.max(1,width-52)/(right-left),Math.max(1,height-52)/(bottom-top),maxZoom)
   return {z,x:width/2-(left/2+right/2)*z,y:height/2-(top/2+bottom/2)*z}
 }
@@ -63,9 +66,9 @@ export function flowView(root,nodes,icon) {
   }
   function focus(node) {
     const x=view.x+node.x*view.z,y=view.y+node.y*view.z
-    if (x<12 || y<12 || x+232*view.z>pane.clientWidth-12 || y+160*view.z>pane.clientHeight-12) {
+    if (x<12 || y<12 || x+232*view.z>pane.clientWidth-12 || y+nodeHeight(node)*view.z>pane.clientHeight-12) {
       fitting=false
-      paint({...view,x:pane.clientWidth/2-(node.x+116)*view.z,y:pane.clientHeight/2-(node.y+80)*view.z})
+      paint({...view,x:pane.clientWidth/2-(node.x+116)*view.z,y:pane.clientHeight/2-(node.y+nodeHeight(node)/2)*view.z})
     }
   }
   function point(e) {
@@ -209,13 +212,14 @@ export function createsCycle(nodes,source,destination) {
     if (seen.has(id)) continue
     seen.add(id)
     const n=byId.get(id)
-    if (n) pending.push(n.success,n.error)
+    if (n) pending.push(...destinations(n))
   }
   return false
 }
 
 export function connectionPath(n,route,end,view={x:0,y:0,z:1}) {
-  const {x,y}=project(view,{x:n.x+226,y:n.y+(route==='success'?111:139)})
+  const index=Object.keys(routes(n)).indexOf(route)
+  const {x,y}=project(view,{x:n.x+226,y:n.y+111+28*index})
   end=project(view,end)
   const d=Math.max(40*view.z,Math.abs(end.x-x)*.45)
   return `M${x} ${y} C${x+d} ${y} ${end.x-d} ${end.y} ${end.x} ${end.y}`
@@ -224,6 +228,7 @@ export function connectionPath(n,route,end,view={x:0,y:0,z:1}) {
 // La captura mantiene el arrastre aunque el puntero ya esté fuera del botón.
 export function dragConnection(port,source,{point,path,target,valid,finish}) {
   const route=port.dataset.route
+  const color=source.type==='parallel'?'parallel':route
   port.onpointerdown=e=>{
     if (e.button!==0 || !e.isPrimary) return
     const canvas=port.closest('#wfCanvas')
@@ -241,18 +246,18 @@ export function dragConnection(port,source,{point,path,target,valid,finish}) {
       if (!line) {
         if (Math.hypot(event.clientX-e.clientX,event.clientY-e.clientY)<4) return
         line=document.createElementNS('http://www.w3.org/2000/svg','path')
-        line.setAttribute('class',route+' wfPreviewLine')
-        line.setAttribute('marker-end','url(#wf-'+route+')')
+        line.setAttribute('class',color+' wfPreviewLine')
+        line.setAttribute('marker-end','url(#wf-'+color+')')
         svg.append(line)
         port.classList.add('wiring')
         canvas.classList.add('wiring')
       }
       const card=destination(event)
       if (hover!==card) {
-        hover?.classList.remove('wfTarget','wfBlocked',route+'Target')
+        hover?.classList.remove('wfTarget','wfBlocked',color+'Target')
         hover=card
         if (hover) {
-          if (valid(hover.dataset.node)) hover.classList.add('wfTarget',route+'Target')
+          if (valid(hover.dataset.node)) hover.classList.add('wfTarget',color+'Target')
           else hover.classList.add('wfBlocked')
         }
       }
@@ -268,7 +273,7 @@ export function dragConnection(port,source,{point,path,target,valid,finish}) {
       line.remove()
       port.classList.remove('wiring')
       canvas.classList.remove('wiring')
-      hover?.classList.remove('wfTarget','wfBlocked',route+'Target')
+      hover?.classList.remove('wfTarget','wfBlocked',color+'Target')
       const blank=!id && event?.type==='pointerup' && document.elementFromPoint(event.clientX,event.clientY)?.closest('#wfScroll')
       finish(id,blank?point(event):null)
     }
@@ -283,4 +288,36 @@ export function dragConnection(port,source,{point,path,target,valid,finish}) {
     },{capture:true,signal:controller.signal})
     window.addEventListener('blur',()=>end(),options)
   }
+}
+
+// Cada bloque reserva una franja para sus ramas. El recorrido del hijo se
+// detiene en su unión y reanuda el recorrido del padre desde esa misma tarjeta.
+export function arrangeFlow(flow) {
+  const nodes=new Map(flow.nodes.map(n=>[n.id,n]))
+  const seen=new Set()
+  let top=40
+  function place(id,column,stop) {
+    const n=nodes.get(id)
+    if (!n || id===stop || seen.has(id)) return column
+    seen.add(id)
+    n.x=40+column*305
+    const start=top
+    const height=nodeHeight(n)
+    let depth=column+1
+    const parallel=n.type==='parallel'
+    for (const next of destinations(n)) {
+      if (next) depth=Math.max(depth,place(next,column+1,parallel?n.join:stop))
+    }
+    top=Math.max(top,start+height+32)
+    n.y=Math.round(start+(top-start-height-32)/2)
+    if (parallel && n.join!==stop && !seen.has(n.join)) {
+      const bottom=top
+      top=n.y+Math.round((height-160)/2)
+      depth=place(n.join,depth,stop)
+      top=Math.max(top,bottom)
+    }
+    return depth
+  }
+  place(flow.entry,0)
+  for (const n of flow.nodes) place(n.id,0)
 }

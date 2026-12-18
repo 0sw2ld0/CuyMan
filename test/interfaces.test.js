@@ -174,3 +174,20 @@ test('CLI y MCP ejecutan el ejemplo paralelo con 401, unión y condición sin di
     assert.doesNotMatch(JSON.stringify(report),/cuyman-demo/)
   }
 })
+
+test('CLI y MCP describen todas las ramas y ejecutan la guía anidada',async t=>{
+  const flow='Paralelo-anidado.cuyman.flow.json'
+  const call=await connect(t,'--dir','ejemplos')
+  const options={flow,variables:{baseUrl}}
+  const info=value(await call('describe_flow',options))
+  assert.deepEqual(Object.keys(info.steps[0].branches),['A','B','C'])
+  const mcp=value(await call('run_flow',{...options,includeOutput:true}))
+  const cli=JSON.parse((await run('flow','run','ejemplos/'+flow,'--json','--outputs','--var','baseUrl='+baseUrl)).stdout)
+  for (const report of [mcp,cli]) {
+    assert.equal(report.ok,true)
+    const joins=report.results.filter(r=>r.type==='join')
+    assert.deepEqual(joins.map(j=>j.name),['Unión de C','Unión de A, B y C'])
+    assert.equal(joins[1].output.C.ok,true)
+    assert.equal(report.results.at(-1).name,'Confirmar')
+  }
+})

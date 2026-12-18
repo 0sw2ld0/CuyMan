@@ -41,6 +41,9 @@ export function connectScheduler(port,dir=dataDir) {
         const req=http.request({socketPath:socketPath(dir),method:'POST',path:'/'+port,agent:false},async res=>{
           try {
             const data=JSON.parse(await readBody(res,64*1024*1024))
+            if (data.error && !data.parallelBranches && command.flow?.nodes?.some(n=>n.type==='parallel' && n.branches)) {
+              throw Error('Actualiza el agente de cron con cuyman background install para usar las ramas nuevas.')
+            }
             if (data.error==='Tipo de paso desconocido.' && command.flow?.nodes?.some(n=>['condition','parallel','join'].includes(n.type))) {
               throw Error('Actualiza el agente de cron con cuyman background install para ejecutar estos nodos.')
             }
@@ -75,7 +78,7 @@ export function startAgent(dir=dataDir) {
       const command=await readFlowCommand(req)
       if (Array.isArray(command.flow?.nodes)) restoreCanvas(command.flow)
       res.end(JSON.stringify({...schedulers.get(port).handle(command),background:true,freeCanvas:true}))
-    } catch(error) { res.end(JSON.stringify({error:error.message})) }
+    } catch(error) { res.end(JSON.stringify({error:error.message,parallelBranches:true})) }
   })
   // launchd mantiene una sola instancia y puede dejar el socket tras una caída.
   if (existsSync(socket)) unlinkSync(socket)

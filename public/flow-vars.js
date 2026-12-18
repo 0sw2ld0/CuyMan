@@ -1,5 +1,32 @@
 export const sensitive=/authorization|cookie|token|secret|password|passwd|clave|api[-_]?key|signature|credential/i
 
+// Los flujos de 0.19 usaban los dos puertos HTTP para las ramas A y B.
+export function routes(n) {
+  if (n.type==='parallel') return n.branches ?? {A:n.success,B:n.error}
+  return {success:n.success,error:n.error}
+}
+
+export function destinations(n) {
+  return Object.values(routes(n))
+}
+
+export function setRoute(n,key,id) {
+  if (n.type!=='parallel') {n[key]=id;return}
+  n.branches={...routes(n),[key]:id}
+  delete n.success
+  delete n.error
+}
+
+// Las claves de las ramas restantes no cambian al retirar otra.
+export function nextBranch(n) {
+  const used=routes(n)
+  for (let index=1;;index++) {
+    let key=''
+    for (let i=index;i;i=Math.floor((i-1)/26)) key=String.fromCharCode(65+(i-1)%26)+key
+    if (!Object.hasOwn(used,key)) return key
+  }
+}
+
 // El editor y el ejecutor comparten las mismas reglas de dependencias.
 export function requirements(n) {
   if (!['http','bash'].includes(n.type) && !(n.type==='condition' && n.mode==='refresh')) return []
@@ -28,7 +55,7 @@ export function requirements(n) {
 export function dependencies(flow) {
   const nodes=new Map(flow.nodes.map(n=>[n.id,n]))
   const parents=new Map(flow.nodes.map(n=>[n.id,[]]))
-  for (const n of flow.nodes) for (const dest of new Set([n.success,n.error])) parents.get(dest)?.push(n)
+  for (const n of flow.nodes) for (const dest of new Set(destinations(n))) parents.get(dest)?.push(n)
   // Intersección de antecesores en todas las rutas, incluida la rama de error.
   const memo=new Map()
   function upstream(n) {
@@ -36,11 +63,25 @@ export function dependencies(flow) {
     memo.set(n.id,[])
     if (n.id===flow.entry) return []
     const paths=parents.get(n.id).map(p=>[p,...upstream(p)])
-    // La barrera espera siempre las dos entradas, incluso con el criterio «una».
+    // La unión siempre espera todas las entradas, también con el criterio «una».
     const fork=n.type==='join' && flow.nodes.find(p=>p.type==='parallel' && p.join===n.id)
-    const shared=fork ? [nodes.get(fork.success),nodes.get(fork.error),fork,...upstream(fork)].filter(Boolean) : (paths[0]??[]).filter(p=>p!==n && paths.every(path=>path.includes(p)))
+    const shared=fork ? blockSources(fork) : (paths[0]??[]).filter(p=>p!==n && paths.every(path=>path.includes(p)))
     memo.set(n.id,shared)
     return shared
+  }
+  function blockSources(fork) {
+    const sources=new Set(upstream(fork))
+    function include(n) {
+      if (!n || sources.has(n)) return
+      sources.add(n)
+      if (n.type==='parallel') {
+        for (const id of destinations(n)) include(nodes.get(id))
+        const join=nodes.get(n.join)
+        if (join) sources.add(join)
+      }
+    }
+    include(fork)
+    return [...sources]
   }
   return new Map(flow.nodes.map(n=>{
     const sources=upstream(n).filter(p=>!['parallel','condition'].includes(p.type))
@@ -158,8 +199,7 @@ export function downstream(flow,start) {
     const n=nodes.get(id)
     if (!n) throw new Error('Paso de inicio no disponible.')
     ids.add(id)
-    visit(n.success)
-    visit(n.error)
+    for (const dest of destinations(n)) visit(dest)
   }
   visit(start)
   return ids

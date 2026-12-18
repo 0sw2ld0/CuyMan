@@ -136,8 +136,17 @@ Task { @MainActor in
         $('#wfUndo').click()
         $('#wfParallel').click()
         check($('.wfNode[data-kind=join]') && $('#wfLines > path.parallel'),'No se insertó el bloque paralelo')
-        $('#wfUndo').click()
-        for (const id of ['condition','parallel','refresh','combined']) {
+        $('#wfAddBranch').click()
+        check($('.wfNode.selected [data-route=C]') && $('[data-nest=C]'),'Falta la tercera rama')
+        $('[data-nest=C]').click()
+        check(document.querySelectorAll('.wfNode[data-kind=join]').length===2,'Falta la unión interna')
+        $('#wfAddBranch').click()
+        check(document.querySelectorAll('#wfLines > path.parallel').length===6,'Faltan salidas anidadas')
+        $('[data-remove-branch=B]').click()
+        $('#modal .primary').click()
+        check($('.wfNode.selected [data-route=C]') && !$('.wfNode.selected [data-route=B]'),'Cambió la clave de C')
+        for (let k=0;k<5;k++) $('#wfUndo').click()
+        for (const id of ['condition','parallel','refresh','combined','nested']) {
           $('#wfGuides').click()
           $('[data-guide='+id+']').click()
           check($('#wfInfo').textContent.includes('manual'),'Ejemplo programado por error')
@@ -146,7 +155,7 @@ Task { @MainActor in
           check(!$('#wfEvents strong.error'),'Falló el ejemplo '+id)
           if (['refresh','combined'].includes(id)) check($('#wfEvents strong.recovered'),'Falta Recuperado')
         }
-        return 'WebKit · cuatro guías, paralelo, 401, mock, comparación, OpenAPI, depuración · HTTP 200 · zoom, borradores, cURL, arrastre negativo, conexiones y flujo manual compartido'
+        return 'WebKit · cinco guías, ramas dinámicas, paralelo anidado, 401, mock, comparación, OpenAPI, depuración · HTTP 200 · zoom, borradores, cURL, arrastre negativo, conexiones y flujo manual compartido'
         """, arguments: [:], in: nil, contentWorld: .page)
         print(result as? String ?? "OK")
         exit(0)

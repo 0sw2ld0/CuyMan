@@ -1,11 +1,16 @@
-// Un bloque paralelo tiene dos entradas independientes y una única barrera.
+import {destinations} from './public/flow-vars.js'
 export const recovery=n=>n?.type==='condition' && n.mode!=='route'
 const pathOK=p=>typeof p==='string' && p.length<=512 && p.split('.').every(k=>k.trim())
 const codes=/^([1-5]\d\d)(?:-([1-5]\d\d))?$/
 
 export function validateControls(flow,nodes) {
   const owners=new Map()
-  const parents=n=>flow.nodes.filter(p=>p.success===n.id || p.error===n.id)
+  const parents=n=>flow.nodes.filter(p=>destinations(p).includes(n.id))
+  // Reservar primero las uniones permite validar independientemente del orden del archivo.
+  for (const n of nodes.values()) if (n.type==='parallel') {
+    if (nodes.get(n.join)?.type!=='join' || owners.has(n.join)) throw Error(n.name+' · Cada bloque necesita su propia unión.')
+    owners.set(n.join,n.id)
+  }
   for (const n of nodes.values()) {
     if (['http','bash'].includes(n.type)) continue
     const fail=message=>{throw Error(n.name+' · '+message)}
@@ -29,30 +34,28 @@ export function validateControls(flow,nodes) {
             !Number.isInteger(n.delay) || n.delay<0 || n.delay>60000)) fail('Usa 1 a 5 reintentos y 0 a 60000 ms de espera.')
       }
     } else if (n.type==='parallel') {
-      const join=nodes.get(n.join)
-      if (join?.type!=='join' || !n.success || !n.error) fail('Conecta las dos ramas y su unión.')
-      const group=new Set()
-      for (const start of [n.success,n.error]) {
+      const group=new Set(), exits=new Set()
+      for (const start of destinations(n)) {
         const branch=new Set()
         let reaches=false
         function walk(id) {
           if (!id || branch.has(id)) return
           if (id===n.join) {reaches=true;return}
           const step=nodes.get(id)
-          if (['parallel','join'].includes(step.type) || owners.has(id)) fail('Mantén las ramas separadas hasta su unión, sin bloques anidados.')
+          if (step.type==='join' || owners.has(id) || id===n.id) fail('Mantén las ramas separadas hasta su propia unión.')
           branch.add(id)
           owners.set(id,n.id)
           group.add(id)
-          walk(step.success)
-          walk(step.error)
+          // Un bloque interno sale únicamente desde su propia unión.
+          const exit=step.type==='parallel'?nodes.get(step.join):step
+          exits.add(exit.id)
+          for (const dest of destinations(exit)) walk(dest)
         }
         walk(start)
         if (!branch.size || !reaches) fail('Cada rama debe tener un paso y conectarse a la unión.')
       }
-      if (owners.has(n.join)) fail('Cada bloque necesita su propia unión.')
-      owners.set(n.join,n.id)
       for (const id of [...group,n.join]) {
-        if (flow.entry===id || parents(nodes.get(id)).some(p=>p!==n && !group.has(p.id))) {
+        if (flow.entry===id || parents(nodes.get(id)).some(p=>p!==n && !exits.has(p.id))) {
           fail('Entra al bloque por el nodo Paralelo.')
         }
       }

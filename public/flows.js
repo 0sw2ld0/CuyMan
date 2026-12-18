@@ -1,11 +1,11 @@
-import {guides,guideFlow,parallelBlock} from './flow-guides.js'
+import {guides,guideFlow,parallelBlock,branchSteps,addBranch,nestBranch} from './flow-guides.js'
 import {debugDialog} from './tools.js'
 import {journal,draftStore} from './flow-edit.js'
 import {curlDialog} from './curl-import.js'
-import {flowView,createsCycle,dragConnection} from './flow-view.js'
+import {arrangeFlow,nodeHeight,flowView,createsCycle,dragConnection} from './flow-view.js'
 import {retryEditor} from './retry-editor.js'
 import {uid,methods} from './model.js'
-import {dependencies,downstream,sensitive,pathLabel,loopField,listLabel,defaultLoopLimit,loopConcurrency,retryPolicy} from './flow-vars.js'
+import {routes,destinations,setRoute,dependencies,downstream,sensitive,pathLabel,loopField,listLabel,defaultLoopLimit,loopConcurrency,retryPolicy} from './flow-vars.js'
 import {openResponse,previewRequest,loopControls} from './flow-json.js'
 
 const $ = selector=>document.querySelector(selector)
@@ -13,10 +13,10 @@ const states = {start:'Inicio',recovered:'Recuperado',success:'Correcto',error:'
 const originLabel=e=>e.source==='partial'?'Desde nodo':e.source==='cron'?'Cron':e.source==='retry'?'Fallidos':'Manual'
 const time = date => new Date(date).toLocaleString('es-PE',{dateStyle:'short',timeStyle:'medium'})
 const title=n=>({http:n.method,bash:'Bash',condition:'Condición',parallel:'Paralelo',join:'Unión'})[n.type]
-const portName=(n,route)=>({
-  parallel:['Rama A','Rama B'],condition:n.mode==='route'?['Sí','No']:['Recuperado','Otro / fallo']
+const portName=(n,route)=>n.type==='parallel'?'Rama '+route:({
+  condition:n.mode==='route'?['Sí','No']:['Recuperado','Otro / fallo']
 }[n.type] ?? ['Éxito','Error'])[route==='success'?0:1]
-const controlHint=n=>n.type==='parallel'?'A + B al mismo tiempo':n.type==='join'?(n.policy==='any'?'Al menos una correcta':'Ambas correctas'):
+const controlHint=n=>n.type==='parallel'?Object.keys(routes(n)).length+' ramas en paralelo':n.type==='join'?(n.policy==='any'?'Al menos una correcta':'Todas correctas'):
   n.type==='condition'?(n.mode==='refresh'?'401 → renovar y repetir':(n.mode==='retry'?'↻ ':'')+
     (n.rule==='status'?'HTTP '+n.codes:n.rule==='timeout'?'Tiempo agotado':n.path+' = '+n.equals)):''
 const progress=e=>e?.iteration?(e.originalPosition ?? e.iteration)+'/'+(e.originalTotal ?? e.total):e?.total===0?'Lista vacía':''
@@ -335,24 +335,23 @@ export function setupFlows({db,dialog,notify,esc,icon,environment,unpack,downloa
       const from=node(selected)
       dialog('Añadir condición',`<p>Después de ${esc(from.name)}. Se conservará el destino de la ruta actual.</p>
         <div class="wfGuideList">
-        <button type="button" data-condition="route"><b>Decidir por código o JSON</b><span>Insertar en la salida verde y elegir entre Sí y No.</span></button>
+        <button type="button" data-condition="route"><b>Decidir por código o JSON</b><span>Insertar en la primera salida y elegir entre Sí y No.</span></button>
         ${from.type==='http'?'<button type="button" data-condition="refresh"><b>Renovar token en 401</b><span>Configurar el servicio de renovación en la salida de error.</span></button><button type="button" data-condition="retry"><b>Reintentar tras un error</b><span>Esperar ante un 429, error del servidor o tiempo agotado.</span></button>':''}</div>`)
       document.querySelectorAll('[data-condition]').forEach(b=>b.onclick=()=>{
         $('#modal').close()
         const mode=b.dataset.condition
-        insertCondition(from,mode==='route'?'success':'error',mode)
+        insertCondition(from,mode==='route'?Object.keys(routes(from))[0]:'error',mode)
       })
     }
     $('#wfParallel').onclick=()=>{
       const from=node(selected)
-      const block=parallelBlock(make,from.x+315,from.y)
-      block[3].success=from.success
-      from.success=block[0].id
-      current.nodes.push(...block)
-      selected=block[0].id
-      link=null
-      arrange();inspector()
-      viewport.showPanel()
+      if (from.type!=='parallel') return insertParallel(from,'success')
+      dialog('Anidar un paralelo',`<p>Elige la rama que quieres dividir en paralelo. Sus pasos actuales quedarán en la primera rama interna.</p>
+        <div class="wfGuideList">${Object.entries(routes(from)).map(([key,id])=>`<button type="button" data-nest-key="${key}">Rama ${key} · ${esc(node(id)?.name || 'Sin destino')}</button>`).join('')}</div>`)
+      document.querySelectorAll('[data-nest-key]').forEach(b=>b.onclick=()=>{
+        $('#modal').close()
+        nested(from,b.dataset.nestKey)
+      })
     }
     $('#wfGuides').onclick=()=>{
       dialog('Ejemplos de flujos',`<p>Abre una copia editable y pulsa Ejecutar. Usan la API local, sin credenciales ni cron.</p>
@@ -411,7 +410,7 @@ export function setupFlows({db,dialog,notify,esc,icon,environment,unpack,downloa
     }
     const shell = current.nodes.filter(n=>n.type==='bash')
     if ((run || current.enabled) && shell.length) {
-      dialog(run?'Ejecutar flujo':'Activar programación',`<p>Bash se ejecutará con tu usuario en esta Mac. Revisa los comandos y las dos rutas antes de continuar.</p>
+      dialog(run?'Ejecutar flujo':'Activar programación',`<p>Bash se ejecutará con tu usuario en esta Mac. Revisa los comandos de todas las ramas antes de continuar.</p>
         ${shell.map(n=>`<div><b>${esc(n.name)}${n.forEach?' · '+modeLabel(n.forEach.concurrency):''}</b><pre class="wfPreview">${esc(n.command)}</pre></div>`).join('')}
         <p>${current.enabled?'Cron activo · '+esc(current.cron)+' · '+esc(current.zone):'Ejecución manual'}</p>`,run?'Guardar y ejecutar':'Guardar y activar',()=>{commit(run)})
     } else commit(run)
@@ -436,7 +435,7 @@ export function setupFlows({db,dialog,notify,esc,icon,environment,unpack,downloa
   function insertCondition(from,route,mode,point) {
     const n=make('condition',point?Math.round(point.x):from.x+315,point?Math.round(point.y-78):from.y+(route==='error'?185:0))
     n.mode=mode
-    if (mode==='route') n.success=from[route]
+    if (mode==='route') n.success=routes(from)[route]
     else {
       n.error=from.error
       n.success=from.success
@@ -444,7 +443,7 @@ export function setupFlows({db,dialog,notify,esc,icon,environment,unpack,downloa
       n.codes='500-599'
     }
     avoidOverlap(n)
-    from[route]=n.id
+    setRoute(from,route,n.id)
     current.nodes.push(n)
     selected=n.id
     link=null
@@ -455,11 +454,15 @@ export function setupFlows({db,dialog,notify,esc,icon,environment,unpack,downloa
     link=null
     draw()
     const name=portName(source,route)
-    const existing=node(source[route])
+    const existing=node(routes(source)[route])
     dialog('Conectar un paso',`<p>${esc(source.name)} · ${name}${existing?' · Reemplazará la conexión a '+esc(existing.name):''}</p>
       <div class="menu"><button id="wfDropHttp" type="button" class="outline">${icon('code')}Servicio HTTP</button>
-      <button id="wfDropBash" type="button" class="outline">${icon('terminal')}Tarea Bash</button><button id="wfDropCondition" type="button" class="outline">Condición</button></div>
+      <button id="wfDropBash" type="button" class="outline">${icon('terminal')}Tarea Bash</button><button id="wfDropCondition" type="button" class="outline">Condición</button><button id="wfDropParallel" type="button" class="outline">Paralelo</button></div>
       <p>Cierra esta ventana para conservar el flujo actual.</p>`)
+    $('#wfDropParallel').onclick=()=>{
+      $('#modal').close()
+      insertParallel(source,route)
+    }
     $('#wfDropCondition').onclick=()=>{
       $('#modal').close()
       insertCondition(source,route,'route',point)
@@ -469,7 +472,8 @@ export function setupFlows({db,dialog,notify,esc,icon,environment,unpack,downloa
         $('#modal').close()
         const n=make(type,Math.round(point.x),Math.round(point.y-78))
         avoidOverlap(n)
-        source[route]=n.id
+        if (source.type==='parallel') n.success=existing?.id || source.join
+        setRoute(source,route,n.id)
         current.nodes.push(n)
         selected=n.id
         mark();draw();inspector()
@@ -513,10 +517,11 @@ export function setupFlows({db,dialog,notify,esc,icon,environment,unpack,downloa
   }
   function avoidOverlap(n) {
     const column=current.nodes.filter(t=>Math.abs(t.x-n.x)<230).sort((a,b)=>a.y-b.y)
-    for (const t of column) if (Math.abs(t.y-n.y)<164) n.y=t.y+178
+    for (const t of column) if (t.y<n.y+nodeHeight(n)+4 && n.y<t.y+nodeHeight(t)+4) n.y=t.y+nodeHeight(t)+18
   }
   function add(type) {
     const from=node(selected)
+    if (from.type==='parallel') return appendBranch(from,type)
     const n=make(type,from.x+300,from.y)
     if (node(from.success)?.type==='join') {
       n.success=from.success
@@ -531,35 +536,59 @@ export function setupFlows({db,dialog,notify,esc,icon,environment,unpack,downloa
     viewport.focus(node(selected))
   }
   function arrange() {
-    let row=0
-    const seen=new Set()
-    function place(n,depth,stop) {
-      if (n && n.id===stop) {row++;return depth}
-      if (!n || seen.has(n.id)) return depth
-      seen.add(n.id)
-      n.x=40+depth*305
-      n.y=40+row*184
-      if (n.type==='parallel') {
-        const start=row
-        const a=place(node(n.success),depth+1,n.join)
-        row=Math.max(row,start+1)
-        const b=place(node(n.error),depth+1,n.join)
-        row=Math.floor((start+row-1)/2)
-        return place(node(n.join),Math.max(a,b))
-      }
-      if (!n.success && !n.error) row++
-      return Math.max(place(node(n.success),depth+1,stop),place(node(n.error),depth+1,stop))
-    }
-    place(node(current.entry),0)
-    current.nodes.forEach(n=>place(n,0))
+    arrangeFlow(current)
     mark();draw();viewport.fit()
+  }
+  function editBlock(fork) {
+    selected=fork.id
+    link=null
+    arrange();inspector()
+    viewport.showPanel()
+  }
+  function capacity(count) {
+    if (current.nodes.length+count<=60) return true
+    notify('Cada flujo admite hasta 60 pasos. Para esta acción necesitas '+count+' más.')
+    return false
+  }
+  function insertParallel(from,route) {
+    if (!capacity(4)) return
+    const block=parallelBlock(make,from.x+315,from.y)
+    block[3].success=routes(from)[route]
+    setRoute(from,route,block[0].id)
+    current.nodes.push(...block)
+    editBlock(block[0])
+  }
+  function appendBranch(fork,type) {
+    if (!capacity(1)) return
+    addBranch(current,fork,make,type)
+    editBlock(fork)
+  }
+  function nested(fork,key) {
+    if (!capacity(3)) return
+    try { editBlock(nestBranch(current,fork,key,make)) }
+    catch(e) {notify(e.message)}
+  }
+  function removeBranch(fork,key) {
+    if (Object.keys(routes(fork)).length<=2) return
+    const steps=branchSteps(current,fork,key)
+    const names=steps?[...steps].map(n=>esc(n.name)).join(', '):''
+    dialog('Quitar rama '+key,names?`<p>Se quitarán estos pasos del borrador.</p><p>${names}</p><p>Revisa las condiciones y variables que dependan de esta rama. Puedes deshacer el cambio.</p>`:
+      '<p>Se quitará solo el puerto. Los pasos sin conexión quedarán en el canvas para que puedas reconectarlos.</p>','Quitar rama',()=>{
+        fork.branches={...routes(fork)}
+        delete fork.branches[key]
+        if (steps) {
+          for (const s of steps) samples.delete(s.id)
+          current.nodes=current.nodes.filter(n=>!steps.has(n))
+        }
+        editBlock(fork)
+      })
   }
   function connect(source,route,id) {
     link=null
     if (id && createsCycle(current.nodes,source.id,id)) {
       notify('Esta conexión formaría un ciclo. Elige otro paso.')
-    } else if (id && source[route]!==id) {
-      source[route]=id
+    } else if (id && routes(source)[route]!==id) {
+      setRoute(source,route,id)
       mark()
     }
     selected=source.id
@@ -569,8 +598,8 @@ export function setupFlows({db,dialog,notify,esc,icon,environment,unpack,downloa
   function createEdges() {
     const svg=$('#wfLines')
     const paths=[]
-    for (const n of current.nodes) for (const route of ['success','error']) {
-      const dest=node(n[route])
+    for (const n of current.nodes) for (const [route,id] of Object.entries(routes(n))) {
+      const dest=node(id)
       if (!dest) continue
       paths.push({n,route,dest})
     }
@@ -584,9 +613,8 @@ export function setupFlows({db,dialog,notify,esc,icon,environment,unpack,downloa
     const plan=dependencies(current)
     const canvas=$('#wfCanvas')
     const positions=[]
-    $('#wfParallel').disabled=node(selected)?.type==='parallel'
     $('#wfHint').classList.toggle('linking',!!link)
-    $('#wfHint').textContent=link?'Elige el destino o pulsa la misma salida para cancelar':'Arrastra el punto verde o rojo hasta otro paso'
+    $('#wfHint').textContent=link?'Elige el destino o pulsa la misma salida para cancelar':'Arrastra un punto de salida hasta otro paso'
     canvas.innerHTML='<svg id="wfLines" width="100%" height="100%"></svg>'
     const edges=createEdges()
     for (const n of current.nodes) {
@@ -601,7 +629,7 @@ export function setupFlows({db,dialog,notify,esc,icon,environment,unpack,downloa
       <button hidden class="wfJson" title="Ver respuesta JSON" aria-label="Ver JSON de ${esc(n.name)}">${icon('braces',14)}</button></div>
       <strong class="clip">${esc(n.name)}</strong>
       <div class="wfNeeds clip"></div>
-      ${['success','error'].map(route=>`<button class="wfPort ${route}" data-route="${route}">${portName(n,route)}<span class="clip">${esc(node(n[route])?.name || (n.type==='condition' && n.mode!=='route' && route==='success'?'Éxito original':'Fin'))}</span><i></i></button>`).join('')}`
+      ${Object.entries(routes(n)).map(([route,id])=>`<button class="wfPort ${n.type==='parallel'?'parallel':route}" data-route="${route}">${portName(n,route)}<span class="clip">${esc(node(id)?.name || (n.type==='condition' && n.mode!=='route' && route==='success'?'Éxito original':'Fin'))}</span><i></i></button>`).join('')}`
       const {needs,missing}=plan.get(n.id)
       el.querySelector('.breakpoint').onclick=()=>{
         if (!points().delete(n.id)) points().add(n.id)
@@ -738,7 +766,7 @@ export function setupFlows({db,dialog,notify,esc,icon,environment,unpack,downloa
     const plan=dependencies(current)
     const {needs,sources}=plan.get(n.id)
     const consumers=current.nodes.flatMap(t=>plan.get(t.id).needs
-      .filter(i=>i.binding?.from===n.id || i.automatic && [n.success,n.error].includes(t.id))
+      .filter(i=>i.binding?.from===n.id || i.automatic && destinations(n).includes(t.id))
       .map(i=>t.name+' · '+i.key))
     const collection=db.collections.find(c=>c.id===n.collectionId)
     const env=environment()
@@ -814,7 +842,7 @@ export function setupFlows({db,dialog,notify,esc,icon,environment,unpack,downloa
     }
     if (needs.some(i=>!i.automatic)) box.insertAdjacentHTML('beforeend','<p>Los valores fijos y las copias se guardan en texto plano en esta Mac. Solo puedes elegir pasos comunes a todas las rutas.</p>')
     if (consumers.length) box.insertAdjacentHTML('beforeend',`<p><b>Usan este paso</b><br>${consumers.map(esc).join('<br>')}</p>`)
-    for (const id of new Set([n.success,n.error])) {
+    for (const id of new Set(destinations(n))) {
       const missing=plan.get(id)?.missing
       if (!missing?.length) continue
       const go=document.createElement('button')
@@ -841,17 +869,27 @@ export function setupFlows({db,dialog,notify,esc,icon,environment,unpack,downloa
     const condition=n.type==='condition',refreshing=condition && n.mode==='refresh'
     const request=n.type==='http' || refreshing
     const standalone=!condition && n.type!=='join'
-    const incoming=current.nodes.filter(p=>p.success===n.id || p.error===n.id)
+    const incoming=current.nodes.filter(p=>destinations(p).includes(n.id))
     const canRecover=incoming.length && incoming.every(p=>p.type==='http' && p.error===n.id && p.success!==n.id)
+    const parallel=n.type==='parallel'
+    const ports=Object.entries(routes(n))
+    const fork=n.type==='join' && current.nodes.find(p=>p.type==='parallel' && p.join===n.id)
     const edit=$('#wfEdit')
     edit.innerHTML=`<div class="wfEditTitle"><strong>${n.type==='http'?'Servicio HTTP':title(n)}</strong><span class="grow"></span>
       ${current.entry===n.id?'<small>Inicio</small>':!standalone?'':'<button id="wfStart">Hacer inicial</button>'}
       ${button('wfRemove','trash','','square')}</div>
       <div class="wfNodeActions">${standalone?button('wfRunFrom','send','Ejecutar desde aquí','outline'):''}${request?button('wfCurl','code','cURL',''):''}</div>
       ${field('name','Nombre del paso')}
-      ${n.type==='parallel'?'<p>Las dos ramas arrancan juntas y se reúnen en <b>'+esc(node(n.join)?.name || 'Unión')+'</b>. Conecta cada rama a esa unión. Puedes insertar pasos antes de llegar.</p>':''}
-      ${n.type==='join'?select('policy','Continuar por éxito si',[['all','Funcionan las dos ramas'],['any','Funciona al menos una']])+
-        '<p>Siempre espera a las dos. Añade una condición sobre A.ok, B.ok, A.status o B.status. En el siguiente servicio puedes vincular variables de ambas ramas.</p>':''}
+      ${parallel?`<div class="wfBranchTitle"><b>${ports.length} ramas</b>${button('wfAddBranch','plus','Añadir rama')}</div>
+        <p>Todas se reúnen en <b>${esc(node(n.join)?.name || 'Unión')}</b>. Anidar conserva los pasos de esa rama y añade otra en paralelo con su propia unión.</p>
+        <div class="wfBranches">${ports.map(([key,id])=>`<div>
+          <div><b>Rama ${key}</b><span class="grow"></span>
+            <button data-nest="${key}" aria-label="Anidar paralelo en rama ${key}">${icon('layers',14)} Anidar</button>
+            <button data-remove-branch="${key}" title="Quitar rama ${key}" aria-label="Quitar rama ${key}" ${ports.length<=2?'disabled':''}>${icon('trash',14)}</button></div>
+          <select data-branch="${key}" aria-label="Destino de rama ${key}"><option value="">Sin conectar</option>${current.nodes.filter(t=>t!==n && t.type!=='join').map(t=>option(t.id,t.name,id)).join('')}</select>
+        </div>`).join('')}</div>`:''}
+      ${n.type==='join'?select('policy','Continuar por éxito si',[['all','Funcionan todas las ramas'],['any','Funciona al menos una']])+
+        `<p>Espera todas las ramas de ${esc(fork?.name || 'su paralelo')}. Puedes evaluar ${fork?Object.keys(routes(fork)).map(k=>k+'.ok').join(', '):'A.ok'} o el código de cada rama con .status.</p>`:''}
       ${condition?select('mode','Acción',[['route','Decidir entre Sí y No'],['refresh','Renovar token en 401'],['retry','Reintentar al coincidir']].filter(([value])=>value==='route' || canRecover || n.mode===value))+
         (refreshing?`<p>Conecta el error de un HTTP. Solo ante 401 se llamará al servicio de abajo. Se repetirá la petición original una vez con Authorization Bearer. El token nuevo se usa solo en ese intento.</p>
           ${field('tokenPath','Campo del token (ej. data.access_token)')}`:
@@ -872,9 +910,18 @@ export function setupFlows({db,dialog,notify,esc,icon,environment,unpack,downloa
       <details ${refreshing?'open':''}><summary>Cabeceras y cuerpo</summary>${area('headers','Cabeceras en JSON')}${area('body','Cuerpo de texto o JSON')}
         <p>Variables del paso anterior: {{previousStatus}} y {{previousOutput}}.</p>
         ${refreshing?'':check('recordBody','Guardar cuerpos en el historial')}</details>`}
-      <div class="wfRoutes">${['success','error'].map(route=>`<label class="${route}">${portName(n,route)}
+      <div class="wfRoutes">${(parallel?[]:['success','error']).map(route=>`<label class="${route}">${portName(n,route)}
         <select data-prop="${route}"><option value="">${refreshing && route==='success'?'Éxito del servicio':'Finalizar'}</option>${current.nodes.filter(t=>t!==n).map(t=>option(t.id,t.name,n[route])).join('')}</select></label>`).join('')}</div>
       <p>Los pasos se guardan en esta Mac. Evita incluir secretos en comandos, direcciones o cabeceras.</p>`
+    if (parallel) {
+      $('#wfAddBranch').onclick=()=>appendBranch(n,'http')
+      edit.querySelectorAll('[data-nest]').forEach(b=>b.onclick=()=>nested(n,b.dataset.nest))
+      edit.querySelectorAll('[data-remove-branch]').forEach(b=>b.onclick=()=>removeBranch(n,b.dataset.removeBranch))
+      edit.querySelectorAll('[data-branch]').forEach(s=>s.onchange=()=>{
+        if (s.value) connect(n,s.dataset.branch,s.value)
+        else {setRoute(n,s.dataset.branch,'');mark();draw();inspector()}
+      })
+    }
     edit.querySelectorAll('[data-prop]').forEach(input=>input.oninput=()=>{
       const prop=input.dataset.prop
       if (['success','error'].includes(prop) && input.value && createsCycle(current.nodes,n.id,input.value)) {
@@ -922,7 +969,7 @@ export function setupFlows({db,dialog,notify,esc,icon,environment,unpack,downloa
       const removed=new Set([n.id])
       if (n.type==='parallel') removed.add(n.join)
       current.nodes=current.nodes.filter(t=>!removed.has(t.id))
-      for(const t of current.nodes) for(const k of ['success','error']) if(removed.has(t[k]))t[k]=condition?n[k] || '':''
+      for (const t of current.nodes) for (const [k,id] of Object.entries(routes(t))) if (removed.has(id)) setRoute(t,k,condition?n[k] || '':'')
       if(current.entry===n.id) current.entry=current.nodes[0].id
       selected=current.entry
       link=null;mark();draw();inspector()

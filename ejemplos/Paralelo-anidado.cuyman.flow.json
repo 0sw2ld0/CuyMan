@@ -1,0 +1,157 @@
+{
+  "format": "cuyman.flow",
+  "version": 1,
+  "flow": {
+    "name": "Tres ramas y un paralelo anidado",
+    "entry": "paso1",
+    "timeout": 15,
+    "nodes": [
+      {
+        "id": "paso1",
+        "type": "parallel",
+        "x": 40,
+        "y": 314,
+        "name": "En paralelo",
+        "join": "paso4",
+        "branches": {
+          "A": "paso2",
+          "B": "paso3",
+          "C": "paso5"
+        }
+      },
+      {
+        "id": "paso2",
+        "type": "http",
+        "x": 345,
+        "y": 40,
+        "name": "A · Primer usuario",
+        "success": "paso4",
+        "error": "",
+        "method": "GET",
+        "url": "{{baseUrl}}/usuarios/1",
+        "headers": "{}",
+        "body": "",
+        "slowAsError": false,
+        "recordBody": true
+      },
+      {
+        "id": "paso3",
+        "type": "http",
+        "x": 345,
+        "y": 232,
+        "name": "B · Segundo usuario",
+        "success": "paso4",
+        "error": "",
+        "method": "GET",
+        "url": "{{baseUrl}}/usuarios/2",
+        "headers": "{}",
+        "body": "",
+        "slowAsError": false,
+        "recordBody": true
+      },
+      {
+        "id": "paso5",
+        "type": "parallel",
+        "x": 345,
+        "y": 520,
+        "name": "C · Consultas en paralelo",
+        "success": "paso6",
+        "error": "paso7",
+        "join": "paso8"
+      },
+      {
+        "id": "paso6",
+        "type": "http",
+        "x": 650,
+        "y": 424,
+        "name": "C · Identificador",
+        "success": "paso8",
+        "error": "",
+        "method": "GET",
+        "url": "{{baseUrl}}/uuid",
+        "headers": "{}",
+        "body": "",
+        "slowAsError": false,
+        "recordBody": true
+      },
+      {
+        "id": "paso7",
+        "type": "http",
+        "x": 650,
+        "y": 616,
+        "name": "C · Lista",
+        "success": "paso8",
+        "error": "",
+        "method": "GET",
+        "url": "{{baseUrl}}/usuarios",
+        "headers": "{}",
+        "body": "",
+        "slowAsError": false,
+        "recordBody": true
+      },
+      {
+        "id": "paso8",
+        "type": "join",
+        "x": 955,
+        "y": 520,
+        "name": "Unión de C",
+        "success": "paso4",
+        "error": "",
+        "policy": "all"
+      },
+      {
+        "id": "paso4",
+        "type": "join",
+        "x": 1260,
+        "y": 424,
+        "name": "Unión de A, B y C",
+        "success": "paso9",
+        "error": "",
+        "policy": "all"
+      },
+      {
+        "id": "paso10",
+        "type": "http",
+        "x": 1870,
+        "y": 328,
+        "name": "Confirmar",
+        "success": "",
+        "error": "",
+        "method": "GET",
+        "url": "{{baseUrl}}/eco?resultado=si",
+        "headers": "{}",
+        "body": "",
+        "slowAsError": false,
+        "recordBody": true
+      },
+      {
+        "id": "paso11",
+        "type": "http",
+        "x": 1870,
+        "y": 520,
+        "name": "Revisar",
+        "success": "",
+        "error": "",
+        "method": "GET",
+        "url": "{{baseUrl}}/eco?resultado=no",
+        "headers": "{}",
+        "body": "",
+        "slowAsError": false,
+        "recordBody": true
+      },
+      {
+        "id": "paso9",
+        "type": "condition",
+        "x": 1565,
+        "y": 424,
+        "name": "¿C.ok es verdadero?",
+        "success": "paso10",
+        "error": "paso11",
+        "mode": "route",
+        "rule": "json",
+        "path": "C.ok",
+        "equals": "true"
+      }
+    ]
+  }
+}

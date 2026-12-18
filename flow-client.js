@@ -4,7 +4,7 @@ import {homedir} from 'node:os'
 import {join} from 'node:path'
 import {executeFlow,restoreCanvas,validateFlow} from './workflows.js'
 import {shareFlow} from './flow-share.js'
-import {dependencies,requirements} from './public/flow-vars.js'
+import {dependencies,requirements,routes} from './public/flow-vars.js'
 import {importEnv} from './public/model.js'
 
 export const flowSuffix='.cuyman.flow.json'
@@ -74,7 +74,8 @@ export function describeFlow(flow) {
     name:flow.name,entry:flow.entry,timeout:flow.timeout,hasBash:flow.nodes.some(n=>n.type==='bash'),
     missing:[...new Set([...plan.values()].flatMap(p=>p.missing.map(m=>m.key)))],
     steps:flow.nodes.map(n=>({
-      id:n.id,name:n.name,type:n.type,method:n.method,mode:n.mode,rule:n.rule,join:n.join,policy:n.policy,success:n.success||null,error:n.error||null,
+      id:n.id,name:n.name,type:n.type,method:n.method,mode:n.mode,rule:n.rule,join:n.join,policy:n.policy,
+      branches:n.type==='parallel'?routes(n):undefined,success:n.success||null,error:n.error||null,
       variables:plan.get(n.id).needs.map(v=>({key:v.key,from:v.binding?.from,automatic:v.automatic,ready:v.ready})),
       loop:n.forEach?{from:n.forEach.from,concurrency:n.forEach.concurrency??1,retries:n.forEach.retries??0}:undefined
     }))
