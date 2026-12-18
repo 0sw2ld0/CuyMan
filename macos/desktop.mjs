@@ -1,7 +1,9 @@
 // El proceso principal conserva abierto el canal de entrada durante la sesión.
 import {createServer} from './server.js'
 
-const server=createServer()
+// Sparkle reinicia la copia nueva. También se cubre una actualización manual.
+// No modificar VS Code al probar la app directamente desde la imagen de disco.
+const server=createServer({syncVSCode:!process.execPath.startsWith('/Volumes/')})
 function stop() {
   server.stopFlows()
   server.close()

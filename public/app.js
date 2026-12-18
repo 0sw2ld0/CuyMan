@@ -601,7 +601,7 @@ const actions = {
     ${nativeUpdates?`<label class="updateChoice"><input type="checkbox" id="autoUpdates" disabled>Buscar actualizaciones al abrir CuyMan</label>
     <p>Cuando haya una versión nueva, podrás instalarla y reiniciar desde aquí.</p>`:''}
     <button type="button" class="outline" data-act="updates">Buscar actualizaciones</button><p id="updateResult" role="status"></p>
-    <p>CuyMan 0.16.1 · Código abierto bajo licencia MIT. Las colecciones y entornos se guardan en este navegador. El historial se borra al recargar.</p>`, 'Guardar', () => {
+    <p>CuyMan 0.17.0 · Código abierto bajo licencia MIT. Las colecciones y entornos se guardan en este navegador. El historial se borra al recargar.</p>`, 'Guardar', () => {
       db.timeout = $('#timeout').valueAsNumber
       const toggle=$('#autoUpdates')
       if (toggle && !toggle.disabled) nativeUpdates.postMessage(toggle.checked?'enable':'disable')
@@ -685,6 +685,15 @@ window.cuymanRestartWarning=()=>{
 }
 const editorMode = new URLSearchParams(location.search).has('editor')
 if (editorMode) $('[data-act=vscode]').hidden = true
+else if (nativeUpdates) {
+  extensionRequest('/vscode-status').then(result=>{
+    if (!['updated','failed'].includes(result.state)) return
+    const show=()=>notify(result.state==='updated'?extensionMessage(result):
+      'No se actualizó la extensión. Reintenta desde VS Code en la barra de CuyMan.')
+    if (modal.open) modal.addEventListener('close',show,{once:true})
+    else show()
+  }).catch(()=>{}) // La consulta informativa no bloquea el inicio.
+}
 const selection = new URLSearchParams(location.hash.slice(1)).get('url')
 if (editorMode && /^https?:\/\//i.test(selection)) openTab(request('Desde VS Code','GET',selection))
 else if (!savedData && !recovered.length) send(true)
@@ -790,19 +799,29 @@ async function execute(tab, r, scopes, scripts, c, env, prepared) {
   if (saveChanges) { persist(); paintUrl() }
 }
 
+async function extensionRequest(path) {
+  const response=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json','X-CuyMan':$('meta[name=cuyman]').content},body:'{}'})
+  const result=await response.json()
+  if (result.error) throw new Error(result.error)
+  return result
+}
+function extensionMessage(result) {
+  if (result.state==='updated') return 'Extensión de VS Code actualizada a '+result.version+'. Recarga la ventana del editor si estaba abierta.'
+  if (result.state==='newer') return 'Se conservó la versión más reciente de la extensión, '+result.version+'.'
+  if (result.state==='current') return 'La extensión de VS Code ya está actualizada.'
+  return 'CuyMan instalado en Visual Studio Code.'
+}
 function vscodeDialog() {
   dialog('CuyMan para Visual Studio Code', `<p>Abre el cliente en una pestaña del editor desde la paleta de comandos con «CuyMan: Abrir cliente HTTP». También puedes abrir una URL seleccionada con el menú contextual.</p>
-    <p>Se instalará la extensión local cuycoders.cuyman en Visual Studio Code para Mac.</p>
+    <p>La instalación usa el paquete local de CuyMan en el perfil predeterminado de VS Code para Mac. Si ya tienes la extensión, la app de Mac la actualizará al abrir una versión nueva.</p>
     <a href="/CuyMan.vsix" download>Descargar paquete VSIX</a>`, 'Instalar en VS Code', () => {
     const btn = $('#dialogForm .primary')
     btn.disabled = true
-    btn.textContent = 'Instalando…'
-    fetch('/install-vscode',{method:'POST',headers:{'Content-Type':'application/json','X-CuyMan':$('meta[name=cuyman]').content},body:'{}'})
-      .then(r => r.json()).then(result => {
-        if (result.error) throw new Error(result.error)
-        if (btn.isConnected) modal.close()
-        notify('CuyMan instalado en Visual Studio Code.')
-      }).catch(error => { btn.disabled = false; btn.textContent = 'Reintentar'; notify(error.message) })
+    btn.textContent = 'Comprobando…'
+    extensionRequest('/install-vscode').then(result => {
+      if (btn.isConnected) modal.close()
+      notify(extensionMessage(result))
+    }).catch(error => { btn.disabled = false; btn.textContent = 'Reintentar'; notify(error.message) })
     return false
   })
 }

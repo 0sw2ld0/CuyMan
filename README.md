@@ -18,7 +18,7 @@ A partir de la versión 0.14.0, la app de Mac busca actualizaciones al abrirse y
 
 Para cambiar la búsqueda automática, abre **Preferencias**, ajusta **Buscar actualizaciones al abrir CuyMan** y pulsa **Guardar**. Puedes consultar manualmente desde **CuyMan → Buscar actualizaciones…** o **Preferencias → Buscar actualizaciones**. Ejecuta la copia instalada en Aplicaciones, fuera del DMG.
 
-Las comprobaciones usan el catálogo firmado de GitHub y se realizan sin enviar colecciones ni solicitudes. En el navegador y en VS Code se mantiene la consulta manual con enlace al DMG. La actualización de la app de Mac cubre su contenido integrado. Si usas la extensión de VS Code o el agente de cron instalados por separado, actualízalos desde la versión nueva.
+Las comprobaciones usan el catálogo firmado de GitHub y se realizan sin enviar colecciones ni solicitudes. En el navegador y en VS Code se mantiene la consulta manual con enlace al DMG. A partir de CuyMan 0.17.0, al abrir una versión nueva en Mac también se actualiza la extensión de VS Code si ya está instalada en el perfil predeterminado. El agente de cron se sigue actualizando por separado con `cuyman background install`.
 
 La ventana de la app usa el puerto local 4177. Cierra cualquier servidor que esté usando ese puerto antes de abrirla. Las colecciones y los entornos se guardan en el almacenamiento de la app, separado del navegador. Usa **Exportar** e **Importar** para trasladarlos. Los flujos del puerto 4177 se comparten con la versión web local.
 
@@ -323,6 +323,10 @@ El catálogo admite archivos regulares `.postman_collection.json`, `.postman_env
 1. En la barra superior de CuyMan abre **VS Code → Instalar en VS Code**. El instalador usa la aplicación de la carpeta `/Applications`.
 2. También puedes [descargar CuyMan.vsix](https://github.com/0sw2ld0/CuyMan/raw/main/dist/CuyMan.vsix) y usar **Extensiones → Instalar desde VSIX** en el editor.
 3. En un espacio de confianza abre la paleta con ⌘⇧P y ejecuta **CuyMan: Abrir cliente HTTP**. También puedes seleccionar una URL y abrirla desde el menú contextual. La petición espera a que pulses **Enviar**.
+
+Al abrir una versión nueva de la app instalada en Mac, CuyMan consulta en segundo plano la versión de `cuycoders.cuyman` en el perfil predeterminado de Visual Studio Code. Esto funciona tanto al reiniciar después de una actualización como al reemplazar la app desde el DMG. Si la extensión está instalada y es anterior, CuyMan aplica el VSIX incluido en la app y verifica el resultado. Si la desinstalaste o ya tienes una versión igual o posterior, la deja como está.
+
+Si VS Code estaba abierto, recarga su ventana para usar la nueva versión. Si falla la actualización, CuyMan lo indica y vuelve a intentarlo en el siguiente inicio. También puedes reintentar desde **VS Code → Instalar en VS Code**. En otros perfiles y editores usa la instalación manual del VSIX.
 
 El [plugin](vscode/README.md) incluye su propio servidor en el puerto local 4178. Usa la exportación e importación de Postman para compartir datos entre la app y el editor. Si importas el entorno de ejemplo del navegador en VS Code, ajusta `baseUrl` al puerto 4178.
 

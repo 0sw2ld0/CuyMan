@@ -41,4 +41,6 @@ CuyMan incluye [Sparkle](https://sparkle-project.org/documentation/) y su licenc
 3. Publica juntos `appcast.xml`, `CuyMan.dmg` y `CuyMan.dmg.sha256` en la misma versión estable `vX.Y.Z` de GitHub. Mantén la versión anterior como última hasta que los tres adjuntos estén disponibles. No modifiques el XML ni el DMG una vez firmados.
 4. Ejecuta `bash macos/update-smoke.sh github` para verificar el catálogo público desde Sparkle. Los clientes usan `https://github.com/0sw2ld0/CuyMan/releases/latest/download/appcast.xml`.
 
+Tras reiniciar, `desktop.mjs` comprueba en segundo plano la extensión existente del perfil predeterminado de VS Code. El paquete VSIX se genera con el mismo número de versión que la app y queda dentro del paquete firmado. Para evitar repetir la consulta en cada inicio, se guarda la versión comprobada en `~/.cuyman/vscode-checked`. Si la instalación falla se reintenta al volver a abrir la app. El cliente web y la propia extensión no ejecutan la sincronización.
+
 El actualizador funciona en el proceso nativo. La interfaz web local solo puede consultar o modificar la preferencia y solicitar la comprobación. La ubicación de descarga la determina el catálogo firmado.

@@ -8,7 +8,7 @@ import { spawn } from 'node:child_process'
 import { createDemo } from './demo.js'
 import { runScripts } from './scripts.js'
 import { schedulerFor, readFlowCommand } from './scheduler.js'
-import { installExtension, packagePath } from './vscode.js'
+import { extensionManager, packagePath } from './vscode.js'
 import { readBody, send } from './http.js'
 export { send } from './http.js'
 
@@ -21,7 +21,8 @@ const assets = new Map(Object.entries({
   'retry-editor.js':'text/javascript', 'retry-bulk.js':'text/javascript'
 }))
 
-export function createServer({ embedKey, workflowOptions } = {}) {
+export function createServer({ embedKey, workflowOptions, syncVSCode=false, extensions=extensionManager() } = {}) {
+  let extensionUpdate
   const token = randomBytes(32).toString('hex')
   const demo = createDemo()
   let scheduler
@@ -41,7 +42,7 @@ export function createServer({ embedKey, workflowOptions } = {}) {
         return reply(403, { error: 'Origen inválido' })
       }
       const url = new URL(req.url, origin)
-      if (['/send','/scripts','/install-vscode','/flows','/updates'].includes(url.pathname) && req.method === 'POST') {
+      if (['/send','/scripts','/install-vscode','/vscode-status','/flows','/updates'].includes(url.pathname) && req.method === 'POST') {
         const binary = url.pathname === '/send' && req.headers['content-type'] === 'application/octet-stream'
         if (req.headers.origin !== origin || req.headers['x-cuyman'] !== token || (!binary && req.headers['content-type'] !== 'application/json')) {
           return reply(403, { error: 'Sesión inválida. Recarga CuyMan.' })
@@ -53,9 +54,15 @@ export function createServer({ embedKey, workflowOptions } = {}) {
           if (['exportFlow','importFlow'].includes(command.action)) return reply(200,shareFlow(command))
           return reply(200,await scheduler.handle(command))
         }
+        if (url.pathname === '/vscode-status') {
+          if (!extensionUpdate) return reply(200,{state:'inactive'})
+          const result=await extensionUpdate
+          extensionUpdate=undefined
+          return reply(200,result)
+        }
         if (url.pathname === '/install-vscode') {
           if (embedKey) return reply(403, { error: 'Ya estás en VS Code.' })
-          return reply(200, await installExtension())
+          return reply(200, await extensions.install())
         }
         const script = url.pathname === '/scripts'
         const buffer = await readBody(req, (binary ? 28 : script ? 16 : 2) * MiB)
@@ -103,6 +110,9 @@ export function createServer({ embedKey, workflowOptions } = {}) {
   })
   server.on('listening',()=>{
     scheduler = schedulerFor(server.address().port,workflowOptions)
+    if (syncVSCode && !embedKey) {
+      extensionUpdate=extensions.sync().catch(()=>({state:'failed'}))
+    }
   })
   server.stopFlows = () => scheduler?.close()
   server.on('close',server.stopFlows)

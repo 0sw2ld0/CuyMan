@@ -6,6 +6,9 @@ from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 root = Path(__file__).resolve().parents[1]
 manifest = json.loads((root / 'vscode/package.json').read_text())
 version = manifest['version']
+if version != json.loads((root / 'package.json').read_text())['version'] or \
+        manifest['publisher'] != 'cuycoders' or manifest['name'] != 'cuyman':
+    raise ValueError('El VSIX debe ser cuycoders.cuyman y tener la misma versión que CuyMan')
 engine = manifest['engines']['vscode']
 out = root / 'dist/CuyMan.vsix'
 out.parent.mkdir(exist_ok=True)

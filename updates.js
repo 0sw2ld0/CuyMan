@@ -2,12 +2,17 @@ import {readFileSync} from 'node:fs'
 
 const current=JSON.parse(readFileSync(new URL('./package.json',import.meta.url))).version
 const repo='0sw2ld0/CuyMan'
+export function isNewer(candidate,installed) {
+  const parts=installed.split('.').map(Number)
+  const diff=candidate.split('.').map((v,i)=>Number(v)-parts[i]).find(v=>v!==0)
+  return diff>0
+}
+
 export function releaseInfo(data,installed=current) {
   if (!/^v\d+\.\d+\.\d+$/.test(data.tag_name) || data.draft || data.prerelease) throw new Error('Versión publicada no válida.')
-  const latest=data.tag_name.slice(1), parts=installed.split('.').map(Number)
-  const diff=latest.split('.').map((v,i)=>Number(v)-parts[i]).find(v=>v!==0)
+  const latest=data.tag_name.slice(1)
   const asset=data.assets?.find(a=>a.name==='CuyMan.dmg' && a.state==='uploaded')
-  return {installed,latest,available:diff>0,download:asset?'https://github.com/'+repo+'/releases/download/v'+latest+'/CuyMan.dmg':null}
+  return {installed,latest,available:isNewer(latest,installed),download:asset?'https://github.com/'+repo+'/releases/download/v'+latest+'/CuyMan.dmg':null}
 }
 
 export async function checkUpdates() {
