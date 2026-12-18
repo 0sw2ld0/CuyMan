@@ -391,6 +391,8 @@ pm.test("Consulta secundaria", function (done) {
 
 Se admite [pm.sendRequest](https://learning.postman.com/docs/tests-and-scripts/write-scripts/postman-sandbox-reference/pm-send-request/) con URL o configuración, callbacks, `await`, `Promise.all`, pruebas asíncronas, `done` y `setTimeout` con `clearTimeout`. Las solicitudes secundarias aceptan cabeceras explícitas, texto, raw y urlencoded. Para autenticar una llamada secundaria agrega `Authorization` en `header`. Los estados 4xx y 5xx llegan como respuestas. Los errores de transporte rechazan la promesa o pasan al primer argumento del callback.
 
+Las aserciones de `pm.expect` y `pm.response` usan Chai 6.3.0 dentro de QuickJS. También puedes usar `chai.assert` directamente. Cada fase se inicia con una instancia nueva de Chai, así que las extensiones registradas durante la preparación de la solicitud quedan limitadas a esa fase.
+
 El intérprete QuickJS usa 48 MiB, con 1,2 segundos de ejecución activa y el tiempo de espera configurado por fase. Cada fase permite 16 solicitudes secundarias, 64 temporizadores y respuestas de hasta 2 MiB cada una, con 8 MiB en total. La compatibilidad con Postman es parcial. No se admiten paquetes externos, `setInterval` ni adjuntos en `pm.sendRequest`. Los formularios con archivos se envían desde la petición principal.
 
 ## Datos y límites

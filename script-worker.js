@@ -174,6 +174,29 @@ function sandbox(input) {
   }
 }
 
+// Chai 6 usa eventos al registrar aserciones. Estas dos clases solo existen
+// en el módulo de Chai en QuickJS, sin importar el DOM ni funciones de Node.
+const chaiEvents = `
+class Event {
+  constructor(type) { this.type = type }
+}
+class EventTarget {
+  #listeners = new Map()
+  addEventListener(type, fn) {
+    if (!this.#listeners.has(type)) this.#listeners.set(type, new Set())
+    this.#listeners.get(type).add(fn)
+  }
+  removeEventListener(type, fn) {
+    this.#listeners.get(type)?.delete(fn)
+  }
+  dispatchEvent(event) {
+    const listeners = this.#listeners.get(event.type)
+    if (listeners) for (const fn of [...listeners]) fn.call(this, event)
+    return true
+  }
+}
+`
+
 const QuickJS = await getQuickJS()
 const vm = QuickJS.newContext()
 vm.runtime.setMemoryLimit(48 * 1024 * 1024)
@@ -258,8 +281,10 @@ async function drive(exchange) {
 
 let exchange
 try {
-  const chai = await readFile(new URL(import.meta.resolve('chai/chai.js')), 'utf8')
-  vm.unwrapResult(vm.evalCode(chai)).dispose()
+  const source = await readFile(new URL(import.meta.resolve('chai')), 'utf8')
+  const chai = vm.unwrapResult(vm.evalCode(chaiEvents + source, 'chai.mjs', {type:'module'}))
+  try { vm.setProp(vm.global, 'chai', chai) }
+  finally { chai.dispose() }
   exchange = vm.unwrapResult(vm.evalCode('(' + sandbox.toString() + ')(JSON.parse(' + JSON.stringify(JSON.stringify(workerData)) + '))'))
   parentPort.postMessage(await drive(exchange))
 } catch (e) {
