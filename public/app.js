@@ -601,7 +601,7 @@ const actions = {
     ${nativeUpdates?`<label class="updateChoice"><input type="checkbox" id="autoUpdates" disabled>Buscar actualizaciones al abrir CuyMan</label>
     <p>Cuando haya una versión nueva, podrás instalarla y reiniciar desde aquí.</p>`:''}
     <button type="button" class="outline" data-act="updates">Buscar actualizaciones</button><p id="updateResult" role="status"></p>
-    <p>CuyMan 0.15.0 · Código abierto bajo licencia MIT. Las colecciones y entornos se guardan en este navegador. El historial se borra al recargar.</p>`, 'Guardar', () => {
+    <p>CuyMan 0.16.0 · Código abierto bajo licencia MIT. Las colecciones y entornos se guardan en este navegador. El historial se borra al recargar.</p>`, 'Guardar', () => {
       db.timeout = $('#timeout').valueAsNumber
       const toggle=$('#autoUpdates')
       if (toggle && !toggle.disabled) nativeUpdates.postMessage(toggle.checked?'enable':'disable')

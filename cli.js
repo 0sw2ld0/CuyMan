@@ -1,20 +1,25 @@
 #!/usr/bin/env node
 import { parseArgs, stripVTControlCharacters } from 'node:util'
-import { basename } from 'node:path'
+import { basename, resolve } from 'node:path'
 import { readFile, stat } from 'node:fs/promises'
 import { startServer } from './server.js'
 import { exportCollection } from './public/model.js'
 import { single, select, describe, runCollection, asJSON, attach } from './client.js'
 
-const usage = `CuyMan · Cliente HTTP y ejecutor de colecciones Postman
+import {describeFlow,flowPort,flowSuffix,getFlow,listFlows,prepareFlow,runFlow} from './flow-client.js'
+
+const usage = `CuyMan · Cliente HTTP, flujos y colecciones Postman
 
   cuyman [request] [MÉTODO] URL [opciones]
   cuyman list colección.json
   cuyman run colección.json [-r nombre] [-e entorno.json] [--scripts]
+  cuyman flow list [--dir directorio] [--port 4177] [--json]
+  cuyman flow describe ID|NOMBRE|archivo.cuyman.flow.json
+  cuyman flow run ID|NOMBRE|archivo.cuyman.flow.json [--var K=V] [--json]
   cuyman export [MÉTODO] URL [opciones] > colección.postman_collection.json
   cuyman serve [--port 4177] [--open]
   cuyman background install|status|uninstall
-  cuyman mcp [--dir directorio] [--allow-scripts]
+  cuyman mcp [--dir directorio] [--allow-scripts] [--saved-flows] [--allow-bash]
 
   -X, --method MÉTODO      Método HTTP
   -H, --header "K: V"      Cabecera, se puede repetir
@@ -31,6 +36,9 @@ const usage = `CuyMan · Cliente HTTP y ejecutor de colecciones Postman
       --fail-fast          Detener la colección al primer fallo
   -i, --include            Incluir estado y cabeceras en la salida individual
       --json               Informe estructurado para automatizaciones
+      --allow-bash         Permitir Bash en flujos revisados (independiente de scripts)
+      --outputs            Incluir salidas de los pasos del flujo, pueden ser sensibles
+      --saved-flows        Permitir al servidor MCP leer flujos guardados (--port 4177)
   -h, --help               Mostrar esta ayuda
   -v, --version            Mostrar versión
 
@@ -41,7 +49,8 @@ const options = {
   method:{...str,short:'X'},header:{...many,short:'H'}, data:{...str,short:'d'}, form:{...many,short:'F'},
   env:{...str,short:'e'},var:many,request:{...str,short:'r'}, pre:str,test:str,scripts:bool,
   'skip-scripts':bool,timeout:str,'fail-fast':bool,include:{...bool,short:'i'},json:bool,
-  port:str,open:bool,help:{...bool,short:'h'},version:{...bool,short:'v'},dir:str,'allow-scripts':bool
+  port:str,open:bool,help:{...bool,short:'h'},version:{...bool,short:'v'},dir:str,'allow-scripts':bool,
+  'allow-bash':bool,'saved-flows':bool,outputs:bool
 }
 const clean = value => stripVTControlCharacters(String(value)).replace(/[\x00-\x1f\x7f]/g,' ')
 const json = value => console.log(JSON.stringify(value,null,2))
@@ -89,19 +98,78 @@ function printReport(report, v) {
   for (const log of report.logs) console.error(clean(log))
 }
 
+async function flowCommand(args,v) {
+  const [action,ref]=args
+  if (v.method || v.header.length || v.form.length || v.data!==undefined || v.scripts || v['skip-scripts'] ||
+      v.pre || v.test || v.request || v['fail-fast'] || v.include || v.open || v['allow-scripts'] || v['saved-flows']) {
+    throw new Error('Opción no válida para flujos. Consulta cuyman --help.')
+  }
+  const port=flowPort(v.port)
+  if (action==='list' && args.length===1) {
+    const items=await listFlows(v.dir ?? '.',port)
+    if (v.json) return json(items)
+    for (const f of items.saved) console.log(clean(`${f.id}  ${f.name} · ${f.steps} pasos${f.hasBash?' · Bash':''}`))
+    for (const file of items.files) console.log(clean(file))
+    if (!items.saved.length && !items.files.length) console.log('Sin flujos guardados ni archivos en el directorio indicado.')
+    return
+  }
+  if (!['run','describe'].includes(action) || args.length!==2 || !ref) {
+    throw new Error('Usa cuyman flow list o cuyman flow describe|run ID|NOMBRE|archivo.cuyman.flow.json.')
+  }
+  const source=await getFlow(ref,port,file=>load(resolve(v.dir ?? '.',file)))
+  const flow=prepareFlow(source,{
+    env:v.env?await load(v.env):undefined,
+    variables:Object.fromEntries(v.var.map(s=>split(s,'='))),
+    timeout:v.timeout===undefined?undefined:Number(v.timeout)
+  })
+  if (action==='describe') {
+    const info=describeFlow(flow)
+    if (v.json) return json(info)
+    console.log(clean(info.name+' · Inicio '+info.entry))
+    for (const step of info.steps) console.log(clean(`${step.id}  ${step.method || 'Bash'}  ${step.name} · Éxito → ${step.success || 'Fin'} · Error → ${step.error || 'Fin'}`))
+    if (info.missing.length) console.log(clean('Faltan variables · '+info.missing.join(', ')))
+    return
+  }
+  const controller=new AbortController()
+  const stop=()=>controller.abort()
+  process.once('SIGINT',stop)
+  try {
+    const report=await runFlow(flow,{allowBash:v['allow-bash'],includeOutput:v.outputs,signal:controller.signal})
+    if (v.json) json(report)
+    else {
+      for (const row of report.results) {
+        console.log(clean([row.state,row.method||'Bash',row.name,row.iteration && row.iteration+'/'+row.total,
+          row.status,row.ms+' ms',row.error].filter(v=>v!==undefined && v!==null).join('  ')))
+        if (row.output!==undefined) json(row.output)
+      }
+      if (report.omitted) console.log('Resultados omitidos · '+report.omitted)
+      console.log(clean(report.name+' · '+report.state+' · '+report.ms+' ms'))
+    }
+    process.exitCode=report.state==='cancelled'?130:report.ok?0:1
+  } finally { process.removeListener('SIGINT',stop) }
+}
+
 async function main() {
   const {values:v,positionals:args} = parseArgs({options,allowPositionals:true})
   if (v.version) return console.log((await load(new URL('package.json',import.meta.url))).version)
   if (v.help || !args.length || args[0] === 'help') return console.log(usage)
-  const command = ['serve','mcp','list','run','export','request','background'].includes(args[0]) ? args.shift() : 'request'
+  const command = ['serve','mcp','list','run','export','request','background','flow'].includes(args[0]) ? args.shift() : 'request'
+  if (command==='flow') return flowCommand(args,v)
+  if (['list','run'].includes(command) && args[0]?.endsWith(flowSuffix)) {
+    return flowCommand([command==='list'?'describe':'run',...args],v)
+  }
+  if (command!=='mcp' && (v['allow-bash'] || v['saved-flows'] || v.outputs)) throw new Error('Estas opciones requieren un flujo o el servidor MCP.')
   if (command==='background') {
     const {background}=await import('./background.js')
     return background(...args)
   }
   if (command === 'mcp') {
-    if (args.length) throw new Error('Uso: cuyman mcp [--dir directorio] [--allow-scripts]')
+    if (args.length) throw new Error('Uso: cuyman mcp [--dir directorio] [--allow-scripts] [--saved-flows] [--allow-bash]')
     const {startMcp} = await import('./mcp.js')
-    return startMcp(v.dir,!!v['allow-scripts'])
+    if (v.port && !v['saved-flows']) throw new Error('Para elegir el puerto de flujos usa --saved-flows.')
+    return startMcp(v.dir,!!v['allow-scripts'],{
+      port:v['saved-flows']?flowPort(v.port):undefined, allowBash:!!v['allow-bash']
+    })
   }
   if (command === 'serve') {
     if (args.length) throw new Error('Uso: cuyman serve [--port 4177] [--open]')

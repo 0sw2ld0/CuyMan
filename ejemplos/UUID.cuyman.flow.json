@@ -1,0 +1,53 @@
+{
+  "format": "cuyman.flow",
+  "version": 1,
+  "flow": {
+    "name": "UUID y eco local",
+    "entry": "uuid",
+    "timeout": 15,
+    "nodes": [
+      {
+        "id": "uuid",
+        "type": "http",
+        "x": -310,
+        "y": -140,
+        "name": "Generar UUID",
+        "success": "eco",
+        "error": "",
+        "method": "GET",
+        "url": "http://127.0.0.1:4177/api/uuid",
+        "headers": "{}",
+        "body": "",
+        "threshold": 1000,
+        "recordBody": true,
+        "slowAsError": false
+      },
+      {
+        "id": "eco",
+        "type": "http",
+        "x": 70,
+        "y": -140,
+        "name": "Consultar eco con UUID",
+        "success": "",
+        "error": "",
+        "method": "GET",
+        "url": "http://127.0.0.1:4177/api/eco?referencia={{uuid}}",
+        "headers": "{}",
+        "body": "",
+        "threshold": 1000,
+        "recordBody": true,
+        "slowAsError": false,
+        "bindings": {
+          "uuid": {
+            "from": "uuid",
+            "field": "json",
+            "path": [
+              "uuid"
+            ],
+            "encodeQuery": true
+          }
+        }
+      }
+    ]
+  }
+}

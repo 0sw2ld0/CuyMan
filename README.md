@@ -230,9 +230,11 @@ Si falta un campo en algunas filas, activa **Crear el campo donde falte** para a
 
 Para usar la edición en lote en segundo plano actualiza el agente de macOS a la versión 0.11.0 o posterior mediante `cuyman background install`.
 
-**Bash ejecuta comandos reales con los permisos de tu usuario.** Revisa las dos ramas. La ejecución local usa `/bin/bash` sin perfiles y con un entorno reducido. El directorio predeterminado es la carpeta personal. Los comandos no forman parte de MCP ni de las exportaciones Postman. Solo se permiten grafos sin ciclos y con todos los pasos conectados.
+**Bash ejecuta comandos reales con los permisos de tu usuario.** Revisa las dos ramas. La ejecución local usa `/bin/bash` sin perfiles y con un entorno reducido. El directorio predeterminado es la carpeta personal. Las exportaciones Postman excluyen los comandos. La CLI y MCP requieren autorización explícita para ejecutar flujos que contengan Bash. Solo se permiten grafos sin ciclos y con todos los pasos conectados.
 
 ## Terminal
+
+Usa el parche de seguridad más reciente de una rama LTS compatible de Node.js. En macOS, si instalaste la app en Aplicaciones, puedes usar su versión de Node en esta terminal con `export PATH="/Applications/CuyMan.app/Contents/MacOS:$PATH"`. Ejecuta `node -v` para comprobarlo. El agente de cron y el servidor MCP conservan la ruta del ejecutable con el que se registraron. Para cambiarla, vuelve a instalar el agente con `cuyman background install` y registra de nuevo el MCP con el ejecutable elegido.
 
 Después de instalar las dependencias, ejecuta `node cli.js --help`. Para tener `cuyman` en tu PATH puedes usar `npm link --ignore-scripts` en esta carpeta. Las peticiones a otras APIs funcionan sin abrir CuyMan. Para los ejemplos locales inicia `cuyman serve` y abre otra terminal en el proyecto.
 
@@ -250,9 +252,26 @@ cuyman export GET '{{baseUrl}}/uuid' > mi-api.postman_collection.json
 
 `--json` produce un informe apto para automatización. Sin esa opción, redirige la salida de una petición individual para guardar los bytes de respuesta. Un estado HTTP de 400 o superior, una prueba fallida o un error de ejecución producen el código de salida 1. Los errores de argumentos o configuración devuelven 2 y la cancelación devuelve 130. Usa `--fail-fast` para detener la colección al primer fallo.
 
+### Ejecutar flujos desde la terminal
+
+Con la app abierta en el puerto 4177 o `cuyman serve` en otra terminal, prueba el flujo que genera un UUID y se lo pasa al siguiente servicio.
+
+```sh
+cuyman flow list --dir ejemplos
+cuyman flow describe ejemplos/UUID.cuyman.flow.json
+cuyman flow run ejemplos/UUID.cuyman.flow.json --json --outputs
+```
+
+Para un flujo guardado, usa su ID o su nombre exacto si es único. Por ejemplo, `cuyman flow run "Monitor de API" --var region=lima`. El puerto predeterminado de los flujos guardados es 4177. Agrega `--port 4178` para los de VS Code. Los archivos compartidos también admiten la forma corta `cuyman run archivo.cuyman.flow.json`.
+
+- `describe` muestra los pasos, las rutas de éxito y error y las variables pendientes. Para completar valores usa `-e entorno.postman_environment.json` o repite `--var clave=valor`. Las variables explícitas tienen prioridad sobre el entorno y los valores fijos. Los enlaces a pasos anteriores y las variables automáticas se conservan.
+- `run` realiza una sola ejecución con las ramas, iteraciones, límites de concurrencia y reintentos del flujo. Puede modificar datos en los servicios de destino. Deja intactos el horario, el historial y la cola de fallidos de la app.
+- `--json` incluye estado, tiempos y resultados por paso. Si hay más de 500 registros conserva los 250 primeros y los 250 últimos. `--outputs` agrega cuerpos HTTP y salida estándar de Bash cuando el paso permite registrarlos. Puede incluir datos sensibles y se limita a 131 072 caracteres en total.
+- Si alguna rama contiene Bash, revisa los comandos en el archivo o en el editor antes de añadir `--allow-bash`. La opción `--scripts` para Postman es independiente.
+
 ## MCP para Codex y otros clientes
 
-`cuyman mcp` inicia un servidor local por entrada y salida estándar. Lee los JSON de `ejemplos` por defecto. Para registrar únicamente las colecciones de ejemplo en Codex, desde la raíz del proyecto y tras revisar sus scripts, ejecuta lo siguiente.
+`cuyman mcp` inicia un servidor local por entrada y salida estándar. Lee los JSON de `ejemplos` por defecto. Para registrar solo el catálogo de ejemplos en Codex, desde la raíz del proyecto y tras revisar sus scripts, ejecuta lo siguiente.
 
 ```sh
 codex mcp add cuyman -- "$(command -v node)" "$PWD/cli.js" mcp --dir "$PWD/ejemplos" --allow-scripts
@@ -263,13 +282,20 @@ Para otros clientes usa el ejecutable `node` y los argumentos `["/ruta/CuyMan/cl
 
 | Herramienta | Función |
 | --- | --- |
-| `cuyman_list` | Lista colecciones y entornos disponibles |
+| `cuyman_list` | Lista colecciones, entornos y archivos de flujo disponibles |
 | `cuyman_describe` | Muestra nombres, métodos y número de scripts |
 | `cuyman_request` | Envía una petición con cabeceras, variables y cuerpo o formulario |
 | `cuyman_run` | Ejecuta una solicitud por nombre o la colección en orden |
 | `cuyman_export_postman` | Devuelve JSON v2.1 sin enviar la solicitud |
+| `cuyman_list_flows` | Lista los archivos compartidos y, con permiso, los flujos guardados |
+| `cuyman_describe_flow` | Muestra pasos, conexiones y variables pendientes sin ejecutar |
+| `cuyman_run_flow` | Ejecuta el flujo una vez y devuelve el informe por paso |
 
-El servidor lee solo archivos regulares `.postman_collection.json` y `.postman_environment.json` del directorio configurado. Los adjuntos MCP llegan en `form` con `key`, `filename` y `base64`. Los scripts de una colección requieren `--allow-scripts` en el servidor y `scripts: true` en la llamada. Usa `scripts: false` para omitirlos. Tanto los scripts como las solicitudes pueden contactar servicios de tu red. Las respuestas y registros pueden contener secretos. El límite combinado de los cuerpos devueltos a MCP es de 131 072 caracteres por ejecución.
+Por defecto, MCP solo admite flujos del directorio configurado. Para probarlo, llama a `cuyman_run_flow` con `{"flow":"UUID.cuyman.flow.json","includeOutput":true}`. Puedes indicar `variables`, `environment` y `timeout` en segundos. La salida de los servicios se omite por defecto.
+
+Para dar acceso a los flujos guardados, agrega `--saved-flows` al comando del servidor. Usa `--saved-flows --port 4178` para los de VS Code. Esto permite ejecutar flujos con sus valores locales. Bash requiere tanto `--allow-bash` al iniciar el servidor como `"bash":true` en cada llamada. Habilítalo únicamente con catálogos y clientes de confianza. Reinicia la conexión MCP tras actualizar el servidor o cambiar los permisos.
+
+El catálogo admite archivos regulares `.postman_collection.json`, `.postman_environment.json` y `.cuyman.flow.json` del directorio configurado. Los adjuntos MCP llegan en `form` con `key`, `filename` y `base64`. Los scripts de una colección requieren `--allow-scripts` en el servidor y `scripts: true` en la llamada. Usa `scripts: false` para omitirlos. Tanto los scripts como las solicitudes pueden contactar servicios de tu red. Las respuestas y registros pueden contener secretos. El límite combinado de los cuerpos devueltos a MCP es de 131 072 caracteres por ejecución.
 
 ## Visual Studio Code para Mac
 
@@ -289,6 +315,7 @@ El [plugin](vscode/README.md) incluye su propio servidor en el puerto local 4178
 | --- | --- |
 | [Usuarios](ejemplos/Usuarios.postman_collection.json) | Consultas y cambios de usuarios ficticios |
 | [Pruebas HTTP](ejemplos/Pruebas.postman_collection.json) | Archivos, scripts, pruebas de respuesta y eco HTTP |
+| [UUID y eco local](ejemplos/UUID.cuyman.flow.json) | Flujo HTTP de dos pasos para la app, la CLI y MCP |
 | [Entorno Local](ejemplos/Local.postman_environment.json) | `baseUrl` del servicio local de CuyMan |
 
 Los archivos de colección siguen el [esquema Postman v2.1](https://schema.postman.com/collection/json/v2.1.0/draft-07/collection.json). Se conservan rutas de carpetas, eventos de scripts, variables, parámetros, cabeceras, cuerpos raw y form-data, referencias Basic y Bearer. La autorización heredada se aplica a cada solicitud importada. Se omiten ejemplos de respuesta, descripciones, carpetas vacías y otros tipos de autenticación o cuerpo. Conserva el original para esos casos.
@@ -366,7 +393,7 @@ Las pruebas usan `node:test` y un puerto temporal local. El empaquetado usa Pyth
 | Código | Función |
 | --- | --- |
 | `server.js`, `http.js`, `demo.js` | Cliente HTTP y API de prueba |
-| `cli.js`, `mcp.js`, `client.js` | Terminal, servidor MCP y ejecución compartida |
+| `cli.js`, `mcp.js`, `client.js`, `flow-client.js` | Terminal, servidor MCP y ejecución compartida |
 | `workflows.js`, `public/flows.js` | Programador, historial, avisos y canvas |
 | `scheduler.js`, `background.js`, `public/flow-vars.js` | Agente de macOS y dependencias de variables |
 | `public/flow-json.js` | Pruebas individuales, explorador JSON y selección de campos |

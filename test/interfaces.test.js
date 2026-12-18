@@ -7,6 +7,9 @@ import {fileURLToPath} from 'node:url'
 import {Client} from '@modelcontextprotocol/sdk/client/index.js'
 import {StdioClientTransport} from '@modelcontextprotocol/sdk/client/stdio.js'
 import {createServer} from '../server.js'
+import {mkdtemp,writeFile,mkdir,symlink,readFile} from 'node:fs/promises'
+import {tmpdir} from 'node:os'
+import {join} from 'node:path'
 
 const app = createServer()
 const cli = fileURLToPath(new URL('../cli.js',import.meta.url))
@@ -73,4 +76,86 @@ test('MCP deniega rutas externas y scripts sin habilitación',async t=>{
   assert.ok((await call('describe',{collection:'../'+collection})).isError)
   assert.ok((await call('run',{collection,request,scripts:true})).isError)
   assert.ok((await call('run',{collection,request})).isError)
+})
+
+async function fixture() {
+  const dir=await mkdtemp(join(tmpdir(),'cuyman-cli-'))
+  const file='Prueba.cuyman.flow.json'
+  const doc=JSON.parse(await readFile('ejemplos/UUID.cuyman.flow.json','utf8'))
+  for (const n of doc.flow.nodes) n.url=n.url.replace('http://127.0.0.1:4177/api','{{baseUrl}}')
+  const save=()=>writeFile(join(dir,file),JSON.stringify(doc))
+  await save()
+  return {dir,file,doc,save}
+}
+test('CLI y MCP ejecutan el mismo flujo manual con variables, respuestas enlazadas y salidas opcionales',async t=>{
+  const {dir,file}=await fixture()
+  await writeFile(join(dir,environment),JSON.stringify({name:'test',values:[{key:'baseUrl',value:'http://example.invalid'}]}))
+  const path=join(dir,file)
+  const info=JSON.parse((await run('flow','describe',path,'--json')).stdout)
+  assert.deepEqual(info.missing,['baseUrl'])
+  const args=['--var','baseUrl='+baseUrl,'--var','uuid=no-reemplazar','-e',join(dir,environment),'--json']
+  const report=JSON.parse((await run('flow','run',path,...args,'--outputs')).stdout)
+  assert.equal(report.counts.success,2)
+  assert.equal(report.results[1].output.parametros[0][1],report.results[0].output.uuid)
+  assert.equal(JSON.parse((await run('run',path,...args)).stdout).results[0].output,undefined)
+  const call=await connect(t,'--dir',dir)
+  assert.deepEqual(value(await call('list_flows')).files,[file])
+  assert.equal(value(await call('describe_flow',{flow:file})).steps.length,2)
+  assert.ok((await call('run_flow',{flow:file})).isError)
+  const options={flow:file,environment,variables:{baseUrl}}
+  const hidden=value(await call('run_flow',options))
+  assert.equal(hidden.results[0].output,undefined)
+  const data=value(await call('run_flow',{...options,includeOutput:true}))
+  assert.equal(data.results[1].output.parametros[0][1],data.results[0].output.uuid)
+  assert.equal(data.state,'success')
+})
+test('un error HTTP sigue su ruta y produce el código de salida 1 e isError en MCP',async t=>{
+  const {dir,file,doc,save}=await fixture()
+  const [a,b]=doc.flow.nodes
+  a.url=baseUrl+'/usuarios/999'
+  a.error=b.id
+  a.success=''
+  b.url=baseUrl+'/eco?status={{previousStatus}}'
+  await save()
+  await assert.rejects(run('flow','run',join(dir,file),'--json'),e=>e.code===1 && JSON.parse(e.stdout).counts.error===1)
+  const call=await connect(t,'--dir',dir)
+  const reply=await call('run_flow',{flow:file,includeOutput:true})
+  assert.equal(reply.isError,true)
+  const report=JSON.parse(reply.content[0].text)
+  assert.equal(report.results[0].status,404)
+  assert.equal(report.results[1].output.parametros[0][1],'404')
+})
+test('los flujos MCP rechazan enlaces, rutas externas, acceso privado y Bash sin ambos permisos',async t=>{
+  const {dir,file,doc,save}=await fixture()
+  doc.flow.nodes=[{type:'bash',id:doc.flow.entry,x:-2,y:3,command:'printf ok',name:'Prueba'}]
+  await save()
+  const link='link.cuyman.flow.json'
+  await symlink(join(dir,file),join(dir,link))
+  await assert.rejects(run('flow','run',join(dir,file),'--json'),e=>e.code===2 && e.stdout.includes('--allow-bash'))
+  assert.equal(JSON.parse((await run('flow','run',join(dir,file),'--allow-bash','--json','--outputs')).stdout).results[0].output,'ok')
+  const restricted=await connect(t,'--dir',dir,'--allow-scripts')
+  for (const ref of ['../'+file,link,'privado',file]) assert.ok((await restricted('run_flow',{flow:ref,bash:true})).isError)
+  const call=await connect(t,'--dir',dir,'--allow-bash')
+  assert.ok((await call('run_flow',{flow:file})).isError)
+  assert.equal(value(await call('run_flow',{flow:file,bash:true})).ok,true)
+})
+test('los flujos guardados se leen por nombre o ID sin sobrescribir cron, estado ni historial',async t=>{
+  const {dir,doc}=await fixture()
+  const flow={...doc.flow,id:'guardado',enabled:true,zone:'America/Lima',cron:'* * * * *',mac:true}
+  const file=join(dir,'.cuyman','flows-4178.json')
+  const original=JSON.stringify({flows:[flow],events:[{secret:'no-mostrar'}]})
+  await mkdir(join(dir,'.cuyman'))
+  await writeFile(file,original)
+  const env={...process.env,HOME:dir}
+  const local=(...args)=>promisify(execFile)(process.execPath,[cli,'flow',...args,'--port','4178','--json'],{env})
+  assert.equal(JSON.parse((await local('list')).stdout).saved[0].id,flow.id)
+  assert.equal(JSON.parse((await local('run',flow.name,'--var','baseUrl='+baseUrl)).stdout).ok,true)
+  const client=new Client({name:'test',version:'1'})
+  await client.connect(new StdioClientTransport({command:process.execPath,args:[cli,'mcp','--saved-flows','--port','4178'],env:{HOME:dir}}))
+  t.after(()=>client.close())
+  const report=value(await client.callTool({name:'cuyman_run_flow',arguments:{flow:flow.id,variables:{baseUrl}}}))
+  assert.equal(report.ok,true)
+  assert.equal(await readFile(file,'utf8'),original)
+  await writeFile(file,JSON.stringify({flows:[flow,{...flow,id:'repetido'}]}))
+  await assert.rejects(local('run',flow.name),e=>e.code===2 && e.stdout.includes('ambiguo'))
 })
