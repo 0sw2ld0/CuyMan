@@ -1,0 +1,55 @@
+name: Seguridad de CuyMan
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "17 12 * * *" # 07:17 en Lima
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  npm:
+    name: Dependencias npm y pruebas
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22.x"
+          package-manager-cache: false
+      - run: npm audit --include=dev --audit-level=low
+      - run: npm ci --include=dev --ignore-scripts --no-fund --no-audit
+      - run: npm test
+
+  runtime:
+    name: Node.js incluido en macOS
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22.x"
+          package-manager-cache: false
+      - run: npm ci --include=dev --ignore-scripts --no-fund --no-audit
+      - name: Comprobar CVE, parches y soporte de Node.js
+        id: check
+        run: node tools/audit-node.js "$RUNNER_TEMP/node.sarif"
+      - name: Publicar alertas en GitHub Security
+        if: ${{ !cancelled() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && steps.check.outputs.complete == 'true' }}
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          sarif_file: ${{ runner.temp }}/node.sarif
+          category: cuyman-node-macos

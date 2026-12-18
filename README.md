@@ -4,6 +4,8 @@ Cliente HTTP local en español para probar APIs, subir archivos e intercambiar c
 
 ![CuyMan con una respuesta de la API de ejemplo](docs/cuyman.png)
 
+[![Seguridad de CuyMan](https://github.com/0sw2ld0/CuyMan/actions/workflows/security.yml/badge.svg)](https://github.com/0sw2ld0/CuyMan/actions/workflows/security.yml)
+
 ## Descargar para Mac
 
 [**Descargar CuyMan.dmg**](https://github.com/0sw2ld0/CuyMan/releases/latest/download/CuyMan.dmg) · [SHA-256](https://github.com/0sw2ld0/CuyMan/releases/latest/download/CuyMan.dmg.sha256) · [Versiones](https://github.com/0sw2ld0/CuyMan/releases)
@@ -231,6 +233,25 @@ Si falta un campo en algunas filas, activa **Crear el campo donde falte** para a
 Para usar la edición en lote en segundo plano actualiza el agente de macOS a la versión 0.11.0 o posterior mediante `cuyman background install`.
 
 **Bash ejecuta comandos reales con los permisos de tu usuario.** Revisa las dos ramas. La ejecución local usa `/bin/bash` sin perfiles y con un entorno reducido. El directorio predeterminado es la carpeta personal. Las exportaciones Postman excluyen los comandos. La CLI y MCP requieren autorización explícita para ejecutar flujos que contengan Bash. Solo se permiten grafos sin ciclos y con todos los pasos conectados.
+
+## Auditorías de seguridad
+
+[GitHub Actions](https://github.com/0sw2ld0/CuyMan/actions/workflows/security.yml) ejecuta los controles a diario a las 07:17 de Lima, con cada envío a `main`, en las propuestas de cambio y bajo demanda con **Run workflow**.
+
+- **Paquetes npm.** El análisis incluye el árbol de producción y desarrollo del archivo de bloqueo. Una vulnerabilidad desde gravedad baja hace fallar el control. También se ejecuta la suite de pruebas.
+- **Node.js para macOS.** El control lee la versión de [macos/build.sh](macos/build.sh) y comprueba los [avisos de Node.js](https://github.com/nodejs/security-wg/blob/main/vuln/core/index.json), los [parches de seguridad de la rama](https://nodejs.org/dist/index.json) y el [fin de soporte](https://github.com/nodejs/Release/blob/main/schedule.json). No inspecciona el Node instalado por cada usuario ni el de VS Code. Los resultados de `main` se publican en [Code scanning](https://github.com/0sw2ld0/CuyMan/security/code-scanning). Si falla una fuente, el control falla y las alertas anteriores se conservan.
+- **Dependabot.** Consulta [las alertas del repositorio](https://github.com/0sw2ld0/CuyMan/security/dependabot). Las correcciones de seguridad y las actualizaciones semanales de npm y GitHub Actions se proponen para revisión. No hay fusión automática.
+
+Para reproducir las comprobaciones desde la raíz usa una versión actualizada de Node.js y ejecuta lo siguiente.
+
+```sh
+npm ci --ignore-scripts
+npm audit --include=dev --audit-level=low
+npm run audit:node
+npm test
+```
+
+Si aparece una alerta de Node.js, sigue la [guía de compilación para macOS](macos/README.md#compilar) para actualizar la versión y la suma SHA-256. Repite la auditoría antes de distribuir una nueva compilación.
 
 ## Terminal
 

@@ -11,6 +11,7 @@
     "start": "node server.js",
     "mcp": "node cli.js mcp",
     "test": "node --test",
+    "audit:node": "node tools/audit-node.js",
     "vsix": "python3 tools/package-vsix.py",
     "cli": "node cli.js"
   },
@@ -23,5 +24,8 @@
   },
   "bin": {
     "cuyman": "cli.js"
+  },
+  "devDependencies": {
+    "semver": "7.8.6"
   }
 }
