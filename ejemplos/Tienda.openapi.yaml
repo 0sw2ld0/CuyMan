@@ -1,0 +1,38 @@
+openapi: 3.0.3
+info:
+  title: Tienda de Cuyturo
+  version: 1.0.0
+servers:
+  - url: http://127.0.0.1:49180
+paths:
+  /productos/{id}:
+    get:
+      tags: [Catálogo]
+      summary: Consultar producto
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: {type: integer, example: 1}
+      responses:
+        '200': {description: Producto encontrado}
+  /pedidos:
+    post:
+      tags: [Ventas]
+      summary: Crear pedido
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Pedido'
+      responses:
+        '201': {description: Pedido creado}
+        '503': {description: Servicio en mantenimiento}
+components:
+  schemas:
+    Pedido:
+      type: object
+      properties:
+        producto: {type: integer, example: 1}
+        cantidad: {type: integer, example: 2}

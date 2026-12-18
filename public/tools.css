@@ -1,0 +1,54 @@
+dialog:has(.wideTool) {width:min(880px,95vw)}
+dialog:has(.toolStack) {max-height:90dvh;overflow:auto}
+.toolStack {display:grid;grid-template-columns:minmax(0,1fr);gap:15px;min-width:0}
+.toolStack .toolLine,.toolEnd,.secretRow,.envChoices {display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.toolEnd {justify-content:flex-end}
+.toolLine label:not(.toolCheck),.secretRow>div,.toolLine strong {flex:1;min-width:115px;overflow-wrap:anywhere}
+.toolSplit {display:grid;grid-template-columns:minmax(160px,30%) minmax(0,1fr);gap:18px}
+.toolSplit>div:first-child {border-right:1px solid var(--line);padding-right:14px}
+.toolStack .toolCheck {display:flex;align-items:center;gap:8px;overflow-wrap:anywhere;cursor:pointer;border-radius:7px;padding:7px 9px}
+.toolStack .toolCheck input {width:16px;flex:none;margin:0;accent-color:var(--accent)}
+.toolStack .toolCheck:hover {background:var(--hover)}
+.toolStack .selectedTool,.envChoices .toolCheck:has(:checked) {background:var(--tint);color:var(--purple)}
+.envChoices .toolCheck {background:var(--side)}
+.toolStack button {padding:8px 12px;font-size:13px}
+.toolStack button:disabled {opacity:.5;cursor:default}
+.toolStack pre,.toolStack textarea,#mockHits,.toolEndpoint {font:12px/1.6 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere;max-height:230px;overflow:auto}
+.toolStack pre,#mockHits,.toolEndpoint {padding:12px;background:var(--side);border-radius:8px}
+.toolStack summary {font-size:13px;padding:9px 0;cursor:pointer;color:var(--purple);overflow-wrap:anywhere}
+.toolStack small,.specList small {font-size:12px;color:var(--muted);display:block;overflow-wrap:anywhere}
+.secretRow,.specList>div {padding:10px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+.specList,#debugNodes,#mockRoutes {max-height:37dvh;overflow:auto}
+#mockRoutes button {width:100%;display:block;text-align:left;overflow-wrap:anywhere;margin-bottom:5px}
+#mockRoutes b {font-size:11px;color:var(--purple)}
+#mockAddress,#debugState {font-weight:600;color:var(--purple);overflow-wrap:anywhere}
+#mockBox #mockPort {max-width:108px}
+#mockMethod {max-width:140px}
+#mockBody {min-height:145px;width:100%;resize:vertical}
+#mockHits {max-height:100px;margin-top:-10px}
+#debugNodes {margin-top:9px}
+#debugNodes input {accent-color:var(--red)}
+#debugTrace {max-height:32dvh;overflow:auto}
+#debugInfo:empty,#debugTrace:empty,#cmpResults:empty {display:none}
+.wfHandle .breakpoint {padding:0;min-width:18px;justify-content:center;color:var(--border);font-size:16px}
+.wfHandle .breakpoint.marked,.wfHandle .breakpoint:hover {color:var(--red)}
+#cmpProgress {color:var(--mid);font-size:13px}
+.compareResult {border:1px solid var(--line);border-radius:10px;padding:14px;margin-top:10px}
+.compareResult .toolLine {font-size:13px}
+.compareResult b {color:var(--purple);font-size:12px;background:var(--tint);padding:4px 8px;border-radius:6px}
+.compareResult table {table-layout:fixed;border-collapse:collapse;width:100%;font-size:12px}
+.compareResult td,.compareResult th {padding:8px;vertical-align:top;overflow-wrap:anywhere;text-align:left;border:1px solid var(--line);white-space:pre-wrap}
+.compareResult td {font-family:var(--mono)}
+.compareResult td:nth-child(2) {background:color-mix(in srgb,var(--red) 7%,transparent)}
+.compareResult td:nth-child(3) {background:var(--mint)}
+#vaultBox label {min-width:0}
+.auth:has([data-act=vault]) {flex-wrap:wrap}
+@media(max-width:1150px){header>button[data-act] span,#wfHint:not(.linking){display:none}}
+@media(max-width:720px){
+  .toolSplit {grid-template-columns:minmax(0,1fr)}
+  .toolSplit>div:first-child {border:none;padding:0}
+  .wfTools {flex-wrap:wrap}
+  #debugNodes,#mockRoutes {max-height:120px}
+  .toolLine {gap:6px}
+  .toolStack button {padding:7px 9px}
+}

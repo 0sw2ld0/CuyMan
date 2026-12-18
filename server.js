@@ -1,4 +1,7 @@
 import http from 'node:http'
+import {debuggerSession} from './debug.js'
+import {mockServer} from './mock.js'
+import {openApi} from './openapi.js'
 import {shareFlow} from './flow-share.js'
 import {checkUpdates} from './updates.js'
 import { randomBytes } from 'node:crypto'
@@ -14,6 +17,7 @@ export { send } from './http.js'
 
 const MiB = 1024 * 1024
 const assets = new Map(Object.entries({
+   'tools.js':'text/javascript','tools.css':'text/css','diff.js':'text/javascript',
   'index.html': 'text/html', 'app.js': 'text/javascript', 'model.js': 'text/javascript',
   'icons.js': 'text/javascript', 'style.css': 'text/css', 'icon.png': 'image/png',
   'transport.js': 'text/javascript', 'runner.js': 'text/javascript',
@@ -21,7 +25,8 @@ const assets = new Map(Object.entries({
   'retry-editor.js':'text/javascript', 'retry-bulk.js':'text/javascript'
 }))
 
-export function createServer({ embedKey, workflowOptions, syncVSCode=false, extensions=extensionManager() } = {}) {
+export function createServer({ embedKey, workflowOptions, vault, syncVSCode=false, extensions=extensionManager() } = {}) {
+  const debug=debuggerSession(), mock=mockServer()
   let extensionUpdate
   const token = randomBytes(32).toString('hex')
   const demo = createDemo()
@@ -42,10 +47,20 @@ export function createServer({ embedKey, workflowOptions, syncVSCode=false, exte
         return reply(403, { error: 'Origen inválido' })
       }
       const url = new URL(req.url, origin)
-      if (['/send','/scripts','/install-vscode','/vscode-status','/flows','/updates'].includes(url.pathname) && req.method === 'POST') {
+      if (['/mock','/debug','/openapi','/send','/scripts','/install-vscode','/vscode-status','/flows','/updates'].includes(url.pathname) && req.method === 'POST') {
         const binary = url.pathname === '/send' && req.headers['content-type'] === 'application/octet-stream'
         if (req.headers.origin !== origin || req.headers['x-cuyman'] !== token || (!binary && req.headers['content-type'] !== 'application/json')) {
           return reply(403, { error: 'Sesión inválida. Recarga CuyMan.' })
+        }
+        if (url.pathname==='/openapi') {
+          const {text}=JSON.parse(await readBody(req,12*MiB))
+          if (typeof text!=='string'||Buffer.byteLength(text)>5*MiB) throw Error('El documento supera 5 MiB.')
+          return reply(200,openApi(text))
+        }
+        if (url.pathname==='/debug'||url.pathname==='/mock') {
+          if (req.headers['sec-fetch-site']!=='same-origin') return reply(403,{error:'Abre CuyMan para usar esta herramienta.'})
+          const cmd=JSON.parse(await readBody(req,5*MiB))
+          return reply(200,url.pathname==='/debug'?debug.handle(cmd):await mock.handle(cmd))
         }
         if (url.pathname === '/updates') return reply(200,await checkUpdates())
         if (url.pathname === '/flows') {
@@ -75,6 +90,7 @@ export function createServer({ embedKey, workflowOptions, syncVSCode=false, exte
         const controller = new AbortController()
         res.on('close', () => controller.abort())
         if (script) return reply(200, await runScripts(input, controller.signal))
+        if (input.vault && vault) return reply(200,await vault.authorizedSend(input,controller.signal))
         return reply(200, await send(input, controller.signal))
       }
       if (url.pathname.startsWith('/api/')) {
@@ -114,7 +130,7 @@ export function createServer({ embedKey, workflowOptions, syncVSCode=false, exte
       extensionUpdate=extensions.sync().catch(()=>({state:'failed'}))
     }
   })
-  server.stopFlows = () => scheduler?.close()
+  server.stopFlows = () => { debug.stop(); mock.close(); scheduler?.close() }
   server.on('close',server.stopFlows)
   return server
 }

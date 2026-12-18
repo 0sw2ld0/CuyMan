@@ -25,6 +25,7 @@ final class Desktop: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigation
         window.setFrameAutosaveName("CuyMan")
         let config = WKWebViewConfiguration()
         config.userContentController.addScriptMessageHandler(updates, contentWorld: .page, name: "cuymanUpdates")
+        config.userContentController.addScriptMessageHandler(Vault(pipe:control.fileHandleForWriting), contentWorld: .page, name:"cuymanVault")
         web = WKWebView(frame: size, configuration: config)
         web.uiDelegate = self
         web.navigationDelegate = self

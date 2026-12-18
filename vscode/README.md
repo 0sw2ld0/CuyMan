@@ -4,6 +4,8 @@ Instala el paquete desde **VS Code** en CuyMan para Mac o usa **Extensiones → 
 
 Desde CuyMan 0.17.0, la app de Mac actualiza automáticamente esta extensión al abrir una versión nueva si ya está instalada en el perfil predeterminado de Visual Studio Code. Si estabas usando VS Code, guarda tu trabajo y recarga la ventana. En perfiles personalizados instala el VSIX desde el perfil correspondiente.
 
+En **Importar → OpenAPI / Swagger** puedes crear colecciones desde JSON o YAML. Usa **Mock** para probar una API local y **Comparar** para contrastar una solicitud en varios entornos. En **Flujos → Depurar**, pulsa el punto de interrupción del paso y avanza con **Paso a paso** o **Continuar**. Las credenciales de la bóveda de macOS se usan desde la app de Mac.
+
 La extensión incluye el servidor y las dependencias. Usa el puerto local 4178. Mantiene sus datos separados de la versión de navegador. Usa archivos JSON de Postman para intercambiar colecciones y entornos. Revisa los scripts importados y vuelve a seleccionar los archivos antes de enviar.
 
 En **Flujos**, selecciona un paso para ver sus variables y elegir de dónde se obtienen. Si instalaste el agente de CuyMan para macOS con `cuyman background install`, el cron del puerto 4178 sigue activo al cerrar VS Code. Compruébalo en la barra de estado de Flujos.

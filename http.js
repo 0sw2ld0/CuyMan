@@ -17,7 +17,8 @@ export async function readBody(stream, limit) {
 }
 
 // Una sola petición. No reenviar credenciales ni cuerpos a una redirección.
-export async function send({ method, url, headers, body, timeout }, signal, limit = 8 * MiB) {
+export async function send({ method, url, headers, body, timeout, vault }, signal, limit = 8 * MiB) {
+  if (vault) throw Error('Usa el Llavero desde la app de CuyMan para Mac.')
   const target = new URL(url)
   if (!['http:', 'https:'].includes(target.protocol) || target.username || target.password) {
     throw new Error('Usa HTTP o HTTPS y coloca las credenciales en Autorización.')

@@ -51,6 +51,41 @@ Abre [CuyMan en tu navegador](http://127.0.0.1:4177). Detén el servidor con Ctr
 
 Selecciona **API de usuarios → Listar usuarios**, cambia `limite` a `2` y pulsa **Enviar**. El servicio local tiene datos de prueba que se reinician al cerrar el servidor. La primera vista sin datos guardados envía únicamente el GET de demostración local. Para probar tu API, pulsa **+**, introduce la URL, configura la solicitud y pulsa **Guardar**.
 
+## Herramientas de prueba
+
+### Llavero de macOS
+
+En la app de Mac abre **Autorización**, elige **Bearer Token** o **Basic Auth** y pulsa **Llavero**. Indica un nombre, el origen permitido y el token o contraseña. En Basic escribe también el usuario en la solicitud. La bóveda acepta orígenes HTTPS y servidores HTTP locales. El esquema, el host y el puerto deben coincidir.
+
+- **Guardar y usar** vincula el secreto a la solicitud. Para renovar el valor, usa el mismo nombre y origen y confirma el reemplazo. Para eliminarlo, pulsa **Eliminar** y confirma.
+- La colección conserva una referencia como `{{vault:token-qa}}`. El Llavero entrega el valor al servidor de la app con un permiso de un solo uso. Los scripts previos y el cURL generado no reciben la credencial. El servidor de destino sí la recibe. Revisa siempre la URL, las respuestas y los scripts de servicios ajenos.
+- Las referencias se resuelven al enviar solicitudes en la app de Mac, también desde el comparador. El navegador, VS Code, los flujos, la CLI y MCP no tienen acceso a esta bóveda. Una credencial escrita directamente en un campo diferente puede quedar en texto plano.
+
+### Comparar entornos
+
+Configura al menos dos entornos en **Gestionar entornos**. Por ejemplo, usa `{{baseUrl}}/usuarios/1` con un servidor diferente en cada entorno. Pulsa **Comparar** y marca de dos a ocho entornos. El primero marcado en la lista sirve de referencia. Verás el estado HTTP, el tiempo, el tamaño y los campos añadidos, eliminados o modificados en cada respuesta. Los arrays se comparan por posición y el orden de las claves de un objeto se ignora.
+
+Cada envío es real. Si la solicitud puede modificar datos o usa scripts activos, confirma antes de ejecutarla. Las variables de los scripts se aíslan por entorno y sus cambios no se guardan. **Cancelar** interrumpe los envíos pendientes. La tabla muestra hasta 250 diferencias por comparación y acorta los valores extensos.
+
+### OpenAPI y Swagger
+
+Abre **Importar → OpenAPI / Swagger**, selecciona un archivo local JSON o YAML de hasta 5 MiB y revisa los servidores y las operaciones. Antes de importar puedes corregir la dirección de cada servidor. Para probarlo, descarga [este ejemplo YAML](ejemplos/Tienda.openapi.yaml). El ejemplo necesita el servidor simulado del apartado siguiente.
+
+CuyMan convierte Swagger 2.0 y OpenAPI 3.x en colecciones de hasta 1000 solicitudes. Incluye métodos compatibles, rutas, etiquetas, parámetros, cabeceras y ejemplos de cuerpos o formularios. Resuelve referencias internas y omite las remotas. La conversión es parcial. Revisa las variantes de esquema, la autorización, los campos opcionales y los archivos antes de enviar. Las variables `openapiBaseUrl` y siguientes almacenan los servidores de la colección.
+
+### Servidor simulado
+
+Pulsa **Mock** para configurar respuestas JSON o de texto. Define método, ruta, estado y demora. Para probar la colección de ejemplo usa el puerto 49180 y crea estas dos rutas.
+
+| Método | Ruta | Estado | Demora en ms | Cuerpo JSON |
+| --- | --- | --- | --- | --- |
+| GET | `/productos/:id` | 200 | 120 | `{"id":1,"nombre":"Alfalfa","stock":12}` |
+| POST | `/pedidos` | 503 | 800 | `{"error":"Servicio en mantenimiento"}` |
+
+Pulsa **Iniciar servidor**. Si el puerto está ocupado, elige 0 y copia la dirección asignada al importar la colección. **Crear solicitud** abre una pestaña sin enviar nada. **Actualizar** muestra las últimas 20 llamadas por ruta y estado. Para cambiar una respuesta, edítala y pulsa **Aplicar cambios**.
+
+El servidor escucha en `127.0.0.1` y acepta solicitudes de procesos locales. No uses datos sensibles en las respuestas. La configuración es temporal y admite hasta 100 rutas con 1 MiB por respuesta. **Detener** cierra el puerto. Al salir de CuyMan se descartan los datos del simulador.
+
 ## Importar cURL
 
 Pega un comando en la barra de URL o elige **Importar → Pegar cURL**. Revisa el resumen y pulsa **Abrir solicitud**. Se crea una pestaña editable. Para enviar la solicitud pulsa **Enviar**.
@@ -118,6 +153,15 @@ Suelta en el fondo para crear un **Servicio HTTP** o una **Tarea Bash** ya conec
 ### Deshacer y rehacer
 
 Usa los botones de flecha del canvas o **⌘Z** y **⇧⌘Z** en Mac. También funcionan **Ctrl+Z** y **Ctrl+Y**. Dentro de los campos de texto se conserva la edición nativa. Cada arrastre cuenta como un cambio. El historial de edición mantiene hasta 60 estados en memoria y se reinicia al cambiar de flujo o recargar. Deshacer una edición no revierte solicitudes o comandos ya ejecutados.
+
+### Depurar un flujo
+
+En **Flujos**, marca el punto junto al método HTTP o Bash de los pasos donde quieras detenerte. Abre **Depurar** y revisa las ramas y los comandos antes de iniciar. Los puntos también se pueden cambiar desde el depurador y se conservan durante la sesión de edición.
+
+- La ejecución se pausa antes del primer paso. **Paso a paso** ejecuta el paso actual y pausa antes del siguiente. **Continuar** avanza hasta otro punto de interrupción o el final. **Detener** y cerrar el diálogo cancelan la sesión.
+- Inspecciona las variables de entrada, el estado, la salida y la duración de los últimos pasos. Las claves sensibles conocidas aparecen ocultas. La vista recorta las salidas a 4096 caracteres y conserva los últimos 80 resultados en memoria.
+- Una lista se procesa como un paso con su concurrencia y reintentos habituales. Se muestran las entradas de los diez primeros elementos. Las pausas no consumen el tiempo de espera del paso.
+- El depurador ejecuta una copia temporal sin modificar el horario ni el historial del cron. Las peticiones y comandos son reales. Si hay un cron activo, seguirá funcionando de manera independiente.
 
 ### Ejecutar desde un paso
 

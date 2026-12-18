@@ -1,3 +1,4 @@
+import {authorize,vaultDialog,compareDialog,mockDialog,toolRequest} from './tools.js'
 import { activeScripts, scriptInput, applyScript, assign } from './runner.js'
 import {curlDialog} from './curl-import.js'
 import {draftStore} from './flow-edit.js'
@@ -108,7 +109,7 @@ function dialog(title, contents, label, submit) {
     </form>`
   $('#dialogForm').onsubmit = event => {
     event.preventDefault()
-    try { if (submit?.() !== false) modal.close() } catch (e) { notify(e.message) }
+    try { if (label && submit?.() !== false) modal.close() } catch (e) { notify(e.message) }
   }
   if (!modal.open) modal.showModal()
 }
@@ -208,6 +209,7 @@ function render() {
   const r = active.r
   $('#crumb').innerHTML = `<div class="breadcrumb">${icon('folder', 18)}<span class="clip">${esc(collection(active.group)?.name || 'Sin colección')}</span>
     ${icon('right', 14)}<strong class="clip">${esc(r.name)}</strong></div><div class="grow"></div>
+    <button data-act="compare" title="Comparar entornos" aria-label="Comparar entornos">${icon('layers')}<span>Comparar</span></button>
     <button data-act="pasteCurl" title="Importar cURL">${icon('download')}<span>Importar cURL</span></button>
     <button data-act="code" title="Generar cURL">${icon('code')}<span>cURL</span></button>
     <button class="outline" data-act="save" title="Guardar solicitud">${icon('save')}Guardar</button>`
@@ -298,8 +300,8 @@ function renderInputs() {
   } else {
     el.innerHTML = `<div class="auth"><select id="auth" aria-label="Autorización">${[['none','Sin autorización'], ['bearer','Bearer Token'], ['basic','Basic Auth']].map(([id,name]) => option(id, name, r.auth.type)).join('')}</select>
       ${r.auth.type === 'basic' ? `<input id="user" placeholder="Usuario" value="${esc(r.auth.user)}">` : ''}
-      ${r.auth.type !== 'none' ? `<input type="password" id="secret" autocomplete="off" placeholder="${r.auth.type === 'basic' ? 'Contraseña' : 'Token'} o {{variable}}" value="${esc(r.auth.secret)}">` : ''}</div>
-      <p class="muted">Los tokens y contraseñas directos de este panel duran solo esta sesión. Puedes guardar una referencia como {{token}}.</p>`
+      ${r.auth.type !== 'none' ? `<input type="password" id="secret" autocomplete="off" placeholder="${r.auth.type === 'basic' ? 'Contraseña' : 'Token'} o {{variable}}" value="${esc(r.auth.secret)}">` : ''}${window.webkit?.messageHandlers?.cuymanVault?'<button class="outline" data-act="vault">Llavero</button>':''}</div>
+      <p class="muted">${r.auth.secret?.startsWith('{{vault:')?'Llavero · '+esc(r.auth.secret.slice(8,-2)): 'Los tokens y contraseñas directos de este panel duran solo esta sesión. Puedes guardar una referencia como {{token}}.'}</p>`
     $('#auth').onchange = e => { r.auth = { type: e.target.value, secret: '', user: '' }; changed(); renderFields(); renderInputs() }
     for (const id of ['user', 'secret']) if ($('#' + id)) $('#' + id).oninput = e => { r.auth[id] = e.target.value; changed() }
   }
@@ -362,6 +364,46 @@ function renderResponse() {
     `<div class="report"><strong class="${t.ok ? 'GET' : t.ok === false ? 'danger' : ''}">${t.ok ? '✓ Pasó' : t.ok === false ? '✕ Falló' : t.skipped ? 'Omitida' : 'Consola'}</strong><span>${esc(t.name)}${t.error ? ' · ' + esc(t.error) : ''}</span></div>`).join('') || '<p>Sin pruebas ni mensajes.</p>'
 }
 function input() { return prepare(active.r, variables(), db.timeout) }
+function compareActive() {
+  const tab=active
+  const scripts=!tab.runWithout && activeScripts(tab.r,collection(tab.group)).length>0
+  if (scripts && !tab.allowScripts) throw Error('Revisa y activa los scripts o elige omitirlos antes de comparar.')
+  compareDialog({dialog,envs:db.envs,selected:db.envId,method:tab.r.method,url:tab.r.url,editEnv,scripts,
+    async run(env,controller) {
+      const isolated={r:tab.r,group:tab.group,allowScripts:tab.allowScripts,runWithout:tab.runWithout,isolated:true,controller}
+      await perform(isolated,env,false)
+      return isolated.result
+    }})
+}
+async function perform(tab,env,demo) {
+  const r = structuredClone(tab.r)
+  const c = collection(tab.group)
+  const scripts = tab.runWithout ? [] : activeScripts(r,c)
+  if (scripts.length && !tab.allowScripts) throw new Error('Revisa y activa los scripts importados en la pestaña Scripts antes de enviar.')
+  const scopes = structuredClone({ globals: db.globals ?? [], collection:c?.vars ?? [], environment:env.vars, local:[] })
+  const before = scripts.filter(e => e.listen === 'prerequest')
+  const after = scripts.filter(e => e.listen === 'test')
+  if (scripts.length) tab.report = []
+  if (demo && scripts.length) return
+  if (before.length) await execute(tab, r, scopes, before, c, env)
+  const payload = prepare(r, {vars:Object.values(scopes).flat()}, db.timeout)
+  if (demo && payload.url !== location.origin + '/api/usuarios?pagina=1&limite=3') return
+  await authorize(payload)
+  const wire = await encodeRequest(payload)
+  if (!demo && !tab.isolated) {
+    history.unshift({ ...storable(tab.r), id: uid() })
+    history.splice(60)
+    renderTree()
+  }
+  const response = await fetch('/send', {
+    method: 'POST', headers: { ...wire.headers, 'X-CuyMan': $('meta[name=cuyman]').content },
+    body: wire.body, signal: tab.controller.signal
+  })
+  const result = await response.json()
+  if (!response.ok) throw new Error(result.error)
+  tab.result = unpack(result)
+  if (after.length) await execute(tab, r, scopes, after, c, env, payload)
+}
 async function send(demo = false) {
   const tab = active
   if (tab.controller) { tab.controller.abort(); return }
@@ -369,35 +411,10 @@ async function send(demo = false) {
   tab.report = null
   responseView = 'Cuerpo'
   try {
-    const r = structuredClone(tab.r)
-    const c = collection(tab.group), env = environment()
-    const scripts = tab.runWithout ? [] : activeScripts(r,c)
-    if (scripts.length && !tab.allowScripts) throw new Error('Revisa y activa los scripts importados en la pestaña Scripts antes de enviar.')
-    const scopes = structuredClone({ globals: db.globals ?? [], collection:c?.vars ?? [], environment:env.vars, local:[] })
-    const before = scripts.filter(e => e.listen === 'prerequest')
-    const after = scripts.filter(e => e.listen === 'test')
-    if (scripts.length) tab.report = []
-    if (demo && scripts.length) return
     tab.controller = new AbortController()
     sendButton()
     renderResponse()
-    if (before.length) await execute(tab, r, scopes, before, c, env)
-    const payload = prepare(r, {vars:Object.values(scopes).flat()}, db.timeout)
-    if (demo && payload.url !== location.origin + '/api/usuarios?pagina=1&limite=3') return
-    const wire = await encodeRequest(payload)
-    if (!demo) {
-      history.unshift({ ...storable(tab.r), id: uid() })
-      history.splice(60)
-      renderTree()
-    }
-    const response = await fetch('/send', {
-      method: 'POST', headers: { ...wire.headers, 'X-CuyMan': $('meta[name=cuyman]').content },
-      body: wire.body, signal: tab.controller.signal
-    })
-    const result = await response.json()
-    if (!response.ok) throw new Error(result.error)
-    tab.result = unpack(result)
-    if (after.length) await execute(tab, r, scopes, after, c, env, payload)
+    await perform(tab,environment(),demo)
   } catch (e) {
     tab.error = e.name === 'AbortError' ? 'Solicitud cancelada.' : e.message
     if (tab.result) tab.report.push({ok:false, name:'Script posterior',error:tab.error})
@@ -509,14 +526,30 @@ $('#file').onchange = async e => {
   e.target.value = ''
   try {
     if (file.size > 5 * 1024 * 1024) throw new Error('El archivo supera 5 MiB.')
-    const doc = JSON.parse((await file.text()).replace(/^\uFEFF/, ''))
+    const text=(await file.text()).replace(/^\uFEFF/, '')
+    const yaml=/\.ya?ml$/i.test(file.name)
+    const doc=yaml?null:JSON.parse(text)
+    const spec=yaml||!!doc?.openapi||!!doc?.swagger
     if (doc?.format==='cuyman.flow' || modal.open && $('#wfPaste')) return flows.reviewFlow(doc)
-    const env = Array.isArray(doc?.values) ? importEnv(doc) : null
-    const { collection: c, warnings } = env ? {} : importCollection(doc)
+    const env = !spec && Array.isArray(doc?.values) ? importEnv(doc) : null
+    const { collection: c, warnings, bases } = spec?await toolRequest('openapi',{text}):env ? {} : importCollection(doc)
     const message = env ? `Entorno «${env.name}» con ${env.vars.length} variables. Se añadirá sin activarlo.` :
       `Colección «${c.name}» con ${c.items.length} solicitudes. Los scripts quedan desactivados hasta que los revises. Vuelve a elegir los archivos adjuntos. Se omiten los ejemplos de respuesta.` +
       (warnings.length ? ' También se omiten estos datos — ' + warnings.join(', ') + '.' : '')
-    dialog('Importar desde Postman', `<p>${esc(message)}</p><p>Los datos se guardarán sin cifrar en este navegador. Revisa las direcciones y variables antes de enviar solicitudes.</p>`, 'Importar', () => {
+    const preview=spec?`<p><strong>${esc(c.name)}</strong> · ${c.items.length} operaciones</p>
+      ${bases.map(k=>`<label>Servidor · ${esc(k)}<input data-spec-base="${esc(k)}" value="${esc(c.vars.find(v=>v.key===k).value)}" placeholder="https://api.ejemplo.com"></label>`).join('')}
+      <div class="specList">${c.items.map(r=>`<div>${verb(r.method)} ${esc(r.name)}<small>${esc(r.url)}</small></div>`).join('')}</div>
+      <p>${esc(warnings.join(' '))} Revisa los ejemplos generados antes de enviarlos.</p>`:`<p>${esc(message)}</p>`
+    dialog(spec?'Importar OpenAPI / Swagger':'Importar desde Postman', `${preview}<p>Los datos se guardarán sin cifrar en este navegador. Revisa las direcciones y variables antes de enviar solicitudes.</p>`, 'Importar', () => {
+      if (spec) for (const el of modal.querySelectorAll('[data-spec-base]')) {
+        const key=el.dataset.specBase
+        const value=el.value.trim().replace(/\/+$/,'')
+        if (value && !value.startsWith('/')) {
+          const server=new URL(value)
+          if (!['http:','https:'].includes(server.protocol) || server.username || server.password) throw Error('Usa un servidor HTTP o HTTPS sin credenciales.')
+        }
+        c.vars.find(v=>v.key===key).value=value
+      }
       if (env) db.envs.push(env)
       else { db.collections.push(c); side = 'Colecciones'; $('#filter').value = '' }
       if (!persist()) { (env ? db.envs : db.collections).pop(); return false }
@@ -538,13 +571,30 @@ function detach(ids) {
   render()
 }
 const actions = {
+  openapi:()=>actions.postman(),
+  mock:()=>mockDialog({dialog,notify,copy,use:r=>{$('#showHttp').click();openTab(r)}}).catch(e=>notify(e.message)),
+  compare:compareActive,
+  vault:()=>{
+    const tab=active
+    let origin=''
+    try {
+      const r=structuredClone(tab.r)
+      r.auth.type='none';r.format='Ninguno';r.headers=[]
+      origin=new URL(prepare(r,variables(),db.timeout).url).origin
+    } catch {}
+    vaultDialog({dialog,origin,notify,auth:tab.r.auth.type,use:secret=>{
+      if (tab.r.auth.type==='none') tab.r.auth.type='bearer'
+      tab.r.auth.secret=secret
+      changed();renderFields();renderInputs()
+    }})
+  },
   vscode: vscodeDialog,
   dismiss: () => modal.close(),
   theme: () => { db.dark = !db.dark; skin(); persist() },
   sidebar: () => $('#work').classList.toggle('toggle'),
   pasteCurl: () => pasteCurl(),
   updates: checkUpdates,
-  import: () => dialog('Importar',`<div class="menu"><button type="button" class="outline" data-act="postman">Archivo Postman JSON</button><button type="button" class="outline" data-act="pasteCurl">Pegar cURL</button><button type="button" class="outline" data-act="importFlow">Flujo de CuyMan</button></div>`),
+  import: () => dialog('Importar',`<div class="menu"><button type="button" class="outline" data-act="postman">Archivo Postman JSON</button><button type="button" class="outline" data-act="openapi">OpenAPI / Swagger</button><button type="button" class="outline" data-act="pasteCurl">Pegar cURL</button><button type="button" class="outline" data-act="importFlow">Flujo de CuyMan</button></div>`),
   importFlow: () => flows.importFlow(),
   postman: () => {modal.close();$('#file').click()},
   export: id => !id && !$('#flows').hidden ? flows.share() : exporter(id),
@@ -601,7 +651,7 @@ const actions = {
     ${nativeUpdates?`<label class="updateChoice"><input type="checkbox" id="autoUpdates" disabled>Buscar actualizaciones al abrir CuyMan</label>
     <p>Cuando haya una versión nueva, podrás instalarla y reiniciar desde aquí.</p>`:''}
     <button type="button" class="outline" data-act="updates">Buscar actualizaciones</button><p id="updateResult" role="status"></p>
-    <p>CuyMan 0.17.0 · Código abierto bajo licencia MIT. Las colecciones y entornos se guardan en este navegador. El historial se borra al recargar.</p>`, 'Guardar', () => {
+    <p>CuyMan 0.18.0 · Código abierto bajo licencia MIT. Las colecciones y entornos se guardan en este navegador. El historial se borra al recargar.</p>`, 'Guardar', () => {
       db.timeout = $('#timeout').valueAsNumber
       const toggle=$('#autoUpdates')
       if (toggle && !toggle.disabled) nativeUpdates.postMessage(toggle.checked?'enable':'disable')
@@ -790,6 +840,7 @@ async function execute(tab, r, scopes, scripts, c, env, prepared) {
   const out = await res.json()
   let saveChanges = false
   applyScript(out, r, scopes, prepared, (scope,key,value) => {
+    if (tab.isolated) return
     const target = scope === 'environment' ? db.envs.find(e=>e.id === env.id)?.vars :
       scope === 'collection' && c ? (c.vars ??= []) : scope === 'globals' ? (db.globals ??= []) : null
     if (target) { assign(target,key,value); saveChanges = true }

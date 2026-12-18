@@ -1,3 +1,4 @@
+import {debugDialog} from './tools.js'
 import {journal,draftStore} from './flow-edit.js'
 import {curlDialog} from './curl-import.js'
 import {flowView,createsCycle,dragConnection} from './flow-view.js'
@@ -17,6 +18,11 @@ const modeLabel=value=>value>1?'Paralelo ×'+value:'Secuencial'
 export function setupFlows({db,dialog,notify,esc,icon,environment,unpack,download}) {
   const root=$('#flows')
   const samples=new Map()
+  const breakpoints=new Map()
+  function points() {
+    if (!breakpoints.has(current.id)) breakpoints.set(current.id,new Set())
+    return breakpoints.get(current.id)
+  }
   let testing,viewport
   let saved=[], events=[], current, selected, dirty=false, link, connecting=false, pending=false
   let status={running:[],next:{},zone:Intl.DateTimeFormat().resolvedOptions().timeZone}
@@ -280,7 +286,7 @@ export function setupFlows({db,dialog,notify,esc,icon,environment,unpack,downloa
       <div id="wfInfo"></div>
       <div class="wfMain">
         <div class="wfPane">
-          <div class="wfTools">${button('wfHttp','plus','HTTP')}${button('wfBash','plus','Bash')}
+          <div class="wfTools">${button('wfHttp','plus','HTTP')}${button('wfBash','plus','Bash')}${button('wfDebug','code','Depurar')}
             <span id="wfHint"></span><span class="grow"></span>${button('wfArrange','layers','Ordenar','')}
             <div id="wfView" role="group" aria-label="Vista del canvas"></div></div>
           <div id="wfScroll"><div id="wfCanvas"></div></div>
@@ -305,6 +311,10 @@ export function setupFlows({db,dialog,notify,esc,icon,environment,unpack,downloa
     $('#wfSave').onclick=()=>save(false)
     $('#wfRetry').onclick=()=>retryDialog()
     $('#wfRun').onclick=()=>status.running.includes(current.id)?command('stop'):save(true)
+    $('#wfDebug').onclick=()=>{
+      if (status.running.includes(current.id)) return notify('Espera a que finalice la ejecución en curso.')
+      debugDialog({dialog,flow:structuredClone(current),points:points(),redraw:draw})
+    }
     $('#wfCron').onclick=cron
     $('#wfDelete').title='Eliminar flujo'
     $('#wfDelete').onclick=()=>dialog('Eliminar flujo','<p>Se eliminará este flujo y se detendrá su programación.</p>','Eliminar',()=>{command('delete')})
@@ -509,12 +519,16 @@ export function setupFlows({db,dialog,notify,esc,icon,environment,unpack,downloa
       const position=()=>viewport.position(el,n)
       positions.push(position)
       el.innerHTML=`<div class="wfHandle"><span class="wfKind ${n.type}">${icon(n.type==='bash'?'terminal':'code',16)} ${esc(title(n))}</span>
-      ${current.entry===n.id?'<small>Inicio</small>':''}<span class="grow"></span><b class="wfTiming"></b>
+      ${current.entry===n.id?'<small>Inicio</small>':''}<span class="grow"></span><button class="breakpoint ${points().has(n.id)?'marked':''}" title="Alternar punto de interrupción" aria-label="Punto de interrupción en ${esc(n.name)}" aria-pressed="${points().has(n.id)}">●</button><b class="wfTiming"></b>
       <button hidden class="wfJson" title="Ver respuesta JSON" aria-label="Ver JSON de ${esc(n.name)}">${icon('braces',14)}</button></div>
       <strong class="clip">${esc(n.name)}</strong>
       <div class="wfNeeds clip"></div>
       ${['success','error'].map(route=>`<button class="wfPort ${route}" data-route="${route}">${route==='success'?'Éxito':'Error'}<span class="clip">${esc(node(n[route])?.name || 'Fin')}</span><i></i></button>`).join('')}`
       const {needs,missing}=plan.get(n.id)
+      el.querySelector('.breakpoint').onclick=()=>{
+        if (!points().delete(n.id)) points().add(n.id)
+        draw()
+      }
       el.querySelector('.wfJson').onclick=()=>showResponse(n)
       const hint=el.querySelector('.wfNeeds')
       hint.classList.toggle('error',!!missing.length)

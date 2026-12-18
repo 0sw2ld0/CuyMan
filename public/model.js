@@ -96,7 +96,10 @@ export function prepare(req, env, timeout) {
   const headers = req.headers.filter(h => h.enabled && (h.key || h.value)).map(h => [expand(h.key.trim()), expand(h.value)])
   const has = name => headers.some(([k]) => k.toLowerCase() === name)
   const { type, user, secret } = req.auth
-  if (type !== 'none') {
+  const alias=secret?.match(/^{{vault:([\w.-]{1,64})}}$/)?.[1]
+  const vault=type!=='none' && alias?{name:alias,type,user:type==='basic'?expand(user):''}:undefined
+  if (vault && has('authorization')) throw Error('La cabecera Authorization ya existe.')
+  if (type !== 'none' && !vault) {
     if (has('authorization')) throw new Error('La cabecera Authorization ya existe.')
     if (!expand(secret)) throw new Error('Completa las credenciales de autorización.')
     const basic = () => btoa(Array.from(new TextEncoder().encode(expand(user) + ':' + expand(secret)), n => String.fromCharCode(n)).join(''))
@@ -110,7 +113,7 @@ export function prepare(req, env, timeout) {
       return { ...p, key, value: expand(p.value) }
     })
     if (!parts.length) throw new Error('Añade un campo al formulario.')
-    return { url, method: req.method, body: '', timeout, parts,
+    return { url, method: req.method, body: '', timeout, parts, ...(vault?{vault}:{}),
       headers: headers.filter(([k]) => k.toLowerCase() !== 'content-type') }
   }
   const body = req.format === 'Ninguno' || ['GET', 'HEAD'].includes(req.method) ? '' : expand(req.body)
@@ -118,10 +121,11 @@ export function prepare(req, env, timeout) {
     try { JSON.parse(body) } catch (e) { throw new Error('JSON inválido. ' + e.message) }
   }
   if (body && !has('content-type')) headers.push(['Content-Type', req.format === 'JSON' ? 'application/json' : 'text/plain; charset=utf-8'])
-  return { url, method: req.method, headers, body, timeout }
+  return { url, method: req.method, headers, body, timeout, ...(vault?{vault}:{}) }
 }
 
 export function curl(input) {
+  if (input.vault) throw Error('Las credenciales del Llavero no se exportan a cURL.')
   const quote = value => "'" + value.replaceAll("'", "'\\''") + "'"
   const args = ['curl ' + (input.method === 'HEAD' ? '-I' : '-X ' + input.method) + ' ' + quote(input.url)]
   for (const [key, value] of input.headers) args.push('-H ' + quote(key + ': ' + value))
@@ -288,5 +292,5 @@ export function importEnv(doc) {
 }
 export function exportEnv(env) {
   return { id: env.id, name: env.name, values: env.vars.map(row => ({ type: 'default', ...row })),
-    _postman_variable_scope: 'environment', _postman_exported_at: new Date().toISOString(), _postman_exported_using: 'CuyMan/0.17.0' }
+    _postman_variable_scope: 'environment', _postman_exported_at: new Date().toISOString(), _postman_exported_using: 'CuyMan/0.18.0' }
 }

@@ -21,9 +21,60 @@ Task { @MainActor in
         const $ = s=>document.querySelector(s)
         const check = (ok,message)=>{if (!ok) throw Error(message)}
         check($('.status')?.textContent.includes('200'),'No se recibió el ejemplo')
+        const until=async(fn,msg)=>{
+          for(let i=0;i<150;i++){if(fn())return;await new Promise(r=>setTimeout(r,30))}
+          throw Error(msg+' · '+($('.dialogError')?.textContent||''))
+        }
+        const fill=(q,value)=>{const el=$(q);el.value=value;el.dispatchEvent(new Event('input',{bubbles:true}))}
+        const close=async()=>{$('#modal').close();await new Promise(r=>setTimeout(r,40))}
+        $('[data-act=mock]').click()
+        await until(()=>$('#mockStart'),'Servidor simulado')
+        fill('#mockPath','/usuarios')
+        $('#mockStart').click()
+        await until(()=>$('#mockAddress').textContent.startsWith('http:'),'Inicio mock')
+        const testOrigin=$('#mockAddress').textContent
+        await close()
+        $('[data-act=env]').click()
+        $('[data-act=addEnv]').click()
+        fill('#envName','QA simulado')
+        fill('#vars input[placeholder="Variable"]','baseUrl')
+        fill('#vars input[placeholder="Valor"]',testOrigin)
+        $('#modal .primary').click()
+        await new Promise(r=>setTimeout(r,40))
+        $('[data-act=compare]').click()
+        $('#cmpStart').click()
+        await until(()=>$('.compareResult table'),'Comparador de entornos')
+        check(document.querySelectorAll('.compareResult').length===2,'Faltan respuestas')
+        await close()
+        $('[data-act=mock]').click()
+        await until(()=>$('#mockStop'),'No se abrió el mock')
+        $('#mockStop').click()
+        await until(()=>$('#mockStop').hidden,'No se detuvo el mock')
+        await close()
+        const transfer=new DataTransfer()
+        transfer.items.add(new File([JSON.stringify({openapi:'3.0.2',info:{title:'Demo API'},
+          servers:[{url:location.origin}],paths:{'/api/uuid':{get:{summary:'Ejemplo'}}}})],'demo.json'))
+        $('#file').files=transfer.files
+        $('#file').dispatchEvent(new Event('change'))
+        await until(()=>$('.specList'),'Vista previa OpenAPI')
+        $('#modal .primary').click()
+        check($('#url').value.includes('{{openapiBaseUrl}}/api/uuid'),'Solicitud OpenAPI')
+        $('#send').click()
+        await until(()=>$('#result')?.textContent.includes('uuid'),'Se usó otro servidor al importar')
         $('#showFlows').click()
         for(let n=0;n<100 && !$('#wfFit');n++) await new Promise(r=>setTimeout(r,50))
         check($('.wfNode') && $('#wfFit'), 'No se abrió el canvas')
+        $('.wfNode .breakpoint').click()
+        $('#wfDebug').click()
+        check($('#break0').checked,'No se guardó el punto de interrupción')
+        $('#debugBash').checked=true
+        $('#dbgStart').click()
+        await until(()=>$('#debugState').textContent.startsWith('En pausa'),'Pausa inicial')
+        $('#dbgStep').click()
+        await until(()=>$('#debugInfo').textContent.includes('previousStatus'),'Variables de entrada')
+        $('#dbgStop').click()
+        await until(()=>$('#debugState').textContent.startsWith('Detenido'),'Detener depuración')
+        await close()
         const area=$('#wfScroll'), w=area.clientWidth, h=area.clientHeight
         $('#wfExpand').click()
         check(area.clientWidth>w && area.clientHeight>h,'No se amplió el canvas')
@@ -79,7 +130,7 @@ Task { @MainActor in
         $('#modal .primary').click()
         check($('#wfPick').options.length===2 && !$('#wfDirty').hidden,'Falta el borrador independiente')
         check($('#wfInfo').textContent.includes('Ejecución manual'),'Se activó el horario')
-        return 'WebKit · HTTP 200 · zoom, borradores, cURL, arrastre negativo, conexiones y flujo manual compartido'
+        return 'WebKit · mock, comparación, OpenAPI, depuración · HTTP 200 · zoom, borradores, cURL, arrastre negativo, conexiones y flujo manual compartido'
         """, arguments: [:], in: nil, contentWorld: .page)
         print(result as? String ?? "OK")
         exit(0)

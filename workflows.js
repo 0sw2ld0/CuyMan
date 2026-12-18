@@ -166,7 +166,7 @@ async function httpStep(n,vars,timeout,signal) {
   return result
 }
 
-export async function executeFlow(flow,signal,emit,{replay,onItem,resume}={}) {
+export async function executeFlow(flow,signal,emit,{replay,onItem,resume,beforeNode}={}) {
   const nodes=validateFlow(flow,{partial:!!resume})
   const plan=checkInputs(flow,resume?.reachable), results=resume?.results ?? new Map()
   const jsonSources=new Set([...plan.values()].flatMap(p=>p.needs.filter(i=>i.binding?.field==='json').map(i=>i.binding.from)))
@@ -206,6 +206,16 @@ export async function executeFlow(flow,signal,emit,{replay,onItem,resume}={}) {
   while (next && !signal.aborted) {
     const n=nodes.get(next)
     let batch
+    if (beforeNode) {
+      // La pausa precede al temporizador. Un paso de lista conserva su concurrencia.
+      await beforeNode(n,()=>{
+        const list=n.forEach?readList(n.forEach,results):undefined
+        const count=list?.items.length ?? 1
+        return {count,vars:Array.from({length:Math.min(count,10)},(_,i)=>
+          resolveInputs(plan.get(n.id).needs,results,previous,list,i))}
+      })
+      if (signal.aborted) return 'cancelled'
+    }
     if (n.forEach) {
       try { batch=replay?{items:replay.rows}:readList(n.forEach,results) }
       catch (e) {

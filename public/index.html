@@ -8,6 +8,7 @@
   <link rel="icon" href="/icon.png">
   <link rel="stylesheet" href="/style.css">
   <link rel="stylesheet" href="/flows.css">
+  <link rel="stylesheet" href="/tools.css">
   <script type="module" src="/app.js"></script>
 </head>
 <body>
@@ -16,9 +17,10 @@
   <nav class="workspace"><button id="showHttp" class="chosen"><i data-icon="layers"></i>Solicitudes</button>
     <button id="showFlows"><i data-icon="flow"></i>Flujos</button></nav>
   <span class="grow"></span>
+  <button data-act="mock" title="Servidor simulado" aria-label="Servidor simulado"><i data-icon="terminal"></i><span>Mock</span></button>
   <button data-act="vscode" title="Extensión para Visual Studio Code" aria-label="VS Code"><i data-icon="code"></i><span>VS Code</span></button>
-  <button data-act="import" title="Importar Postman, cURL o un flujo" aria-label="Importar"><i data-icon="download"></i><span>Importar</span></button>
-  <input hidden type="file" id="file" accept="application/json,.json">
+  <button data-act="import" title="Importar Postman, OpenAPI, cURL o un flujo" aria-label="Importar"><i data-icon="download"></i><span>Importar</span></button>
+  <input hidden type="file" id="file" accept="application/json,.json,.yaml,.yml">
   <button data-act="export" title="Exportar colección, entorno o flujo" aria-label="Exportar"><i data-icon="upload"></i><span>Exportar</span></button>
   <span class="divider"></span>
   <div id="env"></div>
