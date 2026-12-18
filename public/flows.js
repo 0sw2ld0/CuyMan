@@ -1,3 +1,4 @@
+import {flowView} from './flow-view.js'
 import {retryEditor} from './retry-editor.js'
 import {uid,methods} from './model.js'
 import {dependencies,pathLabel,loopField,listLabel,defaultLoopLimit,loopConcurrency,retryPolicy} from './flow-vars.js'
@@ -14,7 +15,7 @@ const modeLabel=value=>value>1?'Paralelo ×'+value:'Secuencial'
 export function setupFlows({db,dialog,notify,esc,icon,environment,unpack}) {
   const root=$('#flows')
   const samples=new Map()
-  let testing
+  let testing,viewport
   let saved=[], events=[], current, selected, dirty=false, link, connecting=false, pending=false
   let status={running:[],next:{},zone:Intl.DateTimeFormat().resolvedOptions().timeZone}
   const option=(key,label,value)=>`<option value="${esc(key)}" ${key===value?'selected':''}>${esc(label)}</option>`
@@ -123,6 +124,7 @@ export function setupFlows({db,dialog,notify,esc,icon,environment,unpack}) {
     $('#showHttp').classList.add('chosen')
   }
   function render() {
+    viewport?.destroy()
     root.innerHTML=`<div class="wfBar">
       <select id="wfPick" aria-label="Flujo">${[...saved.filter(f=>f.id!==current.id),current].map(f=>option(f.id,f.name,current.id)).join('')}</select>
       ${button('wfNew','plus','Nuevo','')}<span class="divider"></span>
@@ -133,7 +135,8 @@ export function setupFlows({db,dialog,notify,esc,icon,environment,unpack}) {
       <div class="wfMain">
         <div class="wfPane">
           <div class="wfTools">${button('wfHttp','plus','HTTP')}${button('wfBash','plus','Bash')}
-            <span id="wfHint"></span><span class="grow"></span>${button('wfArrange','layers','Ordenar','')}</div>
+            <span id="wfHint"></span><span class="grow"></span>${button('wfArrange','layers','Ordenar','')}
+            <div id="wfView" role="group" aria-label="Vista del canvas"></div></div>
           <div id="wfScroll"><div id="wfCanvas"></div></div>
         </div>
         <section id="wfEdit"></section>
@@ -158,6 +161,7 @@ export function setupFlows({db,dialog,notify,esc,icon,environment,unpack}) {
     $('#wfHttp').onclick=()=>add('http')
     $('#wfBash').onclick=()=>add('bash')
     $('#wfArrange').onclick=arrange
+    viewport=flowView(root,()=>current.nodes,icon)
     draw(); inspector(); refresh()
   }
   async function command(action,extra={}) {
@@ -193,7 +197,8 @@ export function setupFlows({db,dialog,notify,esc,icon,environment,unpack}) {
       if ((run || current.enabled) && missing.length) {
         selected=n.id
         draw();inspector()
-        $('.wfNode.selected').scrollIntoView({block:'nearest',inline:'nearest'})
+        viewport.showPanel()
+        viewport.focus(node(selected))
         $('#wfVars').scrollIntoView({block:'nearest'})
         return notify(n.name+' · Faltan variables: '+missing.map(m=>m.key).join(', '))
       }
@@ -231,7 +236,7 @@ export function setupFlows({db,dialog,notify,esc,icon,environment,unpack}) {
     selected=n.id
     link=null
     mark();draw();inspector()
-    $('.wfNode.selected').scrollIntoView({block:'nearest',inline:'nearest'})
+    viewport.focus(node(selected))
   }
   function arrange() {
     let row=0
@@ -248,7 +253,7 @@ export function setupFlows({db,dialog,notify,esc,icon,environment,unpack}) {
     }
     place(node(current.entry),0)
     current.nodes.forEach(n=>place(n,0))
-    mark();draw()
+    mark();draw();viewport.fit()
   }
   function edges() {
     const svg=$('#wfLines')
@@ -267,6 +272,7 @@ export function setupFlows({db,dialog,notify,esc,icon,environment,unpack}) {
     const canvas=$('#wfCanvas')
     canvas.style.width=Math.max(900,...current.nodes.map(n=>n.x+480))+'px'
     canvas.style.height=Math.max(530,...current.nodes.map(n=>n.y+345))+'px'
+    $('#wfHint').classList.toggle('linking',!!link)
     $('#wfHint').textContent=link?'Elige el destino o pulsa la misma salida para cancelar':'Arrastra los pasos y conecta sus salidas'
     canvas.innerHTML='<svg id="wfLines" width="100%" height="100%"></svg>'
     for (const n of current.nodes) {
@@ -305,15 +311,23 @@ export function setupFlows({db,dialog,notify,esc,icon,environment,unpack}) {
         $('#wfCanvas .selected')?.classList.remove('selected')
         el.classList.add('selected')
         inspector()
-        const ox=e.clientX-n.x,oy=e.clientY-n.y
+        const start=viewport.point(e)
+        const ox=start.x-n.x,oy=start.y-n.y
+        let moved=false
         el.setPointerCapture(e.pointerId)
         el.onpointermove=event=>{
-          n.x=Math.round(Math.min(8000,Math.max(12,event.clientX-ox)))
-          n.y=Math.round(Math.min(8000,Math.max(12,event.clientY-oy)))
+          const point=viewport.point(event)
+          const x=Math.round(Math.min(8000,Math.max(12,point.x-ox)))
+          const y=Math.round(Math.min(8000,Math.max(12,point.y-oy)))
+          if (x===n.x && y===n.y) return
+          moved=true
+          n.x=x
+          n.y=y
           position();edges();mark()
         }
-        el.onlostpointercapture=()=>{el.onpointermove=null;draw()}
+        el.onlostpointercapture=()=>{el.onpointermove=null;if (moved) draw()}
       }
+      el.ondblclick=e=>{if(!e.target.closest('button')) viewport.showPanel()}
       canvas.append(el)
     }
     edges();timings()
@@ -347,7 +361,8 @@ export function setupFlows({db,dialog,notify,esc,icon,environment,unpack}) {
         selected=next.id
         link=null
         mark();draw();inspector()
-        $('.wfNode.selected').scrollIntoView({block:'nearest',inline:'nearest'})
+        viewport.showPanel()
+        viewport.focus(node(selected))
         $('#wfVars').scrollIntoView({block:'nearest'})
         setTimeout(()=>notify('Paso actualizado · '+next.name+'. Guarda el flujo para conservar los cambios.'),0)
       }})
@@ -470,7 +485,8 @@ export function setupFlows({db,dialog,notify,esc,icon,environment,unpack}) {
         selected=id
         link=null
         draw();inspector()
-        $('.wfNode.selected').scrollIntoView({block:'nearest',inline:'nearest'})
+        viewport.showPanel()
+        viewport.focus(node(selected))
         $('#wfVars').scrollIntoView({block:'nearest'})
       }
       box.append(go)

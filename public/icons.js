@@ -1,4 +1,6 @@
 const shapes = {
+  minus:'M5 12h14',
+  fit:'M3 8V3h5m8 0h5v5M3 16v5h5m8 0h5v-5M7 8h10v8H7z',
   flow:'M3 3h6v6H3zM15 3h6v6h-6zM15 15h6v6h-6zM9 6h6M6 9v7q0 2 2 2h7',
   plus:'M12 5v14M5 12h14', close:'M6 6l12 12M18 6 6 18',
   down:'m6 9 6 6 6-6', right:'m9 6 6 6-6 6',

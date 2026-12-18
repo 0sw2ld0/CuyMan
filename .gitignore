@@ -3,3 +3,6 @@ node_modules/
 .env*
 coverage/
 *.log
+
+.build/
+dist/macos/

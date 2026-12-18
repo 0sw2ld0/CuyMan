@@ -1,0 +1,157 @@
+import AppKit
+import WebKit
+
+@MainActor
+final class Desktop: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDelegate, WKDownloadDelegate {
+    private let origin = URL(string: "http://127.0.0.1:4177/")!
+    private let server = Process()
+    private let control = Pipe()
+    private let output = Pipe()
+    private var window: NSWindow!
+    private var web: WKWebView!
+    private var quitting = false
+    private var ready = false
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        menu()
+        let size = NSRect(x: 0, y: 0, width: 1260, height: 810)
+        window = NSWindow(contentRect: size, styleMask: [.titled, .closable, .miniaturizable, .resizable],
+                          backing: .buffered, defer: false)
+        window.title = "CuyMan"
+        window.minSize = NSSize(width: 700, height: 500)
+        window.isReleasedWhenClosed = false
+        window.center()
+        window.setFrameAutosaveName("CuyMan")
+        web = WKWebView(frame: size)
+        web.uiDelegate = self
+        web.navigationDelegate = self
+        window.contentView = web
+        window.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
+
+        let app = Bundle.main.resourceURL!.appendingPathComponent("app")
+        server.executableURL = Bundle.main.url(forAuxiliaryExecutable: "node")
+        server.arguments = [app.appendingPathComponent("desktop.mjs").path]
+        server.currentDirectoryURL = app
+        var env = ProcessInfo.processInfo.environment.filter {
+            ["HOME", "USER", "TMPDIR", "LANG", "LOGNAME", "SHELL", "LC_ALL", "TZ"].contains($0.key)
+        }
+        env["PATH"] = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+        server.environment = env
+        server.standardInput = control
+        server.standardOutput = output
+        server.terminationHandler = { [weak self] child in
+            let status = child.terminationStatus
+            DispatchQueue.main.async { [weak self] in
+                self?.fail(status == 2
+                    ? "El puerto 4177 está ocupado. Si ya iniciaste CuyMan en Terminal, ciérralo antes de abrir la app."
+                    : "Se detuvo el servidor local. Vuelve a abrir CuyMan.")
+            }
+        }
+        do { try server.run() }
+        catch { fail(error.localizedDescription); return }
+        // No abrir una página de otro proceso que ya esté escuchando en el puerto.
+        let pipe = output.fileHandleForReading
+        DispatchQueue.global().async {
+            let signal = pipe.readData(ofLength: 6)
+            DispatchQueue.main.async { [weak self] in
+                guard let self, !self.quitting, self.server.isRunning, signal == Data("READY\n".utf8) else { return }
+                self.ready = true
+                self.web.load(URLRequest(url: self.origin))
+            }
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 25) { [weak self] in
+            if self?.ready == false { self?.fail("El servidor local tardó demasiado en iniciarse.") }
+        }
+    }
+
+    private func fail(_ message: String) {
+        guard !quitting else { return }
+        quitting = true
+        let alert = NSAlert()
+        alert.messageText = "CuyMan"
+        alert.informativeText = message
+        alert.runModal()
+        NSApp.terminate(nil)
+    }
+
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        quitting = true
+        try? control.fileHandleForWriting.close()
+    }
+
+    private func menu() {
+        let bar = NSMenu()
+        func submenu(_ title: String) -> NSMenu {
+            let item = NSMenuItem()
+            bar.addItem(item)
+            let menu = NSMenu(title: title)
+            item.submenu = menu
+            return menu
+        }
+        let app = submenu("CuyMan")
+        app.addItem(withTitle: "Acerca de CuyMan", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
+        app.addItem(.separator())
+        app.addItem(withTitle: "Ocultar CuyMan", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
+        app.addItem(withTitle: "Salir de CuyMan", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        let edit = submenu("Edición")
+        for (title, selector, key) in [("Deshacer","undo:","z"), ("Rehacer","redo:","Z"),
+                                      ("Cortar","cut:","x"), ("Copiar","copy:","c"),
+                                      ("Pegar","paste:","v"), ("Seleccionar todo","selectAll:","a")] {
+            edit.addItem(withTitle: title, action: NSSelectorFromString(selector), keyEquivalent: key)
+        }
+        let windows = submenu("Ventana")
+        windows.addItem(withTitle: "Minimizar", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
+        windows.addItem(withTitle: "Cerrar", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
+        NSApp.windowsMenu = windows
+        NSApp.mainMenu = bar
+    }
+
+    func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
+                 decisionHandler: @escaping @MainActor @Sendable (WKNavigationActionPolicy) -> Void) {
+        guard let url = action.request.url else { decisionHandler(.cancel); return }
+        let local = url.scheme == origin.scheme && url.host == origin.host && url.port == origin.port
+        if action.shouldPerformDownload && (local || url.scheme == "blob") {
+            decisionHandler(.download)
+        } else {
+            decisionHandler(local && url.path == "/" ? .allow : .cancel)
+        }
+    }
+
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        if (error as NSError).code != NSURLErrorCancelled { fail(error.localizedDescription) }
+    }
+
+    func webView(_ webView: WKWebView, runOpenPanelWith parameters: WKOpenPanelParameters,
+                 initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping @MainActor @Sendable ([URL]?) -> Void) {
+        let panel = NSOpenPanel()
+        panel.allowsMultipleSelection = parameters.allowsMultipleSelection
+        panel.canChooseDirectories = false
+        panel.beginSheetModal(for: window) { result in completionHandler(result == .OK ? panel.urls : nil) }
+    }
+
+    func webView(_ webView: WKWebView, navigationAction: WKNavigationAction, didBecome download: WKDownload) {
+        download.delegate = self
+    }
+
+    func download(_ download: WKDownload, decideDestinationUsing response: URLResponse,
+                  suggestedFilename: String, completionHandler: @escaping @MainActor @Sendable (URL?) -> Void) {
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = (suggestedFilename as NSString).lastPathComponent
+        panel.beginSheetModal(for: window) { result in completionHandler(result == .OK ? panel.url : nil) }
+    }
+
+    func download(_ download: WKDownload, didFailWithError error: Error, resumeData: Data?) {
+        if (error as NSError).code != NSURLErrorCancelled {
+            NSAlert(error: error).beginSheetModal(for: window)
+        }
+    }
+}
+
+let app = NSApplication.shared
+let delegate = Desktop()
+app.delegate = delegate
+app.setActivationPolicy(.regular)
+app.run()

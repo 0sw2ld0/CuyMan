@@ -4,7 +4,27 @@ Cliente HTTP local en español para probar APIs, subir archivos e intercambiar c
 
 ![CuyMan con una respuesta de la API de ejemplo](docs/cuyman.png)
 
-## Empezar
+## Descargar para Mac
+
+[**Descargar CuyMan.dmg**](https://github.com/0sw2ld0/CuyMan/releases/latest/download/CuyMan.dmg) · [SHA-256](https://github.com/0sw2ld0/CuyMan/releases/latest/download/CuyMan.dmg.sha256) · [Versiones](https://github.com/0sw2ld0/CuyMan/releases)
+
+La app universal para macOS 13 o posterior incluye Node.js y la extensión de VS Code. Está firmada con Developer ID y notarizada por Apple. Abre el DMG, arrastra **CuyMan** a **Aplicaciones** y abre la copia instalada. Para actualizar, sal de la versión anterior antes de reemplazarla.
+
+La ventana de la app usa el puerto local 4177. Cierra cualquier servidor que esté usando ese puerto antes de abrirla. Las colecciones y los entornos se guardan en el almacenamiento de la app, separado del navegador. Usa **Exportar** e **Importar** para trasladarlos. Los flujos del puerto 4177 se comparten con la versión web local.
+
+La app incluye la CLI. Para usarla en una sesión de Terminal puedes definir esta función.
+
+```sh
+cuyman() {
+  local contents="/Applications/CuyMan.app/Contents"
+  "$contents/MacOS/node" "$contents/Resources/app/cli.js" "$@"
+}
+cuyman --help
+```
+
+Para activar cron en segundo plano desde la copia instalada, sal de la app y cierra el cliente de VS Code antes de ejecutar `cuyman background install`. La instalación del DMG por sí sola no activa el agente. Consulta también la [guía de compilación, firma y notarización](macos/README.md).
+
+## Ejecutar desde el código fuente
 
 Necesitas Node.js 22 o posterior y un navegador moderno. En macOS abre [Abrir CuyMan.command](Abrir%20CuyMan.command) con doble clic. La primera ejecución instala las dependencias de npm si faltan. Mantén abierta la terminal mientras usas la aplicación.
 
@@ -25,7 +45,22 @@ Selecciona **API de usuarios → Listar usuarios**, cambia `limite` a `2` y puls
 
 Abre **Flujos** para ver el ejemplo **Monitor de API**. Consulta el servicio local de UUID y conecta el resultado con dos tareas Bash. El ejemplo se abre sin programación activa. Usa **Nuevo** para empezar con un solo comando Bash.
 
-![Canvas de CuyMan con ramas de éxito y error](docs/flujos.png)
+### Ampliar y navegar por el canvas
+
+Pulsa **Ampliar** para ocupar la ventana y **Restaurar** o **Esc** para volver. Puedes mantener el canvas ampliado y abrir el editor con el icono de panel o con doble clic en un servicio.
+
+| Acción | Control |
+| --- | --- |
+| Acercar o alejar | **+** y **−**, gesto de pinza o **⌘/Ctrl** con la rueda sobre el canvas |
+| Recuperar el 100 % | Pulsa el porcentaje o la tecla **0** |
+| Ver todo el flujo | Pulsa el icono de encuadre o la tecla **1** |
+| Desplazar la vista | Arrastra el fondo o desliza dos dedos sobre el trackpad |
+
+El encuadre y el zoom conservan las posiciones de los servicios. **Ordenar** sí reorganiza los pasos del flujo.
+
+![Canvas ampliado al 150 % con sus rutas de éxito y error](docs/canvas-ampliado.png)
+
+### Crear y programar un flujo
 
 1. Añade pasos con **+ HTTP** o **+ Bash**. Arrastra las tarjetas para organizarlas. Pulsa **Éxito** o **Error** y luego el destino. También puedes seleccionar los destinos en el panel de la derecha.
 2. En cada paso HTTP ajusta **Umbral de respuesta lenta (ms)**. Por ejemplo, con `800` recibirás un aviso cuando el servicio tarde más de 800 ms, incluida la descarga del cuerpo. Usa `0` para desactivarlo. Activa **Usar la ruta de error si supera el umbral** para que la lentitud cuente como fallo incluso con HTTP 200.

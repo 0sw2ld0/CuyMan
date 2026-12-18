@@ -1,0 +1,33 @@
+# Distribución de CuyMan para macOS
+
+El ejecutable Swift abre una ventana AppKit con WebKit. Inicia el servidor de la app en `127.0.0.1:4177` y espera la confirmación por un canal privado antes de navegar. Al salir, el cierre del canal indica al servidor que debe detenerse. El cron instalado con `cuyman background install` se ejecuta en un proceso independiente.
+
+## Compilar
+
+Usa macOS, Xcode con Swift 6 y las herramientas de línea de comandos, Node.js 22 o posterior, npm y Python 3. Ejecuta desde la raíz del proyecto.
+
+```sh
+npm ci --ignore-scripts
+npm test
+bash macos/build.sh
+bash macos/smoke.sh
+```
+
+Sin `SIGN_IDENTITY` se genera una copia local con firma ad hoc. El script comprueba la suma SHA-256 y el certificado del paquete universal de Node.js antes de extraerlo. Compila Swift para arm64 y x86_64, crea el icono de Cuyturo, incluye el VSIX, las dependencias bloqueadas, las colecciones de ejemplo y la licencia de Node. El permiso de compilación JIT se aplica al proceso de Node. Para cambiar de versión de Node actualiza el nombre y el hash en el script y mueve el paquete anterior de `.build/macos/node.pkg` fuera de la caché.
+
+## Firmar y notarizar
+
+Usa una identidad **Developer ID Application** del llavero y un perfil de `notarytool` del mismo equipo. Si falta el perfil, ejecuta `xcrun notarytool store-credentials "CuyMan"` y sigue las indicaciones en Terminal. Conserva las credenciales en el llavero.
+
+```sh
+security find-identity -v -p codesigning
+export SIGN_IDENTITY="HUELLA_DE_TU_IDENTIDAD"
+export NOTARY_PROFILE="CuyMan"
+bash macos/build.sh
+bash macos/smoke.sh
+bash macos/notarize.sh
+```
+
+El segundo script envía la app a Apple, espera su aceptación, adjunta el ticket y verifica Gatekeeper. Después empaqueta la app con un acceso a Aplicaciones, firma el DMG y repite la notarización y las verificaciones. Si la app tiene el ticket válido, se puede repetir solo el segundo paso con `bash macos/notarize.sh dmg`.
+
+Los archivos finales se guardan en `dist/macos/<versión>/`. Publica `CuyMan.dmg` y `CuyMan.dmg.sha256` como adjuntos de la misma versión en GitHub Releases. Comprueba la descarga con `shasum -a 256 -c CuyMan.dmg.sha256` desde la carpeta que contiene ambos archivos. Las compilaciones temporales y los informes del servicio se guardan en `.build/macos/` y quedan excluidos de Git.
