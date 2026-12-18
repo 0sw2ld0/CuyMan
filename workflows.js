@@ -5,9 +5,9 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { Cron } from 'croner'
 import { setTimeout as wait } from 'node:timers/promises'
-import { retryQueue, redact, sensitive } from './retry-queue.js'
+import { retryQueue, redact } from './retry-queue.js'
 import { methods } from './public/model.js'
-import { dependencies, resolveInputs, readList, defaultLoopLimit, loopConcurrency, retryPolicy, loopField } from './public/flow-vars.js'
+import { dependencies, resolveInputs, readList, defaultLoopLimit, loopConcurrency, retryPolicy, loopField, sensitive } from './public/flow-vars.js'
 import { single, runCollection } from './client.js'
 
 const preview = value => String(value ?? '').slice(0,8192)
@@ -378,8 +378,8 @@ export function workflows({dir=join(homedir(),'.cuyman'),port,notify=macNotifica
       for (const job of jobs.values()) job.stop()
       for (const controller of running.values()) controller.abort()
     },
-    handle({action,id,flow,since,group,position,selection}) {
-      if (action==='failures') return queue.inspect(id,group,position)
+    handle({action,id,flow,since,group,position,positions,selection}) {
+      if (action==='failures') return queue.inspect(id,group,position,positions)
       if (action==='detail') {
         const event=events.find(e=>e.id===id)
         if(!event) throw new Error('Registro no disponible.')

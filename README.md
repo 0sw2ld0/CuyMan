@@ -119,7 +119,18 @@ Las filas que dejes sin marcar siguen pendientes con sus datos anteriores. Sus c
 
 Por puerto se conservan hasta 50 lotes de fallidos y 24 MiB de entradas. Los lotes se cifran en disco con una clave local en `~/.cuyman/retry-<puerto>.key`. Quien tenga acceso a los dos archivos puede recuperar los valores. La configuración y el historial mantienen su almacenamiento habitual. Si el flujo tiene algún paso con **Guardar cuerpos en el historial** desactivado, los fallidos se conservan solo en memoria mientras siga activo el programador.
 
-Para usar esta función en segundo plano actualiza el agente de macOS a la versión 0.10.0 o posterior mediante `cuyman background install`.
+#### Editar un campo en lote
+
+1. Marca dos o más fallidos del mismo servicio y ejecución. Pulsa **Editar en lote**.
+2. Elige el **Campo JSON** de la lista, por ejemplo `direccion.ciudad`, y comprueba el tipo. Puedes usar texto, número, booleano, nulo o JSON. Para dejar una cadena vacía elige JSON y escribe `""`.
+3. Escribe el nuevo valor y compara **Antes** y **Después** por posición. La vista previa parte de tus borradores actuales. **Volver sin aplicar** conserva las ediciones individuales.
+4. Pulsa **Aplicar cambios** para actualizar los borradores. Puedes revisar cada JSON, modificar otro campo o desmarcar filas. Solo **Reejecutar selección** envía los elementos que sigan marcados, incluidos los que ya tenían el valor indicado.
+
+![Vista previa del cambio de ciudad para dos de los tres elementos fallidos](docs/editar-en-lote.png)
+
+Si falta un campo en algunas filas, activa **Crear el campo donde falte** para añadirlo a objetos existentes. Si falta el objeto superior o un índice de array, vuelve a la lista para corregir esas filas o desmarcarlas. El selector omite los campos protegidos y los objetos que los contienen. Solo los datos vinculados al servicio afectan a la solicitud.
+
+Para usar la edición en lote en segundo plano actualiza el agente de macOS a la versión 0.11.0 o posterior mediante `cuyman background install`.
 
 **Bash ejecuta comandos reales con los permisos de tu usuario.** Revisa las dos ramas. La ejecución local usa `/bin/bash` sin perfiles y con un entorno reducido. El directorio predeterminado es la carpeta personal. Los comandos no forman parte de MCP ni de las exportaciones Postman. Solo se permiten grafos sin ciclos y con todos los pasos conectados.
 

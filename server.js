@@ -15,7 +15,8 @@ const assets = new Map(Object.entries({
   'index.html': 'text/html', 'app.js': 'text/javascript', 'model.js': 'text/javascript',
   'icons.js': 'text/javascript', 'style.css': 'text/css', 'icon.png': 'image/png',
   'transport.js': 'text/javascript', 'runner.js': 'text/javascript',
-  'flows.js':'text/javascript', 'flows.css':'text/css', 'flow-vars.js':'text/javascript', 'flow-json.js':'text/javascript', 'retry-editor.js':'text/javascript'
+  'flows.js':'text/javascript', 'flows.css':'text/css', 'flow-vars.js':'text/javascript', 'flow-json.js':'text/javascript',
+  'retry-editor.js':'text/javascript', 'retry-bulk.js':'text/javascript'
 }))
 
 export function createServer({ embedKey, workflowOptions } = {}) {

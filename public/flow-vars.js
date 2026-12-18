@@ -1,3 +1,5 @@
+export const sensitive=/authorization|cookie|token|secret|password|passwd|clave|api[-_]?key|signature|credential/i
+
 // El editor y el ejecutor comparten las mismas reglas de dependencias.
 export function requirements(n) {
   const keys=new Map()

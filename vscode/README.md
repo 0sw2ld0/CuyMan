@@ -12,4 +12,6 @@ Si el JSON contiene una lista, activa **Por cada elemento** y marca los campos d
 
 En **Por cada elemento** ajusta **Reintentos** y **Espera (ms)**. Desde **Historial de ejecución → Reejecutar fallidos** puedes revisar el último error de cada elemento, corregir su JSON y marcar las filas que quieres enviar. **Reejecutar selección** mantiene las demás filas pendientes y omite el resto del flujo. Revisa que sea seguro repetir la operación.
 
+Para corregir un mismo campo en varios fallidos, marca al menos dos filas y pulsa **Editar en lote**. Compara los valores en la vista previa y pulsa **Aplicar cambios**. Puedes revisar los borradores antes de pulsar **Reejecutar selección**.
+
 [Manual y código fuente](https://github.com/0sw2ld0/CuyMan) · MIT

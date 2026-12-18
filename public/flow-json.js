@@ -1,7 +1,6 @@
 import {pair,prepare,request} from './model.js'
-import {dependencies,requirements,resolveInputs,pathLabel,readList,loopField,listLabel,defaultLoopLimit,maxConcurrency,maxRetries,maxRetryDelay} from './flow-vars.js'
+import {dependencies,requirements,resolveInputs,pathLabel,readList,loopField,listLabel,defaultLoopLimit,maxConcurrency,maxRetries,maxRetryDelay,sensitive} from './flow-vars.js'
 
-const sensitive=/authorization|cookie|token|secret|password|passwd|clave|api[-_]?key|signature|credential/i
 const $=selector=>document.querySelector(selector)
 const isGroup=value=>value!==null && typeof value==='object'
 const pathFor=keys=>keys.every(k=>k && k.trim()===k && !k.includes('.'))?keys.join('.'):keys

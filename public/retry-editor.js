@@ -1,4 +1,5 @@
 import {loopField,requirements} from './flow-vars.js'
+import {bulkEditor} from './retry-bulk.js'
 
 const $=selector=>document.querySelector(selector)
 const pretty=value=>JSON.stringify(value,null,2)
@@ -13,13 +14,17 @@ export function retryEditor({groups,preferred,flow,api,apply,dialog,esc,time,opt
     <div id="wfBatchInfo"></div>
     <div id="retryEditor">
       <section class="retryList"><label><input type="checkbox" id="retryAll">Seleccionar todos<span id="retryCount"></span></label>
+        <button type="button" id="retryBulk" disabled>Editar en lote</button>
         <div id="retryRows"></div></section>
       <section id="retryDetail"></section>
     </div>
+    <section id="bulkPanel" hidden></section>
     <p id="retryHint">Solo se enviarán las filas marcadas, con sus cambios. Las demás seguirán pendientes con sus datos anteriores. Revisa que la operación se pueda repetir.</p>`,
     'Reejecutar selección',()=>{send();return false})
   const modal=$('#modal'),form=$('#dialogForm'),submit=form.querySelector('.primary')
   const select=$('#wfBatch'),all=$('#retryAll'),list=$('#retryRows'),detail=$('#retryDetail')
+  const bulk=$('#retryBulk'),panel=$('#bulkPanel'),hint=$('#retryHint'),editor=$('#retryEditor')
+  const defaultHint=hint.textContent
   form.addEventListener('input',()=>{ form.querySelector('.dialogError').hidden=true })
   const current=v=>v===version && modal.open && form.isConnected
   const draft=pos=>drafts.get(group.id)?.get(pos)
@@ -28,7 +33,9 @@ export function retryEditor({groups,preferred,flow,api,apply,dialog,esc,time,opt
     all.checked=!!rows.length && selected.size===rows.length
     all.indeterminate=!!selected.size && selected.size<rows.length
     $('#retryCount').textContent=selected.size+'/'+rows.length
-    submit.disabled=!selected.size || busy
+    bulk.disabled=selected.size<2 || busy
+    bulk.title=selected.size<2?'Marca al menos dos elementos':'Editar un campo de los elementos marcados'
+    submit.disabled=!selected.size || busy || !panel.hidden
     submit.textContent=busy?'Enviando…':'Reejecutar selección ('+selected.size+')'
   }
   function rowState(position) {
@@ -61,6 +68,54 @@ export function retryEditor({groups,preferred,flow,api,apply,dialog,esc,time,opt
   list.onclick=e=>{
     const button=e.target.closest('button')
     if (button) show(Number(button.closest('[data-row]').dataset.row))
+  }
+  function bulkMode(open) {
+    panel.hidden=!open
+    editor.hidden=select.disabled=submit.closest('.actions').hidden=open
+    form.querySelector('.dialogError').hidden=true
+    hint.textContent=open?'La vista previa incluye tus ediciones individuales. Aplicar cambios solo actualiza los borradores. Podrás revisarlos antes de reejecutar.':defaultHint
+    counts()
+  }
+  bulk.onclick=async()=>{
+    if (busy || selected.size<2) return
+    const positions=rows.filter(r=>selected.has(r.position)).map(r=>r.position)
+    const invalid=positions.find(pos=>draft(pos)?.invalid)
+    if (invalid) {
+      await show(invalid)
+      return notify('Corrige el JSON del elemento '+invalid+' antes de editar en lote.')
+    }
+    const v=++version
+    bulkMode(true)
+    panel.textContent='Cargando elementos…'
+    const back=position=>{
+      panel.replaceChildren()
+      bulkMode(false)
+      show(position)
+    }
+    try {
+      const {items}=await api('failures',{id:flow.id,group:group.id,positions})
+      if (!current(v)) return
+      if (items.length!==positions.length || items.some(r=>!Object.hasOwn(r,'item'))) {
+        throw new Error('Actualiza el agente de CuyMan para editar en lote.')
+      }
+      const originals=new Map(items.map(r=>[r.position,r.item]))
+      for (const row of items) {
+        const d=draft(row.position)
+        if (d) row.item=JSON.parse(d.text)
+      }
+      bulkEditor(panel,items,()=>back(active),changes=>{
+        const updates=changes.map(({position,after})=>[position,JSON.stringify(after)===JSON.stringify(originals.get(position))?
+          null:{text:pretty(after),invalid:false}])
+        for (const [position,d] of updates) {
+          if (d) drafts.get(group.id).set(position,d)
+          else drafts.get(group.id).delete(position)
+          rowState(position)
+        }
+        back(changes[0].position)
+      })
+    } catch (e) {
+      if (current(v)) { back(active); notify(e.message) }
+    }
   }
   async function show(position) {
     active=position
@@ -142,7 +197,7 @@ export function retryEditor({groups,preferred,flow,api,apply,dialog,esc,time,opt
     } catch (e) { if (current(v)) detail.textContent=e.message }
   }
   async function send() {
-    if (busy || !selected.size) return
+    if (busy || !selected.size || !panel.hidden) return
     const selection=[]
     for (const {position} of rows) {
       if (!selected.has(position)) continue

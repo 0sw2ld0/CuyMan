@@ -1,9 +1,8 @@
 import {createCipheriv,createDecipheriv,createHash,randomBytes,randomUUID} from 'node:crypto'
 import {existsSync,mkdirSync,readFileSync,writeFileSync} from 'node:fs'
 import {join} from 'node:path'
-import {defaultLoopLimit,editedInputs} from './public/flow-vars.js'
+import {defaultLoopLimit,editedInputs,sensitive} from './public/flow-vars.js'
 
-export const sensitive = /authorization|cookie|token|secret|password|passwd|clave|api[-_]?key|signature|credential/i
 export function redact(value) {
   if (Array.isArray(value)) return value.map(redact)
   if (!value || typeof value !== 'object') return value
@@ -137,9 +136,17 @@ export function retryQueue(dir,port,warn) {
       id:g.id,flow:g.flow,run:g.run,node:g.node,name:g.name,time:g.time,total:g.total,
       count:g.rows.length,positions:g.rows.slice(0,12).map(r=>r.position),volatile:g.volatile
     })),
-    inspect(flowId,groupId,position) {
+    inspect(flowId,groupId,position,positions) {
       const group=groups.get(groupId)?.group
       if (!group || group.flow!==flowId) throw new Error('Este lote de fallidos ya no está disponible.')
+      if (positions!==undefined) {
+        if (!Array.isArray(positions) || !positions.length) throw new Error('Selecciona elementos pendientes.')
+        const selected=new Set(positions)
+        const rows=group.rows.filter(r=>selected.has(r.position))
+        if (rows.length!==positions.length) throw new Error('La selección contiene posiciones duplicadas o no disponibles.')
+        if (rows.some(r=>!Object.hasOwn(r,'item'))) throw new Error('Este lote anterior no conserva los JSON para editarlos.')
+        return {items:rows.map(r=>({position:r.position,item:redact(r.item)}))}
+      }
       if (position===undefined) return {items:group.rows.map(r=>({
         position:r.position,status:r.failure?.status,ms:r.failure?.ms,incomplete:r.incomplete
       }))}

@@ -9,6 +9,7 @@ import {join} from 'node:path'
 import {setTimeout as wait} from 'node:timers/promises'
 import {previewRequest} from '../public/flow-json.js'
 import {loopField} from '../public/flow-vars.js'
+import {bulkPreview} from '../public/retry-bulk.js'
 
 async function fixture(t,data,path=['usuarios'],handle) {
   const calls=[]
@@ -312,6 +313,8 @@ test('inspecciona un fallo, edita un elemento y conserva los no elegidos al rein
   calls.length=0
   const get={action:'failures',id:flow.id,group:group.id}
   assert.deepEqual(m.handle(get).items.map(r=>r.position),[2,3])
+  assert.deepEqual(m.handle({...get,positions:[2]}).items,[{position:2,item:{id:2,token:'***'}}])
+  for (const positions of [[],[1,2],[2,2],'2']) assert.throws(()=>m.handle({...get,positions}))
   assert.throws(()=>m.handle({...get,id:'otro'}),/disponible/)
   const info=m.handle({...get,position:2})
   assert.deepEqual(info.item,{id:2,token:'***'})
@@ -395,15 +398,18 @@ test('reenvía dos cuerpos POST corregidos en paralelo y restaura valores proteg
   m.handle({action:'run',id:flow.id})
   const [group]=(await settled(m)).pending
   bodies.length=0
-  const selection=[3,1].map(position=>{
-    const info=m.handle({action:'failures',id:flow.id,group:group.id,position})
-    assert.doesNotMatch(JSON.stringify(info),/secreto/)
-    return {position,item:{...info.item,id:position*10}}
-  })
+  const inspect={action:'failures',id:flow.id,group:group.id,positions:[3,1]}
+  const {items}=m.handle(inspect)
+  assert.doesNotMatch(JSON.stringify(items),/secreto/)
+  for (const row of items) row.item.id*=10
+  const preview=bulkPreview(items,['perfil','ciudad'],'Lima',true)
+  assert.deepEqual(m.handle(inspect).items.map(r=>r.item.id),[1,3])
+  assert.deepEqual(bodies,[])
+  const selection=preview.map(({position,after})=>({position,item:after}))
   m.handle({action:'retry',id:flow.id,group:group.id,selection})
   const after=await settled(m)
   assert.deepEqual(after.pending[0].positions,[2])
   assert.deepEqual(bodies.sort((a,b)=>a.id-b.id),[
-    {id:10,perfil:{token:'secreto-1'}},{id:30,perfil:{token:'secreto-3'}}
+    {id:10,perfil:{token:'secreto-1',ciudad:'Lima'}},{id:30,perfil:{token:'secreto-3',ciudad:'Lima'}}
   ])
 })
