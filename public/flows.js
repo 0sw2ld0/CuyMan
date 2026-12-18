@@ -1,12 +1,13 @@
 import {uid,methods} from './model.js'
-import {dependencies,pathLabel,loopField,listLabel,defaultLoopLimit,loopConcurrency} from './flow-vars.js'
+import {dependencies,pathLabel,loopField,listLabel,defaultLoopLimit,loopConcurrency,retryPolicy} from './flow-vars.js'
 import {openResponse,previewRequest,loopControls} from './flow-json.js'
 
 const $ = selector=>document.querySelector(selector)
-const states = {start:'Inicio',success:'Correcto',error:'Error',cancelled:'Cancelado',skipped:'Omitido'}
+const states = {start:'Inicio',success:'Correcto',error:'Error',cancelled:'Cancelado',skipped:'Omitido',retrying:'Reintentando'}
+const originLabel=e=>e.source==='cron'?'Cron':e.source==='retry'?'Fallidos':'Manual'
 const time = date => new Date(date).toLocaleString('es-PE',{dateStyle:'short',timeStyle:'medium'})
 const title = n=>n.type==='http' ? n.method : 'Bash'
-const progress=e=>e?.iteration?e.iteration+'/'+e.total:e?.total===0?'Lista vacía':''
+const progress=e=>e?.iteration?(e.originalPosition ?? e.iteration)+'/'+(e.originalTotal ?? e.total):e?.total===0?'Lista vacía':''
 const modeLabel=value=>value>1?'Paralelo ×'+value:'Secuencial'
 
 export function setupFlows({db,dialog,notify,esc,icon,environment,unpack}) {
@@ -34,12 +35,12 @@ export function setupFlows({db,dialog,notify,esc,icon,environment,unpack}) {
     }
     status = data
     events=[...fresh,...events].slice(0,200)
-    const announcements = fresh.filter(e=>!e.node || (e.slow && !(e.slowCount>1)) || (e.state==='error' && !(e.errors>1)))
+    const announcements = fresh.filter(e=>!e.node || (e.slow && e.state!=='retrying' && !(e.slowCount>1)) || (e.state==='error' && !(e.errors>1)))
     if (!initial && announcements.length) {
       const text=announcements.reverse().map(description).join(' · ')
       notify(text)
     }
-    const last=events.find(e=>e.slow || !e.node)
+    const last=events.find(e=>e.slow && e.state!=='retrying' || !e.node)
     $('#flowActivity').hidden=!last
     if (last) $('#flowActivity').textContent=description(last)
     if (!root.hidden && current) refresh()
@@ -137,7 +138,8 @@ export function setupFlows({db,dialog,notify,esc,icon,environment,unpack}) {
         <section id="wfEdit"></section>
       </div>
       <div class="wfHistory"><div><strong>Historial de ejecución</strong> <small id="wfCount"></small>
-        <span class="grow"></span><span>Selecciona un paso para ver los detalles</span></div>
+        <span class="grow"></span><span>Selecciona un paso para ver los detalles</span>
+        <button id="wfRetry" hidden></button></div>
         <div id="wfEvents"></div></div>`
     $('#wfPick').onchange=e=>{
       const match=saved.find(f=>f.id===e.target.value)
@@ -147,6 +149,7 @@ export function setupFlows({db,dialog,notify,esc,icon,environment,unpack}) {
     $('#wfNew').onclick=()=>switchTo(create(false))
     $('#wfName').oninput=e=>{current.name=e.target.value;$('#wfPick').selectedOptions[0].textContent=current.name;mark()}
     $('#wfSave').onclick=()=>save(false)
+    $('#wfRetry').onclick=()=>retryDialog()
     $('#wfRun').onclick=()=>status.running.includes(current.id)?command('stop'):save(true)
     $('#wfCron').onclick=cron
     $('#wfDelete').title='Eliminar flujo'
@@ -156,9 +159,9 @@ export function setupFlows({db,dialog,notify,esc,icon,environment,unpack}) {
     $('#wfArrange').onclick=arrange
     draw(); inspector(); refresh()
   }
-  async function command(action) {
+  async function command(action,extra={}) {
     try {
-      const data=await api(action,{id:current.id})
+      const data=await api(action,{id:current.id,...extra})
       apply(data)
       if (action==='delete') load(saved[0] ?? create(false))
     } catch (e) {notify(e.message)}
@@ -177,11 +180,11 @@ export function setupFlows({db,dialog,notify,esc,icon,environment,unpack}) {
   function save(run) {
     const plan=dependencies(current)
     for (const n of current.nodes) {
-      try { loopConcurrency(n.forEach) }
+      try { loopConcurrency(n.forEach);retryPolicy(n.forEach ?? undefined) }
       catch (e) {
         selected=n.id
         draw();inspector()
-        $('.wfLoop .loopConcurrency')?.focus()
+        $('.wfLoop input:invalid')?.focus()
         return notify(n.name+' · '+e.message)
       }
       const {needs,missing}=plan.get(n.id)
@@ -395,8 +398,8 @@ export function setupFlows({db,dialog,notify,esc,icon,environment,unpack}) {
         <label>Máximo de elementos<input type="number" id="wfLoopLimit" min="1" step="1" value="${esc(n.forEach.limit ?? defaultLoopLimit)}"></label>
         <p>Si supera el máximo, el paso falla antes de empezar. Si un elemento falla, se procesan los demás y al final se sigue la ruta de error.</p>
         <button class="outline" id="wfLoopOff">Quitar repetición</button></div>`
-      loopControls($('.wfLoop .loopControls'),n.forEach,concurrency=>{
-        n.forEach.concurrency=concurrency
+      loopControls($('.wfLoop .loopControls'),n.forEach,changes=>{
+        Object.assign(n.forEach,changes)
         mark();draw()
       })
       $('#wfLoopLimit').oninput=e=>{n.forEach.limit=Number(e.target.value);mark()}
@@ -559,8 +562,34 @@ export function setupFlows({db,dialog,notify,esc,icon,environment,unpack}) {
       el.dataset.state=e?.errors?'error':e?.slow || e?.slowCount?'slow':e?.state || ''
     })
   }
+  const failedGroups=()=>status.pending?.filter(g=>g.flow===current.id) ?? []
+  function retryDialog(preferred) {
+    const groups=failedGroups()
+    if (!groups.length) return notify('Ya no hay elementos pendientes.')
+    if (dirty) return notify('Guarda o descarta los cambios antes de volver a ejecutar los fallidos.')
+    dialog('Reejecutar solo fallidos',`<label>Servicio y ejecución<select id="wfBatch">
+      ${groups.map(g=>option(g.id,g.name+' · '+time(g.time)+' · '+g.count+(g.count===1?' fallido':' fallidos'),preferred)).join('')}
+      </select></label><div id="wfBatchInfo"></div>
+      <p>Se usarán las entradas originales. No se ejecutarán el origen ni los pasos posteriores. Verifica que repetir la operación no duplique cambios.</p>`,
+      'Reejecutar fallidos',()=>{command('retry',{group:$('#wfBatch').value})})
+    const select=$('#wfBatch')
+    select.onchange=()=>{
+      const g=groups.find(item=>item.id===select.value)
+      const n=node(g.node)
+      $('#wfBatchInfo').innerHTML=`<strong>${g.count} de ${g.total} elementos</strong>
+        <p>Posiciones originales · ${g.positions.join(', ')}${g.positions.length<g.count?'…':''}</p>
+        ${g.volatile?'<p>Disponible mientras siga activo el programador.</p>':''}
+        ${n?`<p>${modeLabel(n.forEach?.concurrency)} · Reintentos automáticos · ${n.forEach?.retries ?? 0}${n.forEach?.retries?' · Espera '+(n.forEach.retryDelayMs ?? 1000)+' ms':''}</p>
+          <pre class="wfPreview">${esc(n.type==='bash'?n.command:n.method+' '+n.url)}</pre>`:'<p>El paso original ya no existe.</p>'}`
+    }
+    select.onchange()
+  }
   function refresh() {
     const active=status.running.includes(current.id)
+    const pendingCount=failedGroups().reduce((sum,g)=>sum+g.count,0)
+    $('#wfRetry').hidden=!pendingCount
+    $('#wfRetry').disabled=active
+    $('#wfRetry').textContent='↻ Reejecutar fallidos ('+pendingCount+')'
     $('#wfRun').innerHTML=active?icon('close')+'Detener':icon('send')+'Ejecutar'
     $('#wfSave').disabled=active
     $('#wfDelete').disabled=active
@@ -575,17 +604,19 @@ export function setupFlows({db,dialog,notify,esc,icon,environment,unpack}) {
     if (box.dataset.key!==current.id+'-'+history[0]?.id) {
       box.dataset.key=current.id+'-'+history[0]?.id
       box.innerHTML=history.map(e=>`<button data-log="${e.id}">
-        <span>${time(e.time)}</span><span>${e.source==='cron'?'Cron':'Manual'}</span>
-        <b class="clip">${progress(e)?esc(progress(e))+' · ':''}${esc(e.step || e.name)}</b>
+        <span>${time(e.time)}</span><span>${originLabel(e)}</span>
+        <b class="clip">${progress(e)?esc(progress(e))+' · ':''}${esc(e.step || e.name)}${e.maxAttempts>1?' · Intento '+e.attempt+'/'+e.maxAttempts:''}</b>
         <span>${esc(e.status ?? '—')}</span><span>${e.ms!=null?e.ms+' ms':'—'}</span>
-        <strong class="${e.slow?'slow':e.state}">${e.slow?'Lento · '+e.threshold+' ms':states[e.state]}</strong>${icon('right',14)}</button>`).join('') ||
+        <strong class="${e.slow?'slow':e.state}">${e.state==='retrying'?states.retrying:e.slow?'Lento · '+e.threshold+' ms':states[e.state]}</strong>${icon('right',14)}</button>`).join('') ||
         '<p class="muted">Aquí verás el estado, el tiempo y los detalles de cada paso.</p>'
       box.querySelectorAll('button').forEach(b=>b.onclick=async()=>{
         try {
           const {event:e,details,steps}=await api('detail',{id:b.dataset.log})
           if (!e) throw new Error('Este registro ya no está disponible.')
           const info=JSON.stringify({evento:e,detalle:details,pasos:steps},null,2)
-          const fields=[['Origen',e.source==='cron'?'Cron':'Manual'],['Programación',e.scheduled?e.cron+' · '+e.zone:'Desactivada'],
+          const group=failedGroups().find(g=>g.run===(e.retryOf || e.run) && (!e.node || g.node===e.node))
+          const fields=[['Origen',originLabel(e)],['Programación',e.scheduled?e.cron+' · '+e.zone:'Desactivada'],
+            ['Intento',e.attempt?e.attempt+' de '+e.maxAttempts:null],['Espera entre intentos',e.maxAttempts>1?e.retryDelayMs+' ms':null],
             ['Inicio',time(e.started ?? e.time)],['Fin',e.started?time(e.time):null],
             ['Duración',e.ms!=null?e.ms+' ms':null],['Umbral',e.threshold?e.threshold+' ms':null],
             ['Estado',e.status],['Elemento',progress(e)],['Servicio',details?.request && details.request.method+' '+details.request.url],
@@ -595,6 +626,7 @@ export function setupFlows({db,dialog,notify,esc,icon,environment,unpack}) {
             ['Siguiente paso',e.node && e.started?(e.next || 'Finalizar'):null],
             ['Ruta seguida',steps?.map(s=>s.event.step+(progress(s.event)?' '+progress(s.event):'')).join(' → ')]]
           dialog(e.step || e.name,`<p>${esc(description(e))}</p>
+            ${group?`<button type="button" class="outline" id="wfRetryGroup">Reejecutar fallidos de este servicio (${group.count})</button>`:''}
             ${node(e.node)?.type==='http' && typeof details?.response?.body==='object' && details.response.body!==null?`<button type="button" class="outline" id="wfHistoryJson">${icon('braces')}Ver JSON y vincular campos</button>`:''}
             <div class="wfDetails">${fields.filter(([,v])=>v!=null && v!=='').map(([k,v])=>`<span>${k}</span><b>${esc(v)}</b>`).join('')}</div>
             <textarea readonly id="preview" aria-label="Detalle de ejecución">${esc(info)}</textarea>`,'Descargar JSON',()=>{
@@ -605,6 +637,7 @@ export function setupFlows({db,dialog,notify,esc,icon,environment,unpack}) {
             setTimeout(()=>URL.revokeObjectURL(a.href),1000)
           })
           if ($('#wfHistoryJson')) $('#wfHistoryJson').onclick=()=>showResponse(node(e.node),undefined,undefined,e)
+          if ($('#wfRetryGroup')) $('#wfRetryGroup').onclick=()=>retryDialog(group.id)
         } catch(e){notify(e.message)}
       })
     }

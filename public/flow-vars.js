@@ -68,6 +68,14 @@ function readField(value,keys) {
 
 export const defaultLoopLimit=1000
 export const maxConcurrency=64
+export const maxRetries=20, maxRetryDelay=3600000
+export function retryPolicy({retries=0,retryDelayMs=1000}={}) {
+  if (!Number.isInteger(retries) || retries<0 || retries>maxRetries) throw new Error('Usa de 0 a '+maxRetries+' reintentos.')
+  if (!Number.isInteger(retryDelayMs) || retryDelayMs<0 || retryDelayMs>maxRetryDelay) {
+    throw new Error('La espera debe ser de 0 a '+maxRetryDelay+' milisegundos.')
+  }
+  return {retries,retryDelayMs}
+}
 export function loopConcurrency(loop) {
   const value=loop?.concurrency===undefined?1:loop.concurrency
   if (!Number.isInteger(value) || value<1 || value>maxConcurrency) {

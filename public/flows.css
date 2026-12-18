@@ -161,3 +161,11 @@ dialog:has(#jsonPicker) {width:min(900px,95vw)}
 #jsonPicker .jsonDestination:has(#jsonLoop:not([hidden])) {overflow:auto}
 #jsonPicker .jsonDestination:has(#jsonLoop:not([hidden])) #jsonLinks {flex:1 0 auto;overflow:visible}
 #jsonPicker .jsonDestination>* {flex-shrink:0}
+.retryControls {grid-column:1/-1;display:grid;gap:6px 10px;grid-template-columns:1fr 1fr}
+.retryControls p {grid-column:1/-1}
+.retryControls input:disabled {opacity:.55;cursor:not-allowed}
+#jsonLoop .retryControls p,#wfEdit .retryControls p {font-size:11px;margin:0}
+#wfRetry {padding:5px 10px;background:var(--tint);color:var(--purple);font-size:12px}
+#flows .retrying {color:var(--gold)}
+#wfBatchInfo p {margin-top:7px}
+@media(max-width:520px){.wfHistory>div:first-child {flex-wrap:wrap;gap:4px;padding:6px 12px}}

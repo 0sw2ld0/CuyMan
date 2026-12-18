@@ -4,8 +4,10 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from '
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { Cron } from 'croner'
+import { setTimeout as wait } from 'node:timers/promises'
+import { retryQueue } from './retry-queue.js'
 import { methods } from './public/model.js'
-import { dependencies, resolveInputs, readList, defaultLoopLimit, loopConcurrency } from './public/flow-vars.js'
+import { dependencies, resolveInputs, readList, defaultLoopLimit, loopConcurrency, retryPolicy } from './public/flow-vars.js'
 import { single, runCollection } from './client.js'
 
 const preview = value => String(value ?? '').slice(0,8192)
@@ -95,6 +97,7 @@ export function validateFlow(flow) {
     const loop=n.forEach
     if (loop==null) continue
     loopConcurrency(loop)
+    retryPolicy(loop)
     const limit=loop.limit ?? defaultLoopLimit
     if (!Array.isArray(loop.path) || !loop.path.every(k=>typeof k==='string') ||
       !Number.isSafeInteger(limit) || limit<1 || !plan.get(n.id).sources.some(s=>s.id===loop.from && s.type==='http')) {
@@ -154,22 +157,22 @@ async function httpStep(n,vars,timeout,signal) {
   return result
 }
 
-export async function executeFlow(flow,signal,emit) {
+export async function executeFlow(flow,signal,emit,{replay,onItem}={}) {
   const nodes=validateFlow(flow)
   const plan=checkInputs(flow), results=new Map()
   const jsonSources=new Set([...plan.values()].flatMap(p=>p.needs.filter(i=>i.binding?.field==='json').map(i=>i.binding.from)))
   for (const n of flow.nodes) if (n.forEach) jsonSources.add(n.forEach.from)
-  let jsonBytes=0, next=flow.entry, failed=false
-  let previous={status:'',output:''}
+  let jsonBytes=0, next=replay?.node ?? flow.entry, failed=false
+  let previous=replay?.previous ?? {status:'',output:''}
 
-  async function runStep(n,batch,index,iteration) {
+  async function runStep(n,batch,index,iteration,row) {
     const started=Date.now(), clock=performance.now()
     let request,result
     emit('start',n,iteration)
     const deadline=AbortSignal.timeout(flow.timeout*1000)
     const step=AbortSignal.any([signal,deadline])
     try {
-      const vars=resolveInputs(plan.get(n.id).needs,results,previous,batch,index)
+      const vars=row.vars ??=resolveInputs(plan.get(n.id).needs,results,previous,batch,index)
       if (n.type==='http') {
         const replace=v=>v.replace(/{{\s*([^{}]+?)\s*}}/g,(_,key)=>sensitive.test(key)?'***':vars[key])
         request={method:n.method,url:publicUrl(replace(n.url)),
@@ -195,7 +198,7 @@ export async function executeFlow(flow,signal,emit) {
     const n=nodes.get(next)
     let batch
     if (n.forEach) {
-      try { batch=readList(n.forEach,results) }
+      try { batch=replay?{items:replay.rows}:readList(n.forEach,results) }
       catch (e) {
         previous={ok:false,status:-1,output:e.message,ms:0,started:Date.now()}
         results.set(n.id,previous)
@@ -212,6 +215,7 @@ export async function executeFlow(flow,signal,emit) {
     // Cada trabajador toma el siguiente índice libre al terminar su solicitud.
     const count=batch?.items.length ?? 1
     const concurrency=loopConcurrency(n.forEach)
+    const {retries,retryDelayMs}=retryPolicy(n.forEach ?? undefined)
     let cursor=0,completed=0,active=0,errors=0,slow=0
     let firstFailure,last
     const counters=()=>({completed,active,errors,slowCount:slow})
@@ -219,8 +223,19 @@ export async function executeFlow(flow,signal,emit) {
       while (cursor<count && !signal.aborted) {
         const index=cursor++
         active++
-        const iteration=batch?{iteration:index+1,total:count,concurrency,...counters()}:undefined
-        const result=await runStep(n,batch,index,iteration)
+        const row=replay?.rows[index] ?? {position:index+1}
+        let result
+        for (let attempt=1;attempt<=retries+1;attempt++) {
+          const iteration=batch?{iteration:index+1,total:count,concurrency,attempt,maxAttempts:retries+1,retryDelayMs,
+            originalPosition:replay?row.position:undefined,originalTotal:replay?.total,...counters()}:undefined
+          result=await runStep(n,batch,index,iteration,row)
+          if (signal.aborted || result.ok || !row.vars || attempt>retries) break
+          const {jsonText,...intermediate}=result
+          emit('retrying',n,{...intermediate,...counters(),next:n.id})
+          try { await wait(retryDelayMs,undefined,{signal}) }
+          catch (e) { if (!signal.aborted) throw e }
+          if (signal.aborted) break
+        }
         active--
         const {jsonText,...detail}=result
         if (signal.aborted) {
@@ -228,6 +243,7 @@ export async function executeFlow(flow,signal,emit) {
           return
         }
         completed++
+        if (batch) onItem?.(n,row,previous,count,result.ok)
         // La respuesta para el paso posterior depende del orden de la lista.
         if (index===count-1) last=result
         if (!result.ok) {
@@ -236,12 +252,13 @@ export async function executeFlow(flow,signal,emit) {
         }
         if (result.slow) slow++
         if (batch) Object.assign(detail,counters())
-        detail.next=completed<count?n.id:firstFailure?n.error:n.success
+        detail.next=completed<count?n.id:replay?undefined:firstFailure?n.error:n.success
         emit(result.ok?'success':'error',n,detail)
       }
     }
     await Promise.all(Array.from({length:Math.min(count,concurrency)},worker))
     if (signal.aborted) return 'cancelled'
+    if (replay) return firstFailure?'error':'success'
     next=firstFailure?n.error:n.success
     if (firstFailure) failed=true
     const outcome=firstFailure ?? last
@@ -277,11 +294,12 @@ export function workflows({dir=join(homedir(),'.cuyman'),port,notify=macNotifica
   }
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone
   let events = [], warning = '', invalid = false
-  function persist() {
+  const queue=retryQueue(dir,port,message=>{warning=message})
+  function persist(removed) {
     if (invalid) throw new Error(warning)
     mkdirSync(dir,{recursive:true,mode:0o700})
     const tmp = file + '.' + randomUUID()
-    writeFileSync(tmp,JSON.stringify({flows:[...flows.values()],events,details:[...details]}),{mode:0o600,flag:'wx'})
+    writeFileSync(tmp,JSON.stringify({flows:[...flows.values()],events,details:[...details],pending:queue.serialize(removed)}),{mode:0o600,flag:'wx'})
     renameSync(tmp,file)
   }
   function record(flow,run,source,state,node,detail) {
@@ -289,6 +307,8 @@ export function workflows({dir=join(homedir(),'.cuyman'),port,notify=macNotifica
       node:node?.id,step:node?.name,status:detail?.status,ms:detail?.ms,started:detail?.started,
       type:node?.type,slow:detail?.slow,threshold:node?.threshold,cron:flow.cron,zone:flow.zone,
       iteration:detail?.iteration,total:detail?.total,errors:detail?.errors,slowCount:detail?.slowCount,
+      attempt:detail?.attempt,maxAttempts:detail?.maxAttempts,retryDelayMs:detail?.retryDelayMs,
+      originalPosition:detail?.originalPosition,originalTotal:detail?.originalTotal,retryOf:detail?.retryOf,
       concurrency:detail?.concurrency,completed:detail?.completed,active:detail?.active,
       next:flow.nodes.find(n=>n.id===detail?.next)?.name,scheduled:flow.enabled}
     if (detail && state!=='start') {
@@ -297,31 +317,35 @@ export function workflows({dir=join(homedir(),'.cuyman'),port,notify=macNotifica
     }
     events.unshift(event)
     for (const old of events.splice(200)) removeDetail(old.id)
-    if (!node || state === 'error' || detail?.slow) {
+    if (!node || state === 'error' || (detail?.slow && state!=='retrying' && state!=='cancelled')) {
       // Ante muchos fallos, avisar del primer error y de la primera respuesta lenta.
       if (event.iteration && !(state==='error' && event.errors===1) && !(event.slow && event.slowCount===1)) return
       const text = flow.name + (node ? ' · '+node.name : '') +
-        (event.iteration?' · '+event.iteration+'/'+event.total:'')+
+        (event.iteration?' · '+(event.originalPosition ?? event.iteration)+'/'+(event.originalTotal ?? event.total):'')+
         (detail?.slow ? ' · '+detail.ms+' ms > '+node.threshold+' ms' : detail?.status ? ' · '+detail.status : '')
       if (flow.mac !== false) notify('CuyMan · '+states[detail?.slow ? 'slow' : state],text,s=>{warning=s})
       try { persist() } catch (e) { warning=e.message }
     }
   }
-  function launch(flow,source) {
+  function launch(flow,source,groupId) {
     checkInputs(flow)
     const run = randomUUID()
     if (running.has(flow.id)) {
       if (source==='cron') return record(flow,run,source,'skipped')
       throw new Error('El flujo ya está en ejecución.')
     }
+    const session=queue.begin(flow,run,groupId)
     const controller = new AbortController()
     running.set(flow.id,controller)
-    const emit = (state,node,detail)=>record(flow,run,source,state,node,detail)
+    const emit = (state,node,detail)=>record(flow,run,source,state,node,session.replay?{...detail,retryOf:session.replay.run}:detail)
     const started=Date.now()
     emit('start')
-    executeFlow(flow,controller.signal,emit)
-      .then(state=>emit(state,null,{started,ms:Date.now()-started}),error=>emit('error',null,{output:error.message}))
-      .finally(()=>running.delete(flow.id))
+    function finish(state,error) {
+      session.finish()
+      running.delete(flow.id)
+      emit(state,null,{started,ms:Date.now()-started,output:error?.message})
+    }
+    executeFlow(flow,controller.signal,emit,session).then(state=>finish(state),error=>finish('error',error))
   }
   function plan(flow) {
     jobs.get(flow.id)?.stop()
@@ -333,6 +357,7 @@ export function workflows({dir=join(homedir(),'.cuyman'),port,notify=macNotifica
       const stored = JSON.parse(readFileSync(file,'utf8'))
       for (const flow of stored.flows) { validateFlow(flow); flows.set(flow.id,flow) }
       events = stored.events ?? []
+      queue.restore(stored.pending)
       for (const [key,value] of stored.details ?? []) remember(key,value)
       for (const flow of flows.values()) plan(flow)
     } catch (e) {
@@ -346,7 +371,7 @@ export function workflows({dir=join(homedir(),'.cuyman'),port,notify=macNotifica
       for (const job of jobs.values()) job.stop()
       for (const controller of running.values()) controller.abort()
     },
-    handle({action,id,flow,since}) {
+    handle({action,id,flow,since,group}) {
       if (action==='detail') {
         const event=events.find(e=>e.id===id)
         if(!event) throw new Error('Registro no disponible.')
@@ -360,20 +385,23 @@ export function workflows({dir=join(homedir(),'.cuyman'),port,notify=macNotifica
         const old = flows.get(id)
         if (action==='save') flows.set(id,flow)
         else flows.delete(id)
-        try { persist() } catch(e) {
+        try { persist(action==='delete'?id:undefined) } catch(e) {
           if (old) flows.set(id,old)
           else flows.delete(id)
           throw e
         }
         if (action==='save') plan(flow)
-        else { jobs.get(id)?.stop(); jobs.delete(id) }
+        else { queue.removeFlow(id); jobs.get(id)?.stop(); jobs.delete(id) }
+      } else if (action==='retry') {
+        if (!flows.has(id) || !validId(group)) throw new Error('Elige un lote de fallidos.')
+        launch(flows.get(id),'retry',group)
       } else if (action==='run') {
         if (!flows.has(id)) throw new Error('Guarda el flujo primero.')
         launch(flows.get(id),'manual')
       } else if (action==='stop') running.get(id)?.abort()
       else if (!['list','status'].includes(action)) throw new Error('Acción inválida.')
       const index = since && events.findIndex(e=>e.id===since)
-      return {zone, warning, mac:process.platform==='darwin', running:[...running.keys()],
+      return {zone, warning, mac:process.platform==='darwin', running:[...running.keys()],pending:queue.summaries(),
         next:Object.fromEntries([...jobs].map(([id,job])=>[id,job.nextRun()])),
         events:index>=0 && since ? events.slice(0,index) : events,
         flows:action==='status' ? undefined : [...flows.values()]}

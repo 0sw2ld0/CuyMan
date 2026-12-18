@@ -102,7 +102,23 @@ Solo se repite el paso seleccionado. Un elemento fallido no interrumpe los demá
 
 En paralelo, CuyMan espera a que termine el recorrido antes de avanzar. El último resultado o el primer fallo se seleccionan según la posición original en la lista, aunque las respuestas lleguen en otro orden. La tarjeta muestra cuántos elementos han terminado. El historial distingue la posición del elemento, las ejecuciones en curso y las terminadas.
 
-Para usar la ejecución en paralelo con el agente de macOS actualízalo a la versión 0.8.0 o posterior mediante `cuyman background install`.
+### Reintentos y recuperación de fallidos
+
+En **Por cada elemento** configura **Reintentos** (0 a 20) y **Espera (ms)** (0 a 3.600.000). Con 2 reintentos y 1.500 ms, CuyMan hará como máximo tres intentos por elemento, esperando 1,5 segundos entre ellos. Al tener éxito, deja de reintentar. El valor inicial es 0. Activa los reintentos solo si repetir la operación es seguro. Un servicio podría haber aplicado un cambio aunque no haya llegado su respuesta.
+
+Cada intento tiene su propio tiempo máximo. Si el servicio falla o supera un umbral marcado como error, el elemento conserva su turno mientras espera. Se respeta el límite de simultáneas. **Detener** cancela también las esperas. Solo los fallos definitivos determinan la ruta de error. Si falta un dato del JSON para preparar la solicitud, corrige la entrada. No se envió una petición que se pueda repetir.
+
+1. Cuando termine la ejecución, abre **Historial de ejecución → Reejecutar fallidos**.
+2. Elige el servicio y la ejecución. Revisa las posiciones originales, el destino y la configuración de reintentos.
+3. Confirma **Reejecutar fallidos**. Solo se procesan las entradas fallidas de ese paso, sin consultar otra vez el origen ni activar pasos posteriores. Si vuelven a fallar algunas, únicamente esas quedarán pendientes.
+
+![Reejecución del segundo elemento de una lista tras agotar sus intentos](docs/reintentos.png)
+
+La recuperación conserva los valores originales, incluso si después cambia el array. Usa la configuración guardada de concurrencia, esperas y reintentos. Si cambiaste el destino, el comando o las variables, CuyMan bloquea el reenvío de esas entradas. Los recorridos anteriores a esta versión no tienen datos de recuperación.
+
+Por puerto se conservan hasta 50 lotes de fallidos y 24 MiB de entradas. Los lotes se cifran en disco con una clave local en `~/.cuyman/retry-<puerto>.key`. Quien tenga acceso a los dos archivos puede recuperar los valores. La configuración y el historial mantienen su almacenamiento habitual. Si el flujo tiene algún paso con **Guardar cuerpos en el historial** desactivado, los fallidos se conservan solo en memoria mientras siga activo el programador.
+
+Para usar esta función en segundo plano actualiza el agente de macOS a la versión 0.9.0 o posterior mediante `cuyman background install`.
 
 **Bash ejecuta comandos reales con los permisos de tu usuario.** Revisa las dos ramas. La ejecución local usa `/bin/bash` sin perfiles y con un entorno reducido. El directorio predeterminado es la carpeta personal. Los comandos no forman parte de MCP ni de las exportaciones Postman. Solo se permiten grafos sin ciclos y con todos los pasos conectados.
 

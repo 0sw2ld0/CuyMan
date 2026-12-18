@@ -8,7 +8,7 @@ import { connectScheduler, dataDir, label, plist, ports } from './scheduler.js'
 
 export function stageRuntime(dir) {
   // No depender del acceso de launchd a Documentos ni del directorio de desarrollo.
-  for (const name of ['package.json','scheduler.js','workflows.js','client.js','http.js','scripts.js',
+  for (const name of ['package.json','scheduler.js','workflows.js','retry-queue.js','client.js','http.js','scripts.js',
     'public/model.js','public/flow-vars.js','public/runner.js','public/transport.js','node_modules/croner']) {
     cpSync(new URL(name,import.meta.url),join(dir,name),{recursive:true})
   }

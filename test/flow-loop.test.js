@@ -2,7 +2,11 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import http from 'node:http'
 import {once} from 'node:events'
-import {executeFlow,validateFlow} from '../workflows.js'
+import {executeFlow,validateFlow,workflows} from '../workflows.js'
+import {mkdtempSync,readFileSync} from 'node:fs'
+import {tmpdir} from 'node:os'
+import {join} from 'node:path'
+import {setTimeout as wait} from 'node:timers/promises'
 import {previewRequest} from '../public/flow-json.js'
 import {loopField} from '../public/flow-vars.js'
 
@@ -171,4 +175,118 @@ test('el modo predeterminado conserva la ejecución secuencial y valida la concu
   }
   target.forEach.concurrency=64
   validateFlow(flow)
+})
+
+test('un reintento exitoso cumple la espera y no desvía la ruta final',async t=>{
+  const times=[]
+  const {target,run,events,calls}=await fixture(t,[1,2,3],[],(path,res)=>{
+    if (path==='/item/2') {
+      times.push(performance.now())
+      if (times.length<3) res.statusCode=503
+    }
+    res.end('{}')
+  })
+  Object.assign(target.forEach,{retries:2,retryDelayMs:40,concurrency:2})
+  assert.equal(await run(),'success')
+  assert.equal(times.length,3)
+  assert.ok(times[1]-times[0]>=37 && times[2]-times[1]>=37)
+  assert.equal(calls.filter(s=>s==='/item/1').length,1)
+  assert.equal(calls.at(-1),'/ok/200')
+  assert.deepEqual(events.filter(e=>e.iteration===2).map(e=>[e.state,e.attempt]),[['retrying',1],['retrying',2],['success',3]])
+  assert.equal(events.at(-2).errors,0)
+})
+
+test('la cancelación interrumpe la espera sin nuevos envíos',{timeout:2000},async t=>{
+  const {target,flow,controller,calls}=await fixture(t,[2,1],[])
+  Object.assign(target.forEach,{retries:5,retryDelayMs:60000})
+  const state=await executeFlow(flow,controller.signal,s=>{
+    if (s==='retrying') setTimeout(()=>controller.abort(),15)
+  })
+  assert.equal(state,'cancelled')
+  assert.deepEqual(calls,['/item/2'])
+})
+
+test('rechaza reintentos y tiempos inválidos antes de iniciar el recorrido',async t=>{
+  const {flow,target}=await fixture(t,[1],[])
+  for (const p of [{retries:-1},{retries:21},{retries:1.1},{retryDelayMs:3600001},{retryDelayMs:-10},{retryDelayMs:null}]) {
+    target.forEach={from:'a',path:[],...p}
+    assert.throws(()=>validateFlow(flow),/reintentos|espera/)
+  }
+})
+
+async function settled(manager) {
+  for (let i=0;i<300;i++) {
+    const s=manager.handle({action:'status'})
+    if (!s.running.length) return s
+    await wait(10)
+  }
+  assert.fail('No terminó la ejecución')
+}
+
+test('repite solo fallidos originales tras reiniciar y elimina los recuperados sin repetir otras etapas',async t=>{
+  let phase=0
+  const data=[1,2,3,4]
+  const {target,flow,calls}=await fixture(t,data,[],(url,res)=>{
+    if (url==='/item/2' && phase<1 || url==='/item/4' && phase<2) res.statusCode=503
+    res.end('{}')
+  })
+  flow.mac=false
+  flow.nodes[0].recordBody=true
+  Object.assign(target.forEach,{retries:1,retryDelayMs:5,concurrency:2})
+  const dir=mkdtempSync(join(tmpdir(),'cm-retry-'))
+  const manager=()=>workflows({dir,port:17})
+  let m=manager()
+  t.after(()=>m.close())
+  m.handle({action:'save',flow})
+  m.handle({action:'run',id:flow.id})
+  const before=await settled(m)
+  assert.equal(before.events[0].state,'error')
+  assert.deepEqual(before.pending[0].positions,[2,4])
+  assert.equal(calls.filter(s=>s==='/item/2').length,2)
+  assert.equal(calls.at(-1),'/bad/503')
+  assert.equal(typeof JSON.parse(readFileSync(join(dir,'flows-17.json'))).pending[0],'string')
+  m.close()
+  m=manager()
+  calls.length=0
+  phase++
+  data.splice(0,4,7,8,9)
+  const group=before.pending[0].id
+  const retry={action:'retry',group,id:flow.id}
+  m.handle(retry)
+  assert.throws(()=>m.handle(retry),/ejecución/)
+  const after=await settled(m)
+  assert.deepEqual(calls.sort(),['/item/2','/item/4','/item/4'])
+  assert.deepEqual(after.pending[0].positions,[4])
+  assert.equal(after.events[0].retryOf,before.events[0].run)
+  assert.equal(after.events[0].source,'retry')
+  assert.throws(()=>m.handle(retry),/disponible/)
+  phase++
+  calls.length=0
+  m.handle({...retry,group:after.pending[0].id})
+  const last=await settled(m)
+  assert.equal(last.events[0].state,'success')
+  assert.deepEqual(last.pending,[])
+  assert.deepEqual(calls,['/item/4'])
+  assert.equal(last.events[1].originalPosition,4)
+  assert.equal(last.events[1].originalTotal,4)
+})
+
+test('respeta cuerpos no guardados y evita reenviar entradas a otro destino',async t=>{
+  const {flow,calls}=await fixture(t,[2],[])
+  flow.mac=false
+  const opts={dir:mkdtempSync(join(tmpdir(),'cm-retry-')),port:12}
+  const m=workflows(opts)
+  m.handle({action:'save',flow})
+  m.handle({action:'run',id:flow.id})
+  const [group]=(await settled(m)).pending
+  assert.equal(group.volatile,true)
+  const changed=structuredClone(flow)
+  changed.nodes[1].url+='?otro=1'
+  m.handle({action:'save',flow:changed})
+  assert.throws(()=>m.handle({action:'retry',id:flow.id,group:group.id}),/cambiaron/)
+  assert.deepEqual(calls,['/item/2','/bad/422'])
+  m.close()
+  const reopened=workflows(opts)
+  assert.deepEqual(reopened.handle({action:'list'}).pending,[])
+  reopened.close()
 })

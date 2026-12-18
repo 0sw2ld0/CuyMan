@@ -10,4 +10,6 @@ Para reutilizar datos, conecta dos servicios y pulsa **Probar servicio** en el p
 
 Si el JSON contiene una lista, activa **Por cada elemento** y marca los campos de un ejemplo. En **Ejecución** elige **Secuencial** o **En paralelo** y configura de 2 a 64 ejecuciones simultáneas. **Probar primero** usa solo el primer elemento. **Ejecutar** procesa la lista completa. Consulta el avance de cada solicitud en el historial.
 
+En **Por cada elemento** ajusta **Reintentos** y **Espera (ms)**. El historial permite **Reejecutar fallidos** con los datos originales de un servicio, sin repetir el resto del flujo. Revisa que sea seguro repetir la operación.
+
 [Manual y código fuente](https://github.com/0sw2ld0/CuyMan) · MIT
