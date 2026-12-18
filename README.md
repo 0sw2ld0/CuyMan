@@ -53,6 +53,39 @@ Selecciona **API de usuarios → Listar usuarios**, cambia `limite` a `2` y puls
 
 ## Herramientas de prueba
 
+### Generar pruebas
+
+En una solicitud, pulsa **Pruebas → Generar pruebas**. Puedes usar la última respuesta, pegar un ejemplo JSON o elegir un código de respuesta del contrato OpenAPI o Swagger importado con esta versión. Revisa el estado, el tipo de contenido y el tiempo máximo opcional. **Añadir al script** agrega pruebas `pm.test` después de las actuales. **Crear caso aparte** abre un borrador con las mismas entradas y sus propias pruebas posteriores. Se mantienen los scripts previos y los heredados de la colección. Guarda cada pestaña para conservar los cambios.
+
+1. Con CuyMan en el puerto 4177, importa el [contrato local de usuarios](ejemplos/Usuarios.openapi.json) y elige **Consultar usuario**.
+2. Selecciona **Contrato · HTTP 200**, añade las pruebas, revisa el código en **Scripts** y activa **Ejecutar scripts**. Envía la petición a `/usuarios/1`. Abre **Respuesta → Pruebas**.
+3. Vuelve a **Pruebas**, selecciona **Contrato · HTTP 404**, crea un caso aparte y cambia el final de la URL a `/usuarios/999`. Comprueba que las pruebas detecten el error esperado. Generar un caso no provoca el error ni envía la solicitud. La CLI de ejecución mantiene su criterio de fallo HTTP para respuestas 4xx y 5xx aunque las aserciones sean correctas.
+
+La inferencia se basa en nombres, tipos y presencia de campos. Para arrays se analizan todos los elementos de la muestra y se valida cada elemento recibido. Un campo presente en todos los objetos se considera obligatorio. Revisa los nombres de campos antes de exportar. Los valores de la muestra no se incrustan en el script. En los contratos se reconocen códigos concretos, referencias internas, objetos, listas, campos obligatorios, tipos, nulos, rangos, longitudes y `allOf`. No se cubre todo JSON Schema, incluidas las alternativas `oneOf` y `anyOf`. Se conserva la información del contrato en la colección local. Para exportar las validaciones a Postman, añade y guarda los scripts primero.
+
+Desde la terminal puedes convertir un contrato en una colección con pruebas. El comando elige la primera respuesta 2xx explícita de cada operación o el estado indicado por `--status`. Se omiten las operaciones sin una respuesta coincidente. No se contacta a los servicios.
+
+```sh
+cuyman generate-tests ejemplos/Usuarios.openapi.json > usuarios.postman_collection.json
+cuyman generate-tests ejemplos/Usuarios.openapi.json --status 404 > errores.postman_collection.json
+```
+
+### Pruebas de carga
+
+En **Pruebas → Prueba de carga**, verifica el destino, los usuarios simultáneos, las peticiones por usuario, la pausa y el objetivo de p95. Confirma que tienes permiso para realizar la prueba antes de iniciarla. Cada envío es real y puede modificar datos. **Detener** permite exportar las métricas parciales. Cerrar la ventana de pruebas cancela la carga.
+
+```sh
+cuyman load usuarios.postman_collection.json -r "Consultar usuario" --users 3 --iterations 5
+cuyman load usuarios.postman_collection.json -r "Consultar usuario" --users 3 --iterations 5 --pause-ms 250 --p95-ms 1000 --confirm
+```
+
+El primer comando muestra una vista previa sin enviar datos y termina con código 2. El segundo realiza 15 envíos y escribe el informe JSON en la salida estándar. Acepta `-e entorno.json`, `--var clave=valor` y `--timeout segundos`. El código 0 indica que se completó el plan sin errores y con p95 dentro del objetivo. Un fallo o un objetivo incumplido devuelve 1. Ctrl+C devuelve 130.
+
+- Cada usuario virtual espera la respuesta antes de la siguiente pausa. Se repite una petición ya resuelta, con las mismas variables y credenciales. No se ejecutan scripts, no se siguen redirecciones y no se admiten multipart ni referencias del Llavero.
+- Se permiten de 1 a 20 usuarios, de 1 a 100 envíos por usuario, pausas de 100 a 10000 ms y hasta 500 envíos o dos minutos por ejecución. La app admite una prueba a la vez. El límite es 256 KiB para la petición preparada y 2 MiB por respuesta.
+- Se miden la media, p50, p90, p95, p99, máximo y peticiones completadas por segundo. El p95 es el valor que alcanza o supera al 95 % de las mediciones ordenadas, por rango más próximo. Se cuentan como errores los estados fuera de 200 a 399, los fallos de transporte, los tiempos agotados y las respuestas demasiado grandes. Los intentos fallidos completados también cuentan en los tiempos. Los abortados no se incluyen.
+- **Exportar JSON** incluye configuración, estadísticas y mediciones por usuario e iteración. Omite URL, cabeceras y cuerpos. Las pruebas de carga se inician desde la interfaz o la CLI. No hay una herramienta de carga por MCP.
+
 ### Llavero de macOS
 
 En la app de Mac abre **Autorización**, elige **Bearer Token** o **Basic Auth** y pulsa **Llavero**. Indica un nombre, el origen permitido y el token o contraseña. En Basic escribe también el usuario en la solicitud. La bóveda acepta orígenes HTTPS y servidores HTTP locales. El esquema, el host y el puerto deben coincidir.

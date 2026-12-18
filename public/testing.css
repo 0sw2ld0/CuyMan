@@ -1,0 +1,18 @@
+#qaPanel .danger {color:var(--red)}
+#qaPanel .danger:empty,#loadResult:empty {display:none}
+#qaPreview {max-height:24dvh;margin:0}
+#qaSample {min-height:6em;width:100%;resize:vertical}
+#qaPanel details {min-width:0}
+.loadInputs,.loadTiles {display:grid;gap:12px;grid-template-columns:repeat(4,minmax(0,1fr))}
+.loadTiles {grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.loadTiles div {padding:10px 14px;border-radius:9px;background:var(--side);color:var(--mid);font-size:12px}
+.loadTiles strong {font:600 16px/1.65 var(--mono);display:block;color:var(--ink)}
+.loadTiles div:nth-child(7) {background:var(--tint)}
+.loadTiles div:nth-child(7) strong {color:var(--purple)}
+#loadResult progress {width:100%;height:10px;accent-color:var(--accent)}
+.loadOutcomes>div {display:grid;grid-template-columns:136px 1fr 42px;gap:10px;align-items:center;font-size:12px}
+.loadOutcomes b {text-align:right}
+@media(max-width:700px) {
+  .loadInputs,.loadTiles {grid-template-columns:repeat(2,minmax(0,1fr))}
+  #qaPanel .toolEnd button {white-space:normal}
+}

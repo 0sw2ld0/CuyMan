@@ -23,7 +23,7 @@ Task { @MainActor in
         check($('.status')?.textContent.includes('200'),'No se recibió el ejemplo')
         const until=async(fn,msg)=>{
           for(let i=0;i<150;i++){if(fn())return;await new Promise(r=>setTimeout(r,30))}
-          throw Error(msg+' · '+($('.dialogError')?.textContent||''))
+          throw Error(msg+' · '+($('.dialogError')?.textContent||$('#loadError')?.textContent||$('#response')?.textContent.slice(0,250)||''))
         }
         const fill=(q,value)=>{const el=$(q);el.value=value;el.dispatchEvent(new Event('input',{bubbles:true}))}
         const close=async()=>{$('#modal').close();await new Promise(r=>setTimeout(r,40))}
@@ -257,7 +257,39 @@ Task { @MainActor in
         await until(()=>$('#agPreview input:checked'),'Escanear Express')
         $('#agCreate').click()
         check($('#url').value.includes('/customers/:id'),'Generar colección')
-        return 'WebKit · agentes, mapa, impacto, generador, permisos, skills, colección, scripts, formulario, GraphQL, onboarding de mocks y paralelo 503 → 503 → 200, siete guías, límite y reintento selectivo, ramas dinámicas, paralelo anidado, 401, mock, comparación, OpenAPI, depuración · HTTP 200 · zoom, borradores, cURL, arrastre negativo, conexiones y flujo manual compartido'
+        const qaSpec=new DataTransfer()
+        const mime={'application/json':{schema:{type:'object',required:['uuid'],properties:{uuid:{type:'string'}}}}}
+        qaSpec.items.add(new File([JSON.stringify({openapi:'3.0.2',info:{title:'Pruebas'},
+          servers:[{url:location.origin}],paths:{'/api/uuid':{get:{responses:{'200':{content:mime},'404':{description:'Error'}}}}}})],'qa.json'))
+        $('#file').files=qaSpec.files
+        $('#file').dispatchEvent(new Event('change'))
+        await until(()=>$('#modal').open && $('.specList'),'Vista previa del contrato')
+        $('#modal .primary').click()
+        $('[data-act=testing]').click()
+        check($('#qaSource').options.length===3 && $('#qaPreview').textContent.includes('uuid'),'Casos del contrato')
+        $('#qaAdd').click()
+        check($('#phase').value==='test' && !$('#allow').checked,'Conservar permiso de scripts')
+        $('#allow').click()
+        $('#send').click()
+        await until(()=>$('#result') || $('#response .error'),'Reproducir validación')
+        check($('#result')?.textContent.includes('uuid') && $('[data-id=Pruebas]')?.textContent.includes('3/3'),
+          'Pruebas automáticas del contrato · '+$('#response').textContent.slice(0,320))
+        $('[data-act=testing]').click()
+        check($('#qaSource').value==='observed','Generar desde respuesta')
+        $('#qaLoadTab').click()
+        fill('#load-users','2')
+        fill('#load-iterations','2')
+        check($('#loadStart').disabled,'Se requiere confirmación')
+        $('#loadConsent').click()
+        $('#loadStart').click()
+        await until(()=>!$('#loadDownload').hidden,'Medir carga')
+        check($('#loadResult').textContent.includes('4 / 4') && $('#loadResult').textContent.includes('HTTP 200'),'Resultados de carga')
+        $('#qaGenerateTab').click()
+        $('#qaSource').value='1'
+        $('#qaSource').dispatchEvent(new Event('change'))
+        $('#qaClone').click()
+        check($('#script').value.includes('HTTP 404') && !$('#script').value.includes('HTTP 200'),'Caso de error aislado')
+        return 'WebKit · carga, generación de pruebas, agentes, mapa, impacto, generador, permisos, skills, colección, scripts, formulario, GraphQL, onboarding de mocks y paralelo 503 → 503 → 200, siete guías, límite y reintento selectivo, ramas dinámicas, paralelo anidado, 401, mock, comparación, OpenAPI, depuración · HTTP 200 · zoom, borradores, cURL, arrastre negativo, conexiones y flujo manual compartido'
         """, arguments: [:], in: nil, contentWorld: .page)
         print(result as? String ?? "OK")
         exit(0)

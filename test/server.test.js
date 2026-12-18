@@ -82,7 +82,7 @@ test('envía multipart con texto y dos archivos sin persistir su contenido',asyn
   assert.match(echo.cabeceras['content-type'],/multipart\/form-data; boundary=/)
 })
 test('protege ejecución, instalación y actualizaciones con la misma sesión local',async()=>{
-  for(const path of ['/agents','/scripts','/install-vscode','/vscode-status','/updates']){
+  for(const path of ['/load','/agents','/scripts','/install-vscode','/vscode-status','/updates']){
     const res=await fetch(origin+path,{method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},body:'{}'})
     assert.equal(res.status,403)
   }

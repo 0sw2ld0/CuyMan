@@ -1,0 +1,40 @@
+{
+  "openapi": "3.0.3",
+  "info": {"title": "Pruebas locales de usuarios", "version": "1.0.0"},
+  "servers": [{"url": "http://127.0.0.1:4177/api"}],
+  "paths": {
+    "/usuarios/{id}": {
+      "get": {
+        "summary": "Consultar usuario",
+        "parameters": [
+          {"in": "path", "name": "id", "required": true, "example": 1, "schema": {"type": "integer"}}
+        ],
+        "responses": {
+          "200": {
+            "description": "Usuario encontrado",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Usuario"}}}
+          },
+          "404": {
+            "description": "Usuario no encontrado",
+            "content": {"application/json": {"schema": {
+              "type": "object", "required": ["error"], "properties": {"error": {"type": "string"}}
+            }}}
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Usuario": {
+        "type": "object",
+        "required": ["id", "nombre", "activo"],
+        "properties": {
+          "id": {"type": "integer", "minimum": 1},
+          "nombre": {"type": "string", "minLength": 1},
+          "activo": {"type": "boolean"}
+        }
+      }
+    }
+  }
+}

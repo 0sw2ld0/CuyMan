@@ -1,3 +1,4 @@
+import {responseCases} from './response-contract.js'
 import {parse} from 'yaml'
 import {uid,request,methods,pair,part,updateQuery} from './public/model.js'
 
@@ -70,6 +71,8 @@ export function openApi(text) {
       })
       const r=request(String(op.summary || op.operationId || method+' '+path),method,url)
       r.folders=op.tags?.length?[String(op.tags[0])]:[]
+      const cases=responseCases({...op,produces:op.produces??doc.produces},ref,warnings)
+      if (cases.length) r.responseCases=method==='HEAD'?cases.map(({status})=>({status,json:false})):cases
       const query=[]
       let body
       for (const p of params.values()) {
@@ -118,6 +121,6 @@ export function openApi(text) {
     }
   }
   if (!items.length) throw Error('No se encontraron operaciones HTTP compatibles.')
-  return {bases:[...baseVars.values()],collection:{id:uid(),name:String(doc.info?.title||'API importada'),items,vars:[...variables.values()],events:[]},
+  return {bases:[...baseVars.values()],collection:{id:uid(),name:String(doc.info?.title||'API importada'),items,vars:[...variables.values()],events:[],imported:true},
     warnings:[...warnings]}
 }

@@ -19,6 +19,9 @@ const usage = `CuyMan · Cliente HTTP, flujos y colecciones Postman
   cuyman export [MÉTODO] URL [opciones] > colección.postman_collection.json
   cuyman serve [--port 4177] [--open]
   cuyman background install|status|uninstall
+  cuyman load colección.json -r nombre [-e entorno.json] [--users 3] [--iterations 5]
+              [--pause-ms 250] [--p95-ms 1000] [--confirm]
+  cuyman generate-tests openapi.yaml [--status 404] > pruebas.postman_collection.json
   cuyman discover carpeta [--base-url URL] > colección.postman_collection.json
   cuyman mcp [--agent nombre] [--require-policy] [--dir directorio] [--allow-scripts] [--saved-flows] [--allow-bash]
 
@@ -156,6 +159,12 @@ async function flowCommand(args,v) {
 }
 
 async function main() {
+  if (['load','generate-tests'].includes(process.argv[2])) {
+    const {loadCommand,generateCommand}=await import('./testing-cli.js')
+    const args=process.argv.slice(3)
+    if (args.includes('--help') || args.includes('-h')) return console.log(usage)
+    return process.argv[2]==='load'?loadCommand(args):generateCommand(args)
+  }
   const {values:v,positionals:args} = parseArgs({options,allowPositionals:true})
   if (v.version) return console.log((await load(new URL('package.json',import.meta.url))).version)
   if (v.help || !args.length || args[0] === 'help') return console.log(usage)

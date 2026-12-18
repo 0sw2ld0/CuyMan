@@ -1,3 +1,4 @@
+import {loadEndpoint} from './load-runner.js'
 import {agentTools} from './agent-tools.js'
 import http from 'node:http'
 import {debuggerSession} from './debug.js'
@@ -18,6 +19,7 @@ export { send } from './http.js'
 
 const MiB = 1024 * 1024
 const assets = new Map(Object.entries({
+  'testing.js':'text/javascript','testing.css':'text/css','load-plan.js':'text/javascript','generate-tests.js':'text/javascript',
   'agents.js':'text/javascript','discovery.js':'text/javascript','context.js':'text/javascript','agents.css':'text/css',
    'tools.js':'text/javascript','tools.css':'text/css','diff.js':'text/javascript',
   'index.html': 'text/html', 'app.js': 'text/javascript', 'model.js': 'text/javascript',
@@ -29,6 +31,7 @@ const assets = new Map(Object.entries({
 
 export function createServer({ embedKey, agentHome, workflowOptions, vault, syncVSCode=false, extensions=extensionManager() } = {}) {
   const debug=debuggerSession(), mock=mockServer()
+  const handleLoad=loadEndpoint()
   let extensionUpdate
   const token = randomBytes(32).toString('hex')
   const demo = createDemo()
@@ -49,10 +52,15 @@ export function createServer({ embedKey, agentHome, workflowOptions, vault, sync
         return reply(403, { error: 'Origen inválido' })
       }
       const url = new URL(req.url, origin)
-      if (['/agents','/mock','/debug','/openapi','/send','/scripts','/install-vscode','/vscode-status','/flows','/updates'].includes(url.pathname) && req.method === 'POST') {
+      if (['/load','/agents','/mock','/debug','/openapi','/send','/scripts','/install-vscode','/vscode-status','/flows','/updates'].includes(url.pathname) && req.method === 'POST') {
         const binary = url.pathname === '/send' && req.headers['content-type'] === 'application/octet-stream'
         if (req.headers.origin !== origin || req.headers['x-cuyman'] !== token || (!binary && req.headers['content-type'] !== 'application/json')) {
           return reply(403, { error: 'Sesión inválida. Recarga CuyMan.' })
+        }
+        if (url.pathname==='/load') {
+          if (req.headers['sec-fetch-site']!=='same-origin') return reply(403,{error:'Abre la prueba desde CuyMan.'})
+          const command=JSON.parse(await readBody(req,512*1024))
+          return await handleLoad(command,res)
         }
         if (url.pathname==='/agents') {
           if (req.headers['sec-fetch-site']!=='same-origin') return reply(403,{error:'Abre Agentes desde CuyMan.'})

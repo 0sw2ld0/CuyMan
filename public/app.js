@@ -1,3 +1,5 @@
+import {testingDialog} from './testing.js'
+import {appendTests} from './generate-tests.js'
 import {agentsDialog} from './agents.js'
 import {authorize,vaultDialog,compareDialog,mockDialog,toolRequest} from './tools.js'
 import { activeScripts, scriptInput, applyScript, assign } from './runner.js'
@@ -210,6 +212,7 @@ function render() {
   const r = active.r
   $('#crumb').innerHTML = `<div class="breadcrumb">${icon('folder', 18)}<span class="clip">${esc(collection(active.group)?.name || 'Sin colección')}</span>
     ${icon('right', 14)}<strong class="clip">${esc(r.name)}</strong></div><div class="grow"></div>
+    <button data-act="testing" title="Generar pruebas y medir carga" aria-label="Pruebas">${icon('sliders')}<span>Pruebas</span></button>
     <button data-act="compare" title="Comparar entornos" aria-label="Comparar entornos">${icon('layers')}<span>Comparar</span></button>
     <button data-act="pasteCurl" title="Importar cURL">${icon('download')}<span>Importar cURL</span></button>
     <button data-act="code" title="Generar cURL">${icon('code')}<span>cURL</span></button>
@@ -601,7 +604,40 @@ function detach(ids) {
   persist()
   render()
 }
+function testRequest() {
+  const tab=active
+  if (tab.controller) throw Error('Espera la respuesta o cancela el envío antes de abrir las pruebas.')
+  testingDialog({
+    dialog,esc,download,request:tab.r,result:tab.result,prepareTarget:input,
+    hasScripts:activeScripts(tab.r,collection(tab.group)).length>0,
+    apply(code,status,clone) {
+      if (active!==tab) throw Error('Vuelve a abrir las pruebas de la solicitud activa.')
+      if (clone) {
+        const r=structuredClone(tab.r)
+        r.id=uid()
+        delete r.postmanId
+        r.name+=' · HTTP '+status
+        r.events=r.events.filter(event=>event.listen!=='test')
+        appendTests(r.events,code)
+        openTab(r,tab.group)
+        active.allowScripts=tab.allowScripts
+        active.runWithout=tab.runWithout
+      } else if (!appendTests(tab.r.events,code)) {
+        throw Error('Esta prueba ya se encuentra en el script posterior.')
+      }
+      modal.close()
+      active.phase='test'
+      active.field=field='Scripts'
+      changed()
+      renderFields()
+      renderInputs()
+      notify('Pruebas añadidas. Revisa el script y guarda la solicitud.')
+    }
+  })
+}
+
 const actions = {
+  testing:testRequest,
   agents:()=>agentsDialog({db,dialog,esc,notify,flows,active,accept(c){
     db.collections.push(c)
     if (!persist()) {db.collections.pop();return}
@@ -692,7 +728,7 @@ const actions = {
     ${nativeUpdates?`<label class="updateChoice"><input type="checkbox" id="autoUpdates" disabled>Buscar actualizaciones al abrir CuyMan</label>
     <p>Cuando haya una versión nueva, podrás instalarla y reiniciar desde aquí.</p>`:''}
     <button type="button" class="outline" data-act="updates">Buscar actualizaciones</button><p id="updateResult" role="status"></p>
-    <p>CuyMan 0.24.0 · Código abierto bajo licencia MIT. Las colecciones y entornos se guardan en este navegador. El historial se borra al recargar.</p>`, 'Guardar', () => {
+    <p>CuyMan 0.25.0 · Código abierto bajo licencia MIT. Las colecciones y entornos se guardan en este navegador. El historial se borra al recargar.</p>`, 'Guardar', () => {
       db.timeout = $('#timeout').valueAsNumber
       const toggle=$('#autoUpdates')
       if (toggle && !toggle.disabled) nativeUpdates.postMessage(toggle.checked?'enable':'disable')
