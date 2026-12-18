@@ -1,0 +1,27 @@
+const run = document.querySelector('#run')
+const stages = [...document.querySelectorAll('.timeline span')]
+const result = document.querySelector('#result')
+const body = document.querySelector('#body')
+run.hidden = false
+run.addEventListener('click', async () => {
+  run.disabled = true
+  for (const [i, stage] of stages.entries()) {
+    const ok = i === stages.length - 1
+    stages.forEach((item, index) => item.classList.toggle('pending', index > i))
+    result.classList.toggle('failed', !ok)
+    result.textContent = ok ? '200 OK · 2 reintentos' : '503 · Intento ' + (i + 1) + ' de 3'
+    body.textContent = JSON.stringify(ok ? {disponible:true} : {error:'Fallo simulado', intento:i+1}, null, 2)
+    if (!ok) await new Promise(resolve => setTimeout(resolve, 500))
+  }
+  run.disabled = false
+})
+
+const choices = document.querySelectorAll('[data-shot]')
+const shot = document.querySelector('#shot')
+for (const choice of choices) {
+  choice.addEventListener('click', () => {
+    for (const other of choices) other.setAttribute('aria-pressed', String(other === choice))
+    document.querySelector('#zoom').href = shot.src = choice.dataset.shot
+    shot.alt = choice.dataset.alt
+  })
+}
