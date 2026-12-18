@@ -89,15 +89,20 @@ Para el paso inmediatamente anterior puedes usar `{{previousStatus}}` y `{{previ
 1. Desde el paso de origen abre **Probar servicio** o **Ver JSON** y elige el destino.
 2. Pulsa **Por cada elemento** junto a una lista del JSON. Si la respuesta completa es un array, usa el botón de **Lista raíz**.
 3. Selecciona campos de un elemento de ejemplo, asígnalos y pulsa **Vincular campos**. La ruta `usuarios[*].id` usa el ID actual en cada vuelta. Un campo externo como `pagina` se mantiene fijo. Si la lista contiene valores simples, selecciona un elemento directamente.
-4. En el destino revisa **Máximo de elementos**. **Probar primero** envía una sola petición con el primer elemento de la muestra. **Ejecutar** procesa la lista real en orden. Guarda el flujo para usarlo con cron. **Quitar repetición** recupera los índices fijos.
+4. En **Ejecución** elige **Secuencial** para procesar un elemento a la vez o **En paralelo** para abrir varios a la vez. En **Simultáneas** elige un máximo entre 2 y 64 por paso. El modo paralelo propone 4. Los flujos anteriores mantienen el modo secuencial.
+5. Puedes ajustar estos controles en el paso de destino. **Probar primero** envía una sola petición con el primer elemento de la muestra. **Ejecutar** procesa la lista completa. Guarda el flujo para usarlo con cron. **Quitar repetición** recupera los índices fijos.
 
-![Repetir una consulta para cada usuario con su id y ciudad](docs/por-elemento.png)
+![Consulta de usuarios con dos solicitudes simultáneas](docs/paralelo.png)
+
+Si el array tiene 20 elementos y eliges 3 simultáneas, CuyMan comienza con los tres primeros. Cada vez que termina uno, inicia otro hasta agotar la lista. El máximo de elementos limita el tamaño total de la lista. Elige el modo secuencial cuando importe el orden de las operaciones.
 
 Cada destino admite una lista. Si la lista está vacía, se omite el paso y termina la rama. Si falta, tiene otro tipo o supera el máximo configurable de 1.000 elementos por defecto, se sigue la ruta de error antes de ejecutar el destino. Se puede detener el recorrido en cualquier momento.
 
 Solo se repite el paso seleccionado. Un elemento fallido no interrumpe los demás. Al terminar se toma una única ruta. Si todos funcionaron se usa la última respuesta y se sigue **Éxito**. En caso de fallo se usa el primer error y se sigue **Error**. El historial muestra la posición, duración, resultado y recuentos acumulados. Se mantienen los límites habituales de 200 eventos y 24 MiB. Los avisos de cada recorrido se agrupan por el primer fallo y la primera respuesta lenta.
 
-Para usar esta función con el agente de macOS actualízalo a la versión 0.7.0 o posterior mediante `cuyman background install`.
+En paralelo, CuyMan espera a que termine el recorrido antes de avanzar. El último resultado o el primer fallo se seleccionan según la posición original en la lista, aunque las respuestas lleguen en otro orden. La tarjeta muestra cuántos elementos han terminado. El historial distingue la posición del elemento, las ejecuciones en curso y las terminadas.
+
+Para usar la ejecución en paralelo con el agente de macOS actualízalo a la versión 0.8.0 o posterior mediante `cuyman background install`.
 
 **Bash ejecuta comandos reales con los permisos de tu usuario.** Revisa las dos ramas. La ejecución local usa `/bin/bash` sin perfiles y con un entorno reducido. El directorio predeterminado es la carpeta personal. Los comandos no forman parte de MCP ni de las exportaciones Postman. Solo se permiten grafos sin ciclos y con todos los pasos conectados.
 

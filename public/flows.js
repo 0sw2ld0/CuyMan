@@ -1,12 +1,13 @@
 import {uid,methods} from './model.js'
-import {dependencies,pathLabel,loopField,listLabel,defaultLoopLimit} from './flow-vars.js'
-import {openResponse,previewRequest} from './flow-json.js'
+import {dependencies,pathLabel,loopField,listLabel,defaultLoopLimit,loopConcurrency} from './flow-vars.js'
+import {openResponse,previewRequest,loopControls} from './flow-json.js'
 
 const $ = selector=>document.querySelector(selector)
 const states = {start:'Inicio',success:'Correcto',error:'Error',cancelled:'Cancelado',skipped:'Omitido'}
 const time = date => new Date(date).toLocaleString('es-PE',{dateStyle:'short',timeStyle:'medium'})
 const title = n=>n.type==='http' ? n.method : 'Bash'
 const progress=e=>e?.iteration?e.iteration+'/'+e.total:e?.total===0?'Lista vacía':''
+const modeLabel=value=>value>1?'Paralelo ×'+value:'Secuencial'
 
 export function setupFlows({db,dialog,notify,esc,icon,environment,unpack}) {
   const root=$('#flows')
@@ -176,6 +177,13 @@ export function setupFlows({db,dialog,notify,esc,icon,environment,unpack}) {
   function save(run) {
     const plan=dependencies(current)
     for (const n of current.nodes) {
+      try { loopConcurrency(n.forEach) }
+      catch (e) {
+        selected=n.id
+        draw();inspector()
+        $('.wfLoop .loopConcurrency')?.focus()
+        return notify(n.name+' · '+e.message)
+      }
       const {needs,missing}=plan.get(n.id)
       if (n.bindings) n.bindings=Object.fromEntries(needs.filter(i=>i.binding && !i.automatic).map(i=>[i.key,i.binding]))
       if ((run || current.enabled) && missing.length) {
@@ -189,7 +197,7 @@ export function setupFlows({db,dialog,notify,esc,icon,environment,unpack}) {
     const shell = current.nodes.filter(n=>n.type==='bash')
     if ((run || current.enabled) && shell.length) {
       dialog(run?'Ejecutar flujo':'Activar programación',`<p>Bash se ejecutará con tu usuario en esta Mac. Revisa los comandos y las dos rutas antes de continuar.</p>
-        ${shell.map(n=>`<div><b>${esc(n.name)}</b><pre class="wfPreview">${esc(n.command)}</pre></div>`).join('')}
+        ${shell.map(n=>`<div><b>${esc(n.name)}${n.forEach?' · '+modeLabel(n.forEach.concurrency):''}</b><pre class="wfPreview">${esc(n.command)}</pre></div>`).join('')}
         <p>${current.enabled?'Cron activo · '+esc(current.cron)+' · '+esc(current.zone):'Ejecución manual'}</p>`,run?'Guardar y ejecutar':'Guardar y activar',()=>{commit(run)})
     } else commit(run)
   }
@@ -274,7 +282,7 @@ export function setupFlows({db,dialog,notify,esc,icon,environment,unpack}) {
       const hint=el.querySelector('.wfNeeds')
       hint.classList.toggle('error',!!missing.length)
       hint.textContent=missing.length?'Falta · '+missing.map(i=>i.key).join(', '):
-        n.forEach?'↻ '+listLabel(n.forEach.path)+'[*] · '+(needs.map(i=>i.key).join(', ') || 'Por elemento'):
+        n.forEach?'↻ '+modeLabel(n.forEach.concurrency)+' · '+listLabel(n.forEach.path)+'[*]'+(needs.length?' · '+needs.map(i=>i.key).join(', '):''):
           needs.length?'↳ '+needs.map(i=>i.key).join(', '):'Sin variables'
       hint.title=needs.map(i=>i.key+' · '+i.fields.join(', ')+' · '+(i.ready?i.origin:'Falta asignar')).join('\n')
       el.querySelectorAll('.wfPort').forEach(b=>b.onclick=()=>{
@@ -383,9 +391,14 @@ export function setupFlows({db,dialog,notify,esc,icon,environment,unpack}) {
       const source=sources.find(s=>s.id===n.forEach.from)
       box.innerHTML+=`<div class="wfLoop"><strong>↻ Por cada elemento</strong>
         <p>${esc(source?.name || 'Falta el origen')} · <code>${esc(listLabel(n.forEach.path))}[*]</code></p>
+        <div class="loopControls"></div>
         <label>Máximo de elementos<input type="number" id="wfLoopLimit" min="1" step="1" value="${esc(n.forEach.limit ?? defaultLoopLimit)}"></label>
         <p>Si supera el máximo, el paso falla antes de empezar. Si un elemento falla, se procesan los demás y al final se sigue la ruta de error.</p>
         <button class="outline" id="wfLoopOff">Quitar repetición</button></div>`
+      loopControls($('.wfLoop .loopControls'),n.forEach,concurrency=>{
+        n.forEach.concurrency=concurrency
+        mark();draw()
+      })
       $('#wfLoopLimit').oninput=e=>{n.forEach.limit=Number(e.target.value);mark()}
       $('#wfLoopOff').onclick=()=>{
         n.forEach=null
@@ -540,7 +553,9 @@ export function setupFlows({db,dialog,notify,esc,icon,environment,unpack}) {
     root.querySelectorAll('.wfNode').forEach(el=>{
       const e=latest && events.find(e=>e.run===latest.run && e.node===el.dataset.node)
       el.querySelector('.wfJson').hidden=!available(node(el.dataset.node))
-      el.querySelector('.wfTiming').textContent=progress(e) || (e?.ms!=null?e.ms+' ms':e?'En curso':'')
+      const timing=el.querySelector('.wfTiming')
+      timing.textContent=e?.completed!=null?e.completed+'/'+e.total:progress(e) || (e?.ms!=null?e.ms+' ms':e?'En curso':'')
+      timing.title=e?.completed!=null?e.completed+' terminadas · '+e.active+' en curso · '+e.errors+' errores':''
       el.dataset.state=e?.errors?'error':e?.slow || e?.slowCount?'slow':e?.state || ''
     })
   }
@@ -574,6 +589,7 @@ export function setupFlows({db,dialog,notify,esc,icon,environment,unpack}) {
             ['Inicio',time(e.started ?? e.time)],['Fin',e.started?time(e.time):null],
             ['Duración',e.ms!=null?e.ms+' ms':null],['Umbral',e.threshold?e.threshold+' ms':null],
             ['Estado',e.status],['Elemento',progress(e)],['Servicio',details?.request && details.request.method+' '+details.request.url],
+            ['Ejecución',e.concurrency?modeLabel(e.concurrency):null],['Terminadas',e.completed],['En curso',e.active],
             ['Errores acumulados',e.errors],['Respuestas lentas acumuladas',e.slowCount],
             ['Motivo',details?.error || details?.reason],
             ['Siguiente paso',e.node && e.started?(e.next || 'Finalizar'):null],

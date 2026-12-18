@@ -8,6 +8,6 @@ En **Flujos**, selecciona un paso para ver sus variables y elegir de dónde se o
 
 Para reutilizar datos, conecta dos servicios y pulsa **Probar servicio** en el primero. Marca los campos de la respuesta JSON, elige las variables del destino y pulsa **Vincular campos**. Guarda el flujo para conservar los vínculos. Actualiza el agente con `cuyman background install` si usas cron en segundo plano.
 
-Si el JSON contiene una lista, activa **Por cada elemento** y marca los campos de un ejemplo. **Probar primero** usa solo el primer elemento. **Ejecutar** procesa todos los elementos en orden. Consulta el avance de cada solicitud en el historial.
+Si el JSON contiene una lista, activa **Por cada elemento** y marca los campos de un ejemplo. En **Ejecución** elige **Secuencial** o **En paralelo** y configura de 2 a 64 ejecuciones simultáneas. **Probar primero** usa solo el primer elemento. **Ejecutar** procesa la lista completa. Consulta el avance de cada solicitud en el historial.
 
 [Manual y código fuente](https://github.com/0sw2ld0/CuyMan) · MIT

@@ -5,7 +5,7 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { Cron } from 'croner'
 import { methods } from './public/model.js'
-import { dependencies, resolveInputs, readList, defaultLoopLimit } from './public/flow-vars.js'
+import { dependencies, resolveInputs, readList, defaultLoopLimit, loopConcurrency } from './public/flow-vars.js'
 import { single, runCollection } from './client.js'
 
 const preview = value => String(value ?? '').slice(0,8192)
@@ -94,6 +94,7 @@ export function validateFlow(flow) {
   for (const n of flow.nodes) {
     const loop=n.forEach
     if (loop==null) continue
+    loopConcurrency(loop)
     const limit=loop.limit ?? defaultLoopLimit
     if (!Array.isArray(loop.path) || !loop.path.every(k=>typeof k==='string') ||
       !Number.isSafeInteger(limit) || limit<1 || !plan.get(n.id).sources.some(s=>s.id===loop.from && s.type==='http')) {
@@ -161,8 +162,7 @@ export async function executeFlow(flow,signal,emit) {
   let jsonBytes=0, next=flow.entry, failed=false
   let previous={status:'',output:''}
 
-  async function runStep(n,batch,index) {
-    const iteration=batch?{iteration:index+1,total:batch.items.length}:undefined
+  async function runStep(n,batch,index,iteration) {
     const started=Date.now(), clock=performance.now()
     let request,result
     emit('start',n,iteration)
@@ -209,25 +209,40 @@ export async function executeFlow(flow,signal,emit) {
         break
       }
     }
-    // Las entradas se mantienen estables. Solo se repite el destino, en orden.
+    // Cada trabajador toma el siguiente índice libre al terminar su solicitud.
     const count=batch?.items.length ?? 1
-    let firstFailure,last,errors=0,slow=0
-    for (let i=0;i<count;i++) {
-      if (signal.aborted) return 'cancelled'
-      const result=await runStep(n,batch,i)
-      const {jsonText,...detail}=result
-      if (signal.aborted) { emit('cancelled',n,detail); return 'cancelled' }
-      if (!result.ok) { firstFailure ??= result; errors++ }
-      if (result.slow) slow++
-      if (batch) {
-        detail.errors=errors
-        detail.slowCount=slow
+    const concurrency=loopConcurrency(n.forEach)
+    let cursor=0,completed=0,active=0,errors=0,slow=0
+    let firstFailure,last
+    const counters=()=>({completed,active,errors,slowCount:slow})
+    async function worker() {
+      while (cursor<count && !signal.aborted) {
+        const index=cursor++
+        active++
+        const iteration=batch?{iteration:index+1,total:count,concurrency,...counters()}:undefined
+        const result=await runStep(n,batch,index,iteration)
+        active--
+        const {jsonText,...detail}=result
+        if (signal.aborted) {
+          emit('cancelled',n,batch?{...detail,...counters()}:detail)
+          return
+        }
+        completed++
+        // La respuesta para el paso posterior depende del orden de la lista.
+        if (index===count-1) last=result
+        if (!result.ok) {
+          if (!firstFailure || index+1<firstFailure.iteration) firstFailure=result
+          errors++
+        }
+        if (result.slow) slow++
+        if (batch) Object.assign(detail,counters())
+        detail.next=completed<count?n.id:firstFailure?n.error:n.success
+        emit(result.ok?'success':'error',n,detail)
       }
-      const more=i+1<count
-      next=more?n.id:firstFailure?n.error:n.success
-      emit(result.ok?'success':'error',n,{...detail,next})
-      last=result
     }
+    await Promise.all(Array.from({length:Math.min(count,concurrency)},worker))
+    if (signal.aborted) return 'cancelled'
+    next=firstFailure?n.error:n.success
     if (firstFailure) failed=true
     const outcome=firstFailure ?? last
     previous={status:outcome.status,output:outcome.output}
@@ -274,6 +289,7 @@ export function workflows({dir=join(homedir(),'.cuyman'),port,notify=macNotifica
       node:node?.id,step:node?.name,status:detail?.status,ms:detail?.ms,started:detail?.started,
       type:node?.type,slow:detail?.slow,threshold:node?.threshold,cron:flow.cron,zone:flow.zone,
       iteration:detail?.iteration,total:detail?.total,errors:detail?.errors,slowCount:detail?.slowCount,
+      concurrency:detail?.concurrency,completed:detail?.completed,active:detail?.active,
       next:flow.nodes.find(n=>n.id===detail?.next)?.name,scheduled:flow.enabled}
     if (detail && state!=='start') {
       const info={...detail.details,output:node?.recordBody === false || detail.details?.response ? undefined : bodyLog(detail.output)}

@@ -6,18 +6,19 @@ import {executeFlow,validateFlow} from '../workflows.js'
 import {previewRequest} from '../public/flow-json.js'
 import {loopField} from '../public/flow-vars.js'
 
-async function fixture(t,data,path=['usuarios']) {
+async function fixture(t,data,path=['usuarios'],handle) {
   const calls=[]
   const app=http.createServer((req,res)=>{
     res.setHeader('Content-Type','application/json')
     if (req.url==='/list') return res.end(JSON.stringify(data))
     calls.push(req.url)
+    if (handle && req.url.startsWith('/item/')) return handle(req.url,res)
     if (req.url==='/item/2') res.statusCode=422
     res.end(JSON.stringify({url:req.url}))
   })
   app.listen(0,'127.0.0.1')
   await once(app,'listening')
-  t.after(()=>app.close())
+  t.after(()=>{app.close();app.closeAllConnections()})
   const url='http://127.0.0.1:'+app.address().port
   const node=(id,route)=>({id,name:id,type:'http',url:url+route,method:'GET',x:0,y:0,headers:'{}',body:''})
   const source={...node('a','/list'),success:'b',recordBody:false}
@@ -95,4 +96,79 @@ test('valida el origen, el límite, las claves con puntos y la cancelación entr
   })
   assert.equal(result,'cancelled')
   assert.deepEqual(calls,['/item/1'])
+})
+
+test('mantiene dos peticiones en curso, repone cada hueco y espera al último resultado pendiente',{timeout:6000},async t=>{
+  const gates=Array.from({length:4},()=>Promise.withResolvers())
+  let active=0,peak=0
+  const {flow,target,calls,events,run}=await fixture(t,[1,2,3,4],[],(url,res)=>{
+    active++
+    peak=Math.max(active,peak)
+    res.on('finish',()=>active--)
+    const id=Number(url.split('/').at(-1))
+    gates[id-1].resolve(()=>{
+      res.statusCode=200+id
+      res.end(JSON.stringify({id}))
+    })
+  })
+  target.forEach.concurrency=2
+  flow.timeout=5
+  const pending=run()
+  const [one,two,three,four]=gates.map(g=>g.promise)
+  const releaseOne=await one
+  for (const pendingResponse of [two,three,four]) {
+    const release=await pendingResponse
+    release()
+  }
+  assert.deepEqual([...calls].sort(),['/item/1','/item/2','/item/3','/item/4'])
+  assert.equal(peak,2)
+  releaseOne()
+  assert.equal(await pending,'success')
+  assert.equal(calls.at(-1),'/ok/204')
+  const done=events.filter(e=>e.id==='b')
+  assert.deepEqual(done.map(e=>e.completed),[1,2,3,4])
+  assert.deepEqual(done.map(e=>e.iteration),[2,3,4,1])
+  assert.equal(done.at(-1).active,0)
+})
+
+test('los errores paralelos siguen el orden original del array y producen una sola salida',async t=>{
+  const responses=new Map()
+  const {target,calls,events,run}=await fixture(t,[1,2,3],[],(url,res)=>{
+    responses.set(Number(url.split('/').at(-1)),res)
+    if (responses.size===3) {
+      for (const i of [2,1,0]) {
+        const response=responses.get(i+1)
+        response.statusCode=410+i
+        response.end('{}')
+      }
+    }
+  })
+  target.forEach.concurrency=8
+  assert.equal(await run(),'error')
+  assert.equal(calls.length,4)
+  assert.equal(calls.at(-1),'/bad/410')
+  assert.equal(events.filter(e=>e.id==='b').at(-1).errors,3)
+})
+
+test('cancelar en paralelo interrumpe las solicitudes activas y deja la cola sin iniciar',async t=>{
+  const {target,controller,calls,run,events}=await fixture(t,[1,2,3,4],[],()=>{
+    if (calls.length===2) controller.abort()
+  })
+  target.forEach.concurrency=2
+  assert.equal(await run(),'cancelled')
+  assert.equal(calls.length,2)
+  assert.equal(events.filter(e=>e.state==='cancelled').length,2)
+  assert.equal(events.at(-1).active,0)
+})
+
+test('el modo predeterminado conserva la ejecución secuencial y valida la concurrencia',async t=>{
+  const {flow,target,events,run}=await fixture(t,[1,3],[])
+  await run()
+  assert.ok(events.filter(e=>e.iteration).every(e=>e.concurrency===1 && e.active===0))
+  for (const invalid of [null,'2',0,-1,1.5,65]) {
+    target.forEach.concurrency=invalid
+    assert.throws(()=>validateFlow(flow),/simultáneas/)
+  }
+  target.forEach.concurrency=64
+  validateFlow(flow)
 })

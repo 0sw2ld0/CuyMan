@@ -67,6 +67,14 @@ function readField(value,keys) {
 }
 
 export const defaultLoopLimit=1000
+export const maxConcurrency=64
+export function loopConcurrency(loop) {
+  const value=loop?.concurrency===undefined?1:loop.concurrency
+  if (!Number.isInteger(value) || value<1 || value>maxConcurrency) {
+    throw new Error('Elige ejecución secuencial o entre 2 y '+maxConcurrency+' ejecuciones simultáneas.')
+  }
+  return value
+}
 export function listLabel(path) {
   return path.map(k=>/^[\w-]+$/.test(k)?'.'+k:'['+JSON.stringify(k)+']').join('').replace(/^\./,'') || '$'
 }

@@ -153,3 +153,11 @@ dialog:has(#jsonPicker) {width:min(900px,95vw)}
   .jsonRow:has(.jsonRepeat) {flex-wrap:wrap}
   .jsonRow .jsonRepeat {margin:0 0 6px 23px}
 }
+.loopControls {display:grid;gap:8px;color:var(--ink);margin-top:8px}
+.loopControls.parallel {grid-template-columns:minmax(0,1fr) minmax(86px,36%)}
+#wfEdit .loopControls label,#jsonLoop .loopControls label {margin:0;min-width:0;display:grid;gap:5px;font-size:12px}
+.loopControls input,.loopControls select {width:100%;height:35px}
+.loopControls input:invalid {outline:1px solid var(--red)}
+#jsonPicker .jsonDestination:has(#jsonLoop:not([hidden])) {overflow:auto}
+#jsonPicker .jsonDestination:has(#jsonLoop:not([hidden])) #jsonLinks {flex:1 0 auto;overflow:visible}
+#jsonPicker .jsonDestination>* {flex-shrink:0}

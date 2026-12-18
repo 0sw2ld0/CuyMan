@@ -1,10 +1,32 @@
 import {pair,prepare,request} from './model.js'
-import {dependencies,requirements,resolveInputs,pathLabel,readList,loopField,listLabel,defaultLoopLimit} from './flow-vars.js'
+import {dependencies,requirements,resolveInputs,pathLabel,readList,loopField,listLabel,defaultLoopLimit,maxConcurrency} from './flow-vars.js'
 
 const sensitive=/authorization|cookie|token|secret|password|passwd|clave|api[-_]?key|signature|credential/i
 const $=selector=>document.querySelector(selector)
 const isGroup=value=>value!==null && typeof value==='object'
 const pathFor=keys=>keys.every(k=>k && k.trim()===k && !k.includes('.'))?keys.join('.'):keys
+
+export function loopControls(host,loop,change) {
+  host.innerHTML=`<label>Ejecución<select class="loopMode">
+    <option value="sequential">Secuencial</option><option value="parallel">En paralelo</option>
+    </select></label><label>Simultáneas<input type="number" min="2" max="${maxConcurrency}" step="1" required class="loopConcurrency"></label>`
+  const mode=host.querySelector('select'), input=host.querySelector('input')
+  const initial=loop.concurrency ?? 1
+  mode.value=initial===1?'sequential':'parallel'
+  input.value=initial===1?4:initial || ''
+  function sync() {
+    const sequential=mode.value==='sequential'
+    input.disabled=sequential
+    input.parentElement.hidden=sequential
+    host.classList.toggle('parallel',!sequential)
+  }
+  sync()
+  mode.onchange=()=>{
+    sync()
+    change(input.disabled?1:input.validity.valid?input.valueAsNumber:0)
+  }
+  input.oninput=()=>change(input.validity.valid?input.valueAsNumber:0)
+}
 
 // Probar una petición no ejecuta los demás pasos ni activa el cron.
 export function previewRequest(flow,n,samples) {
@@ -117,7 +139,8 @@ export function openResponse({flow,source,sample,targetId,preferred,dialog,esc,i
     button.title='Ejecutar el destino por cada elemento de esta lista'
     const active=()=>loop?.from===source.id && JSON.stringify(path)===JSON.stringify(loop.path)
     button.onclick=()=>{
-      loop=active()?null:{from:source.id,path,limit:target.forEach?.limit ?? defaultLoopLimit}
+      loop=active()?null:{from:source.id,path,limit:target.forEach?.limit ?? defaultLoopLimit,
+        concurrency:loop?.concurrency ?? target.forEach?.concurrency ?? 1}
       if (loop && row.querySelector('[aria-expanded=false]')) row.querySelector('[aria-expanded=false]').click()
       links()
     }
@@ -135,12 +158,21 @@ export function openResponse({flow,source,sample,targetId,preferred,dialog,esc,i
       button.textContent=on?'✓ Por cada elemento':'↻ Por cada elemento'
     }
     info.hidden=!loop
+    info.replaceChildren()
     if (!loop) return
     const name=flow.nodes.find(n=>n.id===loop.from)?.name ?? ''
     const limit=loop.limit ?? defaultLoopLimit
     info.innerHTML=`<strong>↻ ${esc(name)} · ${esc(listLabel(loop.path))}[*]</strong>
       <p>${count>limit?'Esta muestra supera el máximo de '+limit+' elementos.':count==null?'Una ejecución por elemento.':'Esta muestra genera '+count+(count===1?' ejecución.':' ejecuciones.')}
-      Marca los campos de un elemento como ejemplo.</p>`
+      Marca los campos de un elemento como ejemplo.</p>
+      <div class="loopControls"></div>`
+    loopControls(info.querySelector('.loopControls'),loop,concurrency=>{
+      loop={...loop,concurrency}
+      if (!selections.size) {
+        save.disabled=false
+        save.textContent='Aplicar repetición'
+      }
+    })
   }
   function links() {
     if (!canBind) return
