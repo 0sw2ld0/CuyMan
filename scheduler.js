@@ -12,6 +12,14 @@ export const dataDir=join(homedir(),'.cuyman')
 export const ports=[4177,4178]
 const socketPath=dir=>join(dir,'cron.sock')
 
+export async function readFlowCommand(req) {
+  // Los JSON corregidos pueden ocupar hasta el tamaño de un lote de fallidos.
+  const bytes=await readBody(req,25*1024*1024)
+  const command=JSON.parse(bytes)
+  if (bytes.length>2*1024*1024 && command.action!=='retry') throw new Error('Se excedió el límite de 2 MiB.')
+  return command
+}
+
 export function connectScheduler(port,dir=dataDir) {
   return {
     close() {}, // Cerrar una interfaz no debe detener los trabajos de launchd.
@@ -46,7 +54,7 @@ export function startAgent(dir=dataDir) {
     try {
       const port=Number(req.url.slice(1))
       if (req.method!=='POST' || !ports.includes(port)) throw new Error('Canal desconocido.')
-      const command=JSON.parse(await readBody(req,2*1024*1024))
+      const command=await readFlowCommand(req)
       res.end(JSON.stringify({...schedulers.get(port).handle(command),background:true}))
     } catch(error) { res.end(JSON.stringify({error:error.message})) }
   })

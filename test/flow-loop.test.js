@@ -16,7 +16,7 @@ async function fixture(t,data,path=['usuarios'],handle) {
     res.setHeader('Content-Type','application/json')
     if (req.url==='/list') return res.end(JSON.stringify(data))
     calls.push(req.url)
-    if (handle && req.url.startsWith('/item/')) return handle(req.url,res)
+    if (handle && req.url.startsWith('/item/')) return handle(req.url,res,req)
     if (req.url==='/item/2') res.statusCode=422
     res.end(JSON.stringify({url:req.url}))
   })
@@ -289,4 +289,121 @@ test('respeta cuerpos no guardados y evita reenviar entradas a otro destino',asy
   const reopened=workflows(opts)
   assert.deepEqual(reopened.handle({action:'list'}).pending,[])
   reopened.close()
+})
+
+test('inspecciona un fallo, edita un elemento y conserva los no elegidos al reiniciar',async t=>{
+  const data={pagina:7,usuarios:[{id:1},{id:2,token:'privado'},{id:3}]}
+  const {flow,target,calls}=await fixture(t,data,['usuarios'],(url,res)=>{
+    if (/^\/item\/[23]\?/.test(url)) res.statusCode=422
+    res.end(JSON.stringify({motivo:'Verifica el ID',password:'oculta'}))
+  })
+  target.url+='?p={{pagina}}'
+  target.bindings.pagina={from:'a',field:'json',path:'pagina'}
+  flow.mac=false
+  flow.nodes[0].recordBody=true
+  const opts={dir:mkdtempSync(join(tmpdir(),'cm-choice-')),port:19}
+  let m=workflows(opts)
+  t.after(()=>m.close())
+  m.handle({action:'save',flow})
+  m.handle({action:'run',id:flow.id})
+  const [group]=(await settled(m)).pending
+  m.close()
+  m=workflows(opts)
+  calls.length=0
+  const get={action:'failures',id:flow.id,group:group.id}
+  assert.deepEqual(m.handle(get).items.map(r=>r.position),[2,3])
+  assert.throws(()=>m.handle({...get,id:'otro'}),/disponible/)
+  const info=m.handle({...get,position:2})
+  assert.deepEqual(info.item,{id:2,token:'***'})
+  assert.equal(info.failure.status,422)
+  assert.match(info.failure.request.url,/item\/2/)
+  assert.deepEqual(info.failure.response.body,{motivo:'Verifica el ID',password:'***'})
+  assert.doesNotMatch(JSON.stringify(info),/privado|oculta/)
+  const retry={...get,action:'retry'}
+  for (const selection of [[],[{position:1}],[{position:2},{position:2}],[{position:2,item:{id:44}}],
+    [{position:2},{position:3,item:{}}]]) {
+    assert.throws(()=>m.handle({...retry,selection}))
+  }
+  assert.deepEqual(calls,[])
+  m.handle({...retry,selection:[{position:2,item:{...info.item,id:22}}]})
+  const [left]=(await settled(m)).pending
+  assert.deepEqual(calls,['/item/22?p=7'])
+  assert.deepEqual(left.positions,[3])
+  assert.throws(()=>m.handle(get),/disponible/)
+  m.close()
+  m=workflows(opts)
+  assert.deepEqual(m.handle({...get,group:left.id,position:3}).item,{id:3})
+})
+
+test('corrige campos ausentes y conserva la última edición y su error al volver a fallar',async t=>{
+  const {flow,calls}=await fixture(t,{usuarios:[{}]})
+  flow.mac=false
+  const m=workflows({dir:mkdtempSync(join(tmpdir(),'cm-fix-')),port:18})
+  t.after(()=>m.close())
+  m.handle({action:'save',flow})
+  m.handle({action:'run',id:flow.id})
+  const [group]=(await settled(m)).pending
+  const get={action:'failures',id:flow.id,group:group.id,position:1}
+  assert.match(m.handle(get).failure.message,/usuarios.*id/)
+  const retry={id:flow.id,action:'retry',group:group.id}
+  calls.length=0
+  assert.throws(()=>m.handle({...retry,selection:[{position:1}]}),/Corrige/)
+  m.handle({...retry,selection:[{position:1,item:{id:2}}]})
+  const [left]=(await settled(m)).pending
+  const latest=m.handle({...get,group:left.id})
+  assert.deepEqual(latest.item,{id:2})
+  assert.equal(latest.failure.status,422)
+  m.handle({...retry,group:left.id,selection:[{position:1,item:{id:33}}]})
+  assert.deepEqual((await settled(m)).pending,[])
+  assert.deepEqual(calls,['/item/2','/item/33'])
+})
+
+test('edita valores primitivos en una lista raíz y conserva su posición original',async t=>{
+  const {flow,calls}=await fixture(t,[2,3,2],[])
+  flow.mac=false
+  const m=workflows({dir:mkdtempSync(join(tmpdir(),'cm-scalar-')),port:20})
+  t.after(()=>m.close())
+  m.handle({action:'save',flow})
+  m.handle({action:'run',id:flow.id})
+  const [group]=(await settled(m)).pending
+  calls.length=0
+  m.handle({id:flow.id,action:'retry',group:group.id,selection:[{position:3,item:0}]})
+  const after=await settled(m)
+  assert.deepEqual(after.pending[0].positions,[1])
+  assert.deepEqual(calls,['/item/0'])
+  assert.equal(after.events[1].originalPosition,3)
+})
+
+test('reenvía dos cuerpos POST corregidos en paralelo y restaura valores protegidos',async t=>{
+  const data={usuarios:[1,2,3].map(id=>({id,perfil:{token:'secreto-'+id}}))}
+  const bodies=[]
+  const {flow,target}=await fixture(t,data,['usuarios'],async (url,res,req)=>{
+    let text=''
+    for await (const chunk of req) text+=chunk
+    const body=JSON.parse(text)
+    bodies.push(body)
+    if (body.id<10) res.statusCode=400
+    res.end('{}')
+  })
+  flow.mac=false
+  Object.assign(target,{method:'POST',body:'{{usuario}}',url:target.url.replace('{{id}}','guardar')})
+  target.bindings={usuario:{from:'a',field:'json',path:'usuarios.0'}}
+  target.forEach.concurrency=2
+  const m=workflows({dir:mkdtempSync(join(tmpdir(),'cm-post-')),port:21})
+  t.after(()=>m.close())
+  m.handle({action:'save',flow})
+  m.handle({action:'run',id:flow.id})
+  const [group]=(await settled(m)).pending
+  bodies.length=0
+  const selection=[3,1].map(position=>{
+    const info=m.handle({action:'failures',id:flow.id,group:group.id,position})
+    assert.doesNotMatch(JSON.stringify(info),/secreto/)
+    return {position,item:{...info.item,id:position*10}}
+  })
+  m.handle({action:'retry',id:flow.id,group:group.id,selection})
+  const after=await settled(m)
+  assert.deepEqual(after.pending[0].positions,[2])
+  assert.deepEqual(bodies.sort((a,b)=>a.id-b.id),[
+    {id:10,perfil:{token:'secreto-1'}},{id:30,perfil:{token:'secreto-3'}}
+  ])
 })

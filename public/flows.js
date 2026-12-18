@@ -1,3 +1,4 @@
+import {retryEditor} from './retry-editor.js'
 import {uid,methods} from './model.js'
 import {dependencies,pathLabel,loopField,listLabel,defaultLoopLimit,loopConcurrency,retryPolicy} from './flow-vars.js'
 import {openResponse,previewRequest,loopControls} from './flow-json.js'
@@ -567,22 +568,7 @@ export function setupFlows({db,dialog,notify,esc,icon,environment,unpack}) {
     const groups=failedGroups()
     if (!groups.length) return notify('Ya no hay elementos pendientes.')
     if (dirty) return notify('Guarda o descarta los cambios antes de volver a ejecutar los fallidos.')
-    dialog('Reejecutar solo fallidos',`<label>Servicio y ejecución<select id="wfBatch">
-      ${groups.map(g=>option(g.id,g.name+' · '+time(g.time)+' · '+g.count+(g.count===1?' fallido':' fallidos'),preferred)).join('')}
-      </select></label><div id="wfBatchInfo"></div>
-      <p>Se usarán las entradas originales. No se ejecutarán el origen ni los pasos posteriores. Verifica que repetir la operación no duplique cambios.</p>`,
-      'Reejecutar fallidos',()=>{command('retry',{group:$('#wfBatch').value})})
-    const select=$('#wfBatch')
-    select.onchange=()=>{
-      const g=groups.find(item=>item.id===select.value)
-      const n=node(g.node)
-      $('#wfBatchInfo').innerHTML=`<strong>${g.count} de ${g.total} elementos</strong>
-        <p>Posiciones originales · ${g.positions.join(', ')}${g.positions.length<g.count?'…':''}</p>
-        ${g.volatile?'<p>Disponible mientras siga activo el programador.</p>':''}
-        ${n?`<p>${modeLabel(n.forEach?.concurrency)} · Reintentos automáticos · ${n.forEach?.retries ?? 0}${n.forEach?.retries?' · Espera '+(n.forEach.retryDelayMs ?? 1000)+' ms':''}</p>
-          <pre class="wfPreview">${esc(n.type==='bash'?n.command:n.method+' '+n.url)}</pre>`:'<p>El paso original ya no existe.</p>'}`
-    }
-    select.onchange()
+    retryEditor({groups,preferred,flow:current,api,apply,dialog,esc,time,option,notify,modeLabel})
   }
   function refresh() {
     const active=status.running.includes(current.id)

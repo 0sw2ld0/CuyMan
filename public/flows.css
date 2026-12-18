@@ -167,5 +167,38 @@ dialog:has(#jsonPicker) {width:min(900px,95vw)}
 #jsonLoop .retryControls p,#wfEdit .retryControls p {font-size:11px;margin:0}
 #wfRetry {padding:5px 10px;background:var(--tint);color:var(--purple);font-size:12px}
 #flows .retrying {color:var(--gold)}
-#wfBatchInfo p {margin-top:7px}
 @media(max-width:520px){.wfHistory>div:first-child {flex-wrap:wrap;gap:4px;padding:6px 12px}}
+dialog:has(#retryEditor) {width:min(900px,95vw)}
+#wfBatchInfo {font-size:12px;color:var(--mid);display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+#wfBatchInfo span {margin-left:auto}
+#wfBatchInfo code {overflow-wrap:anywhere;color:var(--purple);background:var(--tint);padding:3px 7px;border-radius:5px;max-height:65px;overflow:auto}
+#retryEditor {border:1px solid var(--line);border-radius:10px;display:grid;grid-template-columns:240px minmax(0,1fr);overflow:hidden;height:clamp(380px,55vh,512px)}
+.retryList {background:var(--side);border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
+.retryList>label,#retryRows>div {display:flex;align-items:center;gap:10px;padding:0 13px;border-bottom:1px solid var(--line)}
+.retryList>label {min-height:45px;cursor:pointer;font-size:12px}
+#retryEditor input[type=checkbox] {width:15px;height:15px;flex:none;accent-color:var(--accent);margin:0}
+#retryRows {overflow:auto;overscroll-behavior:contain}
+#retryRows .active {background:var(--tint);box-shadow:inset 3px 0 var(--accent)}
+#retryRows button {flex:1;justify-content:space-between;flex-wrap:wrap;padding:12px 0;gap:6px;text-align:left}
+#retryRows .active button {color:var(--purple);font-weight:600}
+#retryRows small {background:transparent;color:var(--purple);padding:0;flex-basis:100%}
+#retryCount,.retryTitle span {margin-left:auto;font-size:12px;color:var(--mid)}
+#retryRows b,.retryTitle b {font:600 12px var(--mono);color:var(--red)}
+#retryEditor .invalid,.content .retryReason {color:var(--red)}
+#retryDetail {min-width:0;overflow:auto;padding:16px;display:flex;flex-direction:column;gap:10px;font-size:13px}
+.retryTitle,.retryTools,#retryDetail nav {display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.retryTitle strong {font-size:15px}
+#retryDetail nav {gap:2px;border-bottom:1px solid var(--line)}
+#retryDetail nav button {font-size:12px;border-radius:5px 5px 0 0;padding:8px}
+#retryDetail nav [aria-pressed=true] {color:var(--purple);box-shadow:inset 0 -2px var(--purple)}
+.retryInput {display:flex;flex:1;flex-direction:column;gap:7px}
+#retryJson,#retryRead {flex:1;background:var(--side);margin:0;resize:none;min-height:150px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.6 var(--mono);padding:12px;border-radius:8px}
+.retryTools span {font-size:12px;color:var(--mid);margin-right:auto}
+.retryTools button {font-size:12px;padding:4px;color:var(--purple)}
+.content #retryHint,.retryInput p {font-size:12px}
+@media(max-width:700px) {
+  #retryEditor {height:auto;grid-template-columns:minmax(0,1fr)}
+  .retryList {max-height:170px;border-right:0}
+  #retryDetail {min-height:350px}
+  #retryJson,#retryRead {max-height:240px}
+}

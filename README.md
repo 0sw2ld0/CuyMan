@@ -106,19 +106,20 @@ En paralelo, CuyMan espera a que termine el recorrido antes de avanzar. El últi
 
 En **Por cada elemento** configura **Reintentos** (0 a 20) y **Espera (ms)** (0 a 3.600.000). Con 2 reintentos y 1.500 ms, CuyMan hará como máximo tres intentos por elemento, esperando 1,5 segundos entre ellos. Al tener éxito, deja de reintentar. El valor inicial es 0. Activa los reintentos solo si repetir la operación es seguro. Un servicio podría haber aplicado un cambio aunque no haya llegado su respuesta.
 
-Cada intento tiene su propio tiempo máximo. Si el servicio falla o supera un umbral marcado como error, el elemento conserva su turno mientras espera. Se respeta el límite de simultáneas. **Detener** cancela también las esperas. Solo los fallos definitivos determinan la ruta de error. Si falta un dato del JSON para preparar la solicitud, corrige la entrada. No se envió una petición que se pueda repetir.
+Cada intento tiene su propio tiempo máximo. Si el servicio falla o supera un umbral marcado como error, el elemento conserva su turno mientras espera. Se respeta el límite de simultáneas. **Detener** cancela también las esperas. Solo los fallos definitivos determinan la ruta de error.
 
-1. Cuando termine la ejecución, abre **Historial de ejecución → Reejecutar fallidos**.
-2. Elige el servicio y la ejecución. Revisa las posiciones originales, el destino y la configuración de reintentos.
-3. Confirma **Reejecutar fallidos**. Solo se procesan las entradas fallidas de ese paso, sin consultar otra vez el origen ni activar pasos posteriores. Si vuelven a fallar algunas, únicamente esas quedarán pendientes.
+1. Abre **Flujos → Historial de ejecución → Reejecutar fallidos** y elige la ejecución del servicio.
+2. Pulsa una fila para ver su posición original, el último error, la duración y el intento. **Solicitud** y **Respuesta** muestran los datos guardados de ese intento. Cada vista se limita a 8192 caracteres y puede omitirse por falta de espacio.
+3. En **JSON del elemento**, corrige los datos o completa campos que faltaban. **Formatear** ordena la presentación y **Restaurar** deshace la edición de esa fila. Deja los valores ocultos como `***`. El servicio recibe los campos vinculados y conserva las demás variables de la ejecución original.
+4. Marca las casillas que quieras o usa **Seleccionar todos**. Comprueba que sea seguro repetir la operación y pulsa **Reejecutar selección**. CuyMan valida lo seleccionado antes de enviar la primera solicitud. Solo ejecuta ese servicio y respeta la concurrencia, las esperas y los reintentos configurados.
 
-![Reejecución del segundo elemento de una lista tras agotar sus intentos](docs/reintentos.png)
+![Una fila corregida y seleccionada entre dos fallos del servicio](docs/editar-fallidos.png)
 
-La recuperación conserva los valores originales, incluso si después cambia el array. Usa la configuración guardada de concurrencia, esperas y reintentos. Si cambiaste el destino, el comando o las variables, CuyMan bloquea el reenvío de esas entradas. Los recorridos anteriores a esta versión no tienen datos de recuperación.
+Las filas que dejes sin marcar siguen pendientes con sus datos anteriores. Sus cambios de edición se descartan al cerrar la ventana. Si una fila enviada vuelve a fallar, conserva el JSON corregido y el último error. El flujo y el array de origen permanecen intactos. Si cambiaste el destino, el comando o los vínculos, CuyMan bloquea el reenvío. Los lotes creados en la versión 0.9 permiten elegir filas y reenviar sus entradas originales, aunque carecen del JSON editable y del detalle por fila.
 
 Por puerto se conservan hasta 50 lotes de fallidos y 24 MiB de entradas. Los lotes se cifran en disco con una clave local en `~/.cuyman/retry-<puerto>.key`. Quien tenga acceso a los dos archivos puede recuperar los valores. La configuración y el historial mantienen su almacenamiento habitual. Si el flujo tiene algún paso con **Guardar cuerpos en el historial** desactivado, los fallidos se conservan solo en memoria mientras siga activo el programador.
 
-Para usar esta función en segundo plano actualiza el agente de macOS a la versión 0.9.0 o posterior mediante `cuyman background install`.
+Para usar esta función en segundo plano actualiza el agente de macOS a la versión 0.10.0 o posterior mediante `cuyman background install`.
 
 **Bash ejecuta comandos reales con los permisos de tu usuario.** Revisa las dos ramas. La ejecución local usa `/bin/bash` sin perfiles y con un entorno reducido. El directorio predeterminado es la carpeta personal. Los comandos no forman parte de MCP ni de las exportaciones Postman. Solo se permiten grafos sin ciclos y con todos los pasos conectados.
 

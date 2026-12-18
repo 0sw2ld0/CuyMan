@@ -110,8 +110,17 @@ function relativePath(binding,loop) {
   if (/^\d+$/.test(keys[loop.path.length])) return keys.slice(loop.path.length+1)
 }
 export function loopField(binding,loop) {
+  if (!binding) return
   const rel=relativePath(binding,loop)
   if (rel) return listLabel(loop.path)+'[*]'+(rel.length?'.'+listLabel(rel):'')
+}
+
+// Los valores externos al elemento pertenecen a la ejecución original.
+export function editedInputs(node,vars,item) {
+  const needs=requirements(node).map(i=>({...i,binding:node.bindings?.[i.key]}))
+  const dynamic=needs.filter(i=>!i.automatic && relativePath(i.binding ?? {},node.forEach))
+  const changed=resolveInputs(dynamic,new Map(),null,{loop:node.forEach,items:[item]})
+  return {...vars,...changed}
 }
 
 export function resolveInputs(needs,results,previous,batch,index=0) {

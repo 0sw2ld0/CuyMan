@@ -5,20 +5,14 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { Cron } from 'croner'
 import { setTimeout as wait } from 'node:timers/promises'
-import { retryQueue } from './retry-queue.js'
+import { retryQueue, redact, sensitive } from './retry-queue.js'
 import { methods } from './public/model.js'
-import { dependencies, resolveInputs, readList, defaultLoopLimit, loopConcurrency, retryPolicy } from './public/flow-vars.js'
+import { dependencies, resolveInputs, readList, defaultLoopLimit, loopConcurrency, retryPolicy, loopField } from './public/flow-vars.js'
 import { single, runCollection } from './client.js'
 
 const preview = value => String(value ?? '').slice(0,8192)
 const validId = id => typeof id === 'string' && /^[a-zA-Z0-9_-]{1,80}$/.test(id)
 const states = {start:'Inicio',success:'Finalizado',error:'Finalizado con error',cancelled:'Cancelado',skipped:'Omitido',slow:'Servicio lento'}
-const sensitive = /authorization|cookie|token|secret|password|passwd|clave|api[-_]?key|signature|credential/i
-function redact(value) {
-  if (Array.isArray(value)) return value.map(redact)
-  if (!value || typeof value !== 'object') return value
-  return Object.fromEntries(Object.entries(value).map(([k,v])=>[k,sensitive.test(k) ? '***' : redact(v)]))
-}
 function bodyLog(value) {
   if (!value) return ''
   try { return redact(JSON.parse(value)) }
@@ -243,7 +237,20 @@ export async function executeFlow(flow,signal,emit,{replay,onItem}={}) {
           return
         }
         completed++
-        if (batch) onItem?.(n,row,previous,count,result.ok)
+        if (batch && onItem) {
+          if (!result.ok && !replay) {
+            row.item=batch.items[index]
+            if (!row.vars) {
+              // Un campo ausente del elemento puede corregirse con los datos externos originales.
+              try {
+                const fixed=plan.get(n.id).needs.filter(i=>!loopField(i.binding,batch.loop))
+                row.vars=resolveInputs(fixed,results,previous,batch,index)
+                row.incomplete=true
+              } catch { /* Falta una entrada externa al elemento. */ }
+            }
+          }
+          onItem(n,row,previous,count,detail)
+        }
         // La respuesta para el paso posterior depende del orden de la lista.
         if (index===count-1) last=result
         if (!result.ok) {
@@ -327,14 +334,14 @@ export function workflows({dir=join(homedir(),'.cuyman'),port,notify=macNotifica
       try { persist() } catch (e) { warning=e.message }
     }
   }
-  function launch(flow,source,groupId) {
+  function launch(flow,source,groupId,selection) {
     checkInputs(flow)
     const run = randomUUID()
     if (running.has(flow.id)) {
       if (source==='cron') return record(flow,run,source,'skipped')
       throw new Error('El flujo ya está en ejecución.')
     }
-    const session=queue.begin(flow,run,groupId)
+    const session=queue.begin(flow,run,groupId,selection)
     const controller = new AbortController()
     running.set(flow.id,controller)
     const emit = (state,node,detail)=>record(flow,run,source,state,node,session.replay?{...detail,retryOf:session.replay.run}:detail)
@@ -371,7 +378,8 @@ export function workflows({dir=join(homedir(),'.cuyman'),port,notify=macNotifica
       for (const job of jobs.values()) job.stop()
       for (const controller of running.values()) controller.abort()
     },
-    handle({action,id,flow,since,group}) {
+    handle({action,id,flow,since,group,position,selection}) {
+      if (action==='failures') return queue.inspect(id,group,position)
       if (action==='detail') {
         const event=events.find(e=>e.id===id)
         if(!event) throw new Error('Registro no disponible.')
@@ -394,7 +402,7 @@ export function workflows({dir=join(homedir(),'.cuyman'),port,notify=macNotifica
         else { queue.removeFlow(id); jobs.get(id)?.stop(); jobs.delete(id) }
       } else if (action==='retry') {
         if (!flows.has(id) || !validId(group)) throw new Error('Elige un lote de fallidos.')
-        launch(flows.get(id),'retry',group)
+        launch(flows.get(id),'retry',group,selection)
       } else if (action==='run') {
         if (!flows.has(id)) throw new Error('Guarda el flujo primero.')
         launch(flows.get(id),'manual')

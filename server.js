@@ -5,7 +5,7 @@ import { pathToFileURL } from 'node:url'
 import { spawn } from 'node:child_process'
 import { createDemo } from './demo.js'
 import { runScripts } from './scripts.js'
-import { schedulerFor } from './scheduler.js'
+import { schedulerFor, readFlowCommand } from './scheduler.js'
 import { installExtension, packagePath } from './vscode.js'
 import { readBody, send } from './http.js'
 export { send } from './http.js'
@@ -15,7 +15,7 @@ const assets = new Map(Object.entries({
   'index.html': 'text/html', 'app.js': 'text/javascript', 'model.js': 'text/javascript',
   'icons.js': 'text/javascript', 'style.css': 'text/css', 'icon.png': 'image/png',
   'transport.js': 'text/javascript', 'runner.js': 'text/javascript',
-  'flows.js':'text/javascript', 'flows.css':'text/css', 'flow-vars.js':'text/javascript', 'flow-json.js':'text/javascript'
+  'flows.js':'text/javascript', 'flows.css':'text/css', 'flow-vars.js':'text/javascript', 'flow-json.js':'text/javascript', 'retry-editor.js':'text/javascript'
 }))
 
 export function createServer({ embedKey, workflowOptions } = {}) {
@@ -45,7 +45,7 @@ export function createServer({ embedKey, workflowOptions } = {}) {
         }
         if (url.pathname === '/flows') {
           if (req.headers['sec-fetch-site'] !== 'same-origin') return reply(403,{error:'Abre Flujos desde CuyMan.'})
-          const command = JSON.parse((await readBody(req, 2*MiB)).toString())
+          const command = await readFlowCommand(req)
           return reply(200,await scheduler.handle(command))
         }
         if (url.pathname === '/install-vscode') {

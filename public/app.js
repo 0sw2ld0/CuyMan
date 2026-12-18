@@ -528,7 +528,7 @@ const actions = {
   keys: () => dialog('Atajos de teclado', `<p>Usa ⌘ en Mac o Ctrl en Windows y Linux.</p>${[['Enviar o cancelar','Enter'],['Guardar solicitud','S'],['Buscar solicitudes','K'],['Nueva solicitud','O']].map(([name, k]) =>
     `<div class="shortcut">${name}<kbd>⌘ + ${k}</kbd></div>`).join('')}`),
   settings: () => dialog('Preferencias', `<label>Tiempo de espera en segundos<input id="timeout" type="number" min="1" max="120" required value="${db.timeout}"></label>
-    <p>CuyMan 0.9.0 · Código abierto bajo licencia MIT. Las colecciones y entornos se guardan en este navegador. El historial se borra al recargar.</p>`, 'Guardar', () => {
+    <p>CuyMan 0.10.0 · Código abierto bajo licencia MIT. Las colecciones y entornos se guardan en este navegador. El historial se borra al recargar.</p>`, 'Guardar', () => {
     db.timeout = $('#timeout').valueAsNumber
     persist()
   })

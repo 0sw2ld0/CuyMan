@@ -14,7 +14,7 @@ for name in ['extension.cjs', 'package.json', 'README.md']:
     entries['extension/' + name] = root / 'vscode' / name
 entries['extension/LICENSE.txt'] = root / 'LICENSE'
 for name in ['package.json', 'server.js', 'http.js', 'script-http.js', 'demo.js', 'scripts.js', 'script-worker.js', 'vscode.js',
-             'workflows.js', 'retry-queue.js', 'scheduler.js', 'client.js', 'public/flows.js', 'public/flows.css', 'public/flow-vars.js', 'public/flow-json.js',
+             'workflows.js', 'retry-queue.js', 'scheduler.js', 'client.js', 'public/flows.js', 'public/flows.css', 'public/flow-vars.js', 'public/flow-json.js', 'public/retry-editor.js',
              'public/app.js', 'public/runner.js', 'public/transport.js', 'public/model.js', 'public/icons.js',
              'public/index.html', 'public/style.css', 'public/icon.png']:
     entries['extension/app/' + name] = root / name
