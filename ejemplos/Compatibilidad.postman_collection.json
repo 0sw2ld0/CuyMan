@@ -1,0 +1,152 @@
+{
+  "info": {
+    "name": "Compatibilidad local",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Cuatro ejemplos que usan el servidor de CuyMan en esta Mac. Ejecuta la colección completa para probar los saltos."
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://127.0.0.1:4177/api"
+    },
+    {
+      "key": "usuario",
+      "value": "1"
+    }
+  ],
+  "item": [
+    {
+      "name": "Consultar usuario",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{baseUrl}}/usuarios/:id",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "usuarios",
+            ":id"
+          ],
+          "variable": [
+            {
+              "key": "id",
+              "value": "{{usuario}}"
+            }
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.variables.set(\"traza\", pm.variables.replaceIn(\"{{$guid}}\"))",
+              "pm.request.headers.upsert({key:\"X-Traza\", value:\"{{traza}}\"})"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Usuario correcto\", () => pm.response.to.have.jsonBody(\"id\", Number(pm.variables.get(\"usuario\"))))"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Enviar formulario",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/eco",
+        "body": {
+          "mode": "urlencoded",
+          "urlencoded": [
+            {
+              "key": "nombre",
+              "value": "Cuyturo Dev"
+            },
+            {
+              "key": "entorno",
+              "value": "prueba",
+              "disabled": true
+            }
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.request.url.query.upsert({key:\"modo\",value:\"demo\"})",
+              "pm.request.body.urlencoded.add({key:\"usuario\",value:\"{{usuario}}\"})"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Formulario codificado\", () => pm.expect(pm.response.json().cuerpo).to.include(\"nombre=Cuyturo+Dev\"))",
+              "pm.execution.setNextRequest(\"Eco de GraphQL\")"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Omitir antes de enviar",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/uuid"
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.execution.skipRequest()"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Eco de GraphQL",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/eco",
+        "description": "El eco devuelve la petición recibida para inspeccionarla. No evalúa la consulta GraphQL.",
+        "body": {
+          "mode": "graphql",
+          "graphql": {
+            "query": "query Usuario($id: ID!) { usuario(id: $id) { nombre } }",
+            "operationName": "Usuario",
+            "variables": "{\"id\":\"{{usuario}}\"}"
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const enviado = JSON.parse(pm.response.json().cuerpo)",
+              "pm.test(\"Operación GraphQL\", () => pm.expect(enviado.operationName).to.equal(\"Usuario\"))",
+              "pm.execution.setNextRequest(null)"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

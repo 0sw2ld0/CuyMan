@@ -456,11 +456,14 @@ El [plugin](vscode/README.md) incluye su propio servidor en el puerto local 4178
 | Ejemplo | Contenido |
 | --- | --- |
 | [Usuarios](ejemplos/Usuarios.postman_collection.json) | Consultas y cambios de usuarios ficticios |
+| [Compatibilidad local](ejemplos/Compatibilidad.postman_collection.json) | Variables de ruta, formularios, GraphQL, saltos y omisiones |
 | [Pruebas HTTP](ejemplos/Pruebas.postman_collection.json) | Archivos, scripts, pruebas de respuesta y eco HTTP |
 | [UUID y eco local](ejemplos/UUID.cuyman.flow.json) | Flujo HTTP de dos pasos para la app, la CLI y MCP |
 | [Entorno Local](ejemplos/Local.postman_environment.json) | `baseUrl` del servicio local de CuyMan |
 
-Los archivos de colección siguen el [esquema Postman v2.1](https://schema.postman.com/collection/json/v2.1.0/draft-07/collection.json). Se conservan rutas de carpetas, eventos de scripts, variables, parámetros, cabeceras, cuerpos raw y form-data, referencias Basic y Bearer. La autorización heredada se aplica a cada solicitud importada. Se omiten ejemplos de respuesta, descripciones, carpetas vacías y otros tipos de autenticación o cuerpo. Conserva el original para esos casos.
+Los archivos de colección siguen el [esquema Postman v2.1](https://schema.postman.com/collection/json/v2.1.0/draft-07/collection.json). El importador y el exportador usan código propio, sin paquetes de Postman. Conservan carpetas con solicitudes aunque compartan nombre, eventos de scripts, descripciones de colección, carpeta y solicitud, identificadores de solicitud, variables, parámetros, cabeceras y referencias Basic y Bearer. La autorización heredada se aplica a cada solicitud importada. Conserva el original para los ejemplos de respuesta, carpetas vacías, cuerpos desactivados y tipos de autenticación o cuerpo no admitidos.
+
+En **Parámetros** puedes completar `:id` en `/usuarios/:id` con una clave `id` y un valor como `{{usuario}}`. El valor se codifica como un solo segmento. En **Cuerpo** puedes editar texto, JSON, form-data, x-www-form-urlencoded y GraphQL. Para GraphQL escribe la consulta, las variables como objeto JSON y, si corresponde, el nombre de la operación. El canvas admite la copia de solicitudes simples con texto o JSON y sin variables de ruta.
 
 ## Subir archivos
 
@@ -491,6 +494,23 @@ console.log(pm.response.responseTime)
 
 En **Respuesta → Pruebas** verás aciertos, fallos, pruebas omitidas y mensajes de consola. Un error de ejecución previo detiene el envío. Los fallos de una prueba se muestran junto a la respuesta HTTP.
 
+### Control de la colección
+
+Con la API local de CuyMan abierta, prueba la [colección de ejemplo](ejemplos/Compatibilidad.postman_collection.json) desde la raíz del proyecto.
+
+```sh
+cuyman run ejemplos/Compatibilidad.postman_collection.json --scripts
+cuyman run ejemplos/Compatibilidad.postman_collection.json -r "Omitir antes de enviar" --scripts
+```
+
+El primer comando hace tres envíos. El formulario salta directamente a la consulta GraphQL. El segundo marca la solicitud como omitida sin hacer ninguna llamada HTTP.
+
+- En una colección completa desde CLI o MCP, `pm.execution.setNextRequest("Nombre o ID")` elige el siguiente paso y `pm.execution.setNextRequest(null)` termina la ejecución. El último destino indicado prevalece. Usa un ID si hay nombres repetidos. La ejecución se detiene ante destinos ambiguos o inexistentes, más de 10 visitas por solicitud o más de 100 pasos adicionales.
+- En **Enviar** o al elegir una sola solicitud, los saltos se ignoran. En cualquier modo, `pm.execution.skipRequest()` en el script previo omite el envío y la fase posterior.
+- Antes de enviar puedes editar `pm.request.url.query`, `pm.request.url.variables`, `pm.request.body.urlencoded` y `pm.request.body.graphql`. Por ejemplo, `pm.request.url.query.upsert({key:"modo",value:"demo"})`.
+- Para generar datos de prueba se admiten `{{$guid}}`, `{{$randomUUID}}`, `{{$timestamp}}`, `{{$isoTimestamp}}`, `{{$randomInt}}` y `{{$randomBoolean}}`. Para reutilizar el mismo valor, guárdalo una vez con `pm.variables.set("traza", pm.variables.replaceIn("{{$guid}}"))`. Evita usarlos para contraseñas o claves.
+- En scripts antiguos puedes usar `tests["OK"] = responseCode.code === 200`, `responseTime`, `postman.setNextRequest` y los métodos de entorno y globales como `postman.setEnvironmentVariable`.
+
 ### Solicitudes asíncronas
 
 En **Pruebas HTTP → Peticiones asíncronas** pulsa **Enviar**. Si ya tienes colecciones guardadas, importa [el ejemplo actualizado](ejemplos/Pruebas.postman_collection.json). El script previo obtiene un UUID, el servicio de eco recibe el identificador y una prueba posterior consulta otra ruta.
@@ -510,7 +530,7 @@ pm.test("Consulta secundaria", function (done) {
 })
 ```
 
-Se admite [pm.sendRequest](https://learning.postman.com/docs/tests-and-scripts/write-scripts/postman-sandbox-reference/pm-send-request/) con URL o configuración, callbacks, `await`, `Promise.all`, pruebas asíncronas, `done` y `setTimeout` con `clearTimeout`. Las solicitudes secundarias aceptan cabeceras explícitas, texto, raw y urlencoded. Para autenticar una llamada secundaria agrega `Authorization` en `header`. Los estados 4xx y 5xx llegan como respuestas. Los errores de transporte rechazan la promesa o pasan al primer argumento del callback.
+Se admite [pm.sendRequest](https://learning.postman.com/docs/tests-and-scripts/write-scripts/postman-sandbox-reference/pm-send-request/) con URL o configuración, callbacks, `await`, `Promise.all`, pruebas asíncronas, `done` y `setTimeout` con `clearTimeout`. Las solicitudes secundarias aceptan cabeceras explícitas, texto, raw, urlencoded y GraphQL. Para autenticar una llamada secundaria agrega `Authorization` en `header`. Los estados 4xx y 5xx llegan como respuestas. Los errores de transporte rechazan la promesa o pasan al primer argumento del callback.
 
 Las aserciones de `pm.expect` y `pm.response` usan Chai 6.3.0 dentro de QuickJS. También puedes usar `chai.assert` directamente. Cada fase se inicia con una instancia nueva de Chai, así que las extensiones registradas durante la preparación de la solicitud quedan limitadas a esa fase.
 
@@ -519,7 +539,7 @@ El intérprete QuickJS usa 48 MiB, con 1,2 segundos de ejecución activa y el ti
 ## Datos y límites
 
 - El navegador guarda las colecciones, entornos, variables globales y preferencias en texto plano. El historial dura la sesión de la página y conserva hasta 60 solicitudes.
-- Las variables con `{{nombre}}` se resuelven por prioridad local, entorno activo, colección y globales. Solo las variables locales duran un envío. Los scripts pueden leer y cambiar variables e incorporarlas a la solicitud. Ejecuta solo código de confianza.
+- Las variables con `{{nombre}}` se resuelven por prioridad local, entorno activo, colección y globales. Las variables locales duran un envío individual o una ejecución de colección en CLI y MCP. Los scripts pueden leer y cambiar variables e incorporarlas a la solicitud. Ejecuta solo código de confianza.
 - Las contraseñas y tokens literales del panel **Autorización** se excluyen al guardar y exportar. Las cabeceras, los cuerpos, los scripts y las variables de entorno pueden contener secretos. Revisa los archivos antes de compartirlos. El cURL contiene valores resueltos y credenciales activas, y representa la configuración anterior a los scripts.
 - El servidor escucha en `127.0.0.1` y comprueba origen y token de sesión para el envío, los scripts y la instalación. Puede acceder a tu red local. Verifica el destino de las solicitudes importadas.
 - Se admiten GET, POST, PUT, PATCH, DELETE, HEAD y OPTIONS por HTTP o HTTPS. Las redirecciones se muestran como respuestas 3xx. Hay cancelación y un tiempo de espera ajustable de 1 a 120 segundos.

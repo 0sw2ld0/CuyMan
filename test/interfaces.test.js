@@ -192,3 +192,19 @@ test('CLI y MCP describen todas las ramas y ejecutan la guía anidada',async t=>
     assert.equal(report.results.at(-1).name,'Confirmar')
   }
 })
+
+test('CLI y MCP ejecutan el ejemplo de compatibilidad con el mismo orden y respetan las omisiones',async t=>{
+  const collection='Compatibilidad.postman_collection.json'
+  const args=['run','ejemplos/'+collection,'--var','baseUrl='+baseUrl,'--json']
+  const call=await connect(t,'--allow-scripts')
+  const cliResult=JSON.parse((await run(...args,'--scripts')).stdout)
+  const mcpResult=value(await call('run',{collection,variables:{baseUrl},scripts:true}))
+  for (const {results} of [cliResult,mcpResult]) {
+    assert.deepEqual(results.map(r=>r.status),[200,200,200])
+    assert.ok(results.every(r=>r.tests.length && r.tests.every(test=>test.ok)))
+  }
+  const single=JSON.parse((await run(...args,'-r','Omitir antes de enviar','--scripts')).stdout)
+  assert.equal(single.results[0].skipped,true)
+  assert.equal(single.results[0].status,undefined)
+  assert.equal(JSON.parse((await run(...args,'--skip-scripts')).stdout).results.length,4)
+})

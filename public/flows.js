@@ -1036,7 +1036,9 @@ export function setupFlows({db,dialog,notify,esc,icon,environment,unpack,downloa
       if (!service) return
       const {r,c}=service
       try {
-        if (r.format==='form-data') throw new Error('Los pasos programados requieren texto o JSON.')
+        if (['form-data','urlencoded','graphql'].includes(r.format) || r.pathVars?.some(v=>v.enabled)) {
+          throw new Error('Para copiar al canvas usa una URL sin variables de ruta y un cuerpo de texto o JSON.')
+        }
         if (r.auth.type!=='none' || r.events?.length || c.events?.length || r.folders?.length && Object.values(c.folderEvents ?? {}).some(v=>v.length)) {
           throw new Error('Copia solo solicitudes simples sin scripts ni autorización automática.')
         }

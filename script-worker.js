@@ -1,11 +1,12 @@
 import { parentPort, workerData } from 'node:worker_threads'
 import { readFile } from 'node:fs/promises'
 import { getQuickJS } from 'quickjs-emscripten'
+import { dynamicValue } from './public/model.js'
 import { scriptRequest } from './script-http.js'
 
 // Esta función se convierte en código para el intérprete WebAssembly. Ningún
 // objeto de Node, función del anfitrión ni descriptor de archivo cruza el límite.
-function sandbox(input) {
+function sandbox(input, generate) {
   const { request, response, scopes, scripts, phase } = input
   const tests = [], logs = [], changes = []
   const print = (...args) => {
@@ -28,19 +29,68 @@ function sandbox(input) {
       replaceIn: text => String(text).replace(/{{\s*([^{}]+?)\s*}}/g, (m,k) => map.has(k) ? map.get(k) : m)
     }
   }
-  function headers(rows) {
-    const same = (h,k) => h.key.toLowerCase() === k.toLowerCase()
+  function headers(rows=[], sensitive=false) {
+    const same = (h,k) => sensitive ? h.key===k : h.key.toLowerCase() === String(k).toLowerCase()
     return {
+      count: () => rows.length, idx: i => rows[i], one: k => rows.find(h=>same(h,k)),
+      find: fn => rows.find(fn), filter: fn => rows.filter(fn), map: fn => rows.map(fn),
+      clear() { rows.length=0 },
       get: k => rows.find(h => same(h,k))?.value,
       has: k => rows.some(h => same(h,k)),
-      add: h => rows.push({key: String(h.key), value: String(h.value)}),
+      add(h) { rows.push({key:String(h.key),value:String(h.value ?? '')}) },
       remove(k) { for (let i = rows.length-1; i >= 0; i--) if (same(rows[i],k)) rows.splice(i,1) },
-      upsert(h) { this.remove(h.key); this.add(h) },
+      set(key,value) { this.upsert({key,value}) },
+      unset(key) { this.remove(key) },
+      upsert(h) {
+        if (!sensitive) this.remove(h.key)
+        const entry=this.one(h.key)
+        if (!entry) return this.add(h)
+        entry.value=String(h.value ?? '')
+        delete entry.raw
+      },
       all: () => rows.slice(), each: fn => rows.forEach(fn),
       toObject: () => Object.fromEntries(rows.map(h => [h.key,h.value]))
     }
   }
-  const body = { mode: request.mode, raw: request.body, update(v) { this.raw = String(v) } }
+  const body = { mode: request.mode, raw: request.body, update(v) {
+    this.raw = String(v?.raw ?? v)
+  }, toString() { return this.raw } }
+  if (request.mode==='urlencoded') body.urlencoded=headers(request.encoded ??= [],true)
+  if (request.mode==='graphql') body.graphql=request.graphql
+
+  const query=request.query ?? [], pathVars=request.pathVars ?? []
+  const initialQuery=JSON.stringify(query)
+  const originalQuery=new Map(query.map(p=>[p,[p.key,p.value]]))
+  function rawPair(p) {
+    const old=originalQuery.get(p)
+    return old && old[0]===p.key && old[1]===p.value ? p.raw : undefined
+  }
+  const base=(request.url ?? '').split(/[?#]/,1)[0]
+  const hash=(request.url ?? '').match(/#.*/)?.[0] ?? ''
+  const encode=v=>encodeURIComponent(v).replace(/%7B/g,'{').replace(/%7D/g,'}')
+  const url={
+    query:headers(query,true),variables:headers(pathVars,true),
+    getPath:()=>base.replace(/^(?:https?:\/\/)?[^/]*/i,'') || '/',
+    getQueryString:()=>query.map(p=>rawPair(p) ?? (encode(p.key)+'='+encode(p.value))).join('&'),
+    toString() { return base+(query.length?'?'+this.getQueryString():'')+hash },
+    includes(...args) { return this.toString().includes(...args) },
+    startsWith(...args) { return this.toString().startsWith(...args) },
+    endsWith(...args) { return this.toString().endsWith(...args) },
+    toJSON() { return this.toString() }
+  }
+  let nextRequest, skipped=false
+  const skip=Error('Solicitud omitida')
+  const execution={
+    setNextRequest(target) {
+      if (target!==null && (typeof target!=='string' || !target.trim())) throw Error('Usa un nombre, ID o null en setNextRequest.')
+      nextRequest=target
+    },
+    skipRequest() {
+      if (phase!=='prerequest') throw Error('skipRequest solo se admite antes de enviar.')
+      skipped=true
+      throw skip
+    }
+  }
   // Las llamadas pendientes se completan desde el bucle de eventos del worker.
   // Tanto la entrada como la salida de la cola son JSON sin objetos del host.
   const pending = new Set(), actions = [], callbacks = new Map()
@@ -79,10 +129,24 @@ function sandbox(input) {
     job.resolve(false)
   }
   const pm = {
-    info: { eventName: phase, requestName: request.name, requestId: request.id },
+    info: { eventName: phase, requestName: request.name, requestId: request.id, iteration:0, iterationCount:1 },
+    execution,
     globals: makeScope('globals'), collectionVariables: makeScope('collection'), environment: makeScope('environment'),
     variables: makeScope('local'), expect: chai.expect,
-    request: { method: request.method, url: request.url, headers: headers(request.headers), body },
+    request: { method: request.method, url, headers: headers(request.headers), body,
+      addQueryParams(values) {
+        if (typeof values==='string') {
+          for (const field of values.replace(/^\?/,'').split('&').filter(Boolean)) {
+            const [key,...rest]=field.split('=')
+            const decode=s=>decodeURIComponent(s.replace(/\+/g,' '))
+            url.query.add({key:decode(key),value:decode(rest.join('='))})
+          }
+        } else for (const p of [].concat(values)) url.query.add(p)
+      },
+      removeQueryParams(keys) {
+        for (const k of [].concat(keys)) url.query.remove(k.key ?? k)
+      }
+    },
     sendRequest(config, callback) {
       if (callback != null && typeof callback !== 'function') throw new TypeError('Callback no válido.')
       const promise = (async () => {
@@ -120,7 +184,7 @@ function sandbox(input) {
   pm.variables.has = key => ordered.some(m => m.has(key))
   pm.variables.toObject = () => Object.fromEntries(ordered.slice().reverse().flatMap(m => [...m]))
   pm.variables.replaceIn = text => String(text).replace(/{{\s*([^{}]+?)\s*}}/g, (m,k) =>
-    k === '$timestamp' ? Math.floor(Date.now()/1000) : pm.variables.has(k) ? pm.variables.get(k) : m)
+    generate(k) ?? (pm.variables.has(k) ? pm.variables.get(k) : m))
   function asResponse(response) {
     const { status: code, reason: status, ms, size, text } = response
     const responseHeaders = headers(response.headers)
@@ -140,6 +204,9 @@ function sandbox(input) {
     have.statusCode = have.status
     const be = {}
     for (const [name, valid] of Object.entries({ ok: code === 200, success: code >= 200 && code < 300,
+      accepted:code===202,created:code===201,noContent:code===204,badRequest:code===400,
+      unauthorized:code===401,forbidden:code===403,notFound:code===404,redirection:code>=300 && code<400,
+      error:code>=400 && code<600,
       clientError: code >= 400 && code < 500, serverError: code >= 500, json: responseHeaders.get('Content-Type')?.includes('json') })) {
       Object.defineProperty(be, name, { get() { chai.expect(!!valid, name).to.equal(true); return true } })
     }
@@ -147,20 +214,35 @@ function sandbox(input) {
       json: () => JSON.parse(text), text: () => text, to: { have, be } }
   }
   if (response) pm.response = asResponse(response)
+  const postman = {setNextRequest:execution.setNextRequest,
+    setEnvironmentVariable:pm.environment.set, getEnvironmentVariable:pm.environment.get,
+    unsetEnvironmentVariable:pm.environment.unset, clearEnvironmentVariables:()=>pm.environment.clear(),
+    setGlobalVariable:pm.globals.set, getGlobalVariable:pm.globals.get,
+    unsetGlobalVariable:pm.globals.unset, clearGlobalVariables:()=>pm.globals.clear()}
   let result
   async function runPhase() {
     const AsyncFunction = (async () => {}).constructor
     for (const script of scripts) {
       try {
-        const run = new AsyncFunction('pm','console','responseBody','responseCode','setTimeout','clearTimeout',
+        const legacyTests = Object.create(null)
+        const run = new AsyncFunction('pm','console','responseBody','responseCode','setTimeout','clearTimeout','postman','responseTime','tests',
           '"use strict";\n' + script.code)
-        await run(pm, console, response?.text, { code: response?.status, name: response?.reason }, setTimer,clearTimer)
+        await run(pm, console, response?.text, { code: response?.status, name: response?.reason }, setTimer,clearTimer,postman,response?.ms,legacyTests)
         // Un callback puede lanzar otra petición o registrar una nueva prueba.
         while (pending.size && !failure) await Promise.race(pending)
         if (failure) throw failure
-      } catch (e) { return { error:script.label + ' · ' + String(e) } }
+        for (const [name,value] of Object.entries(legacyTests)) {
+          tests.push({name,ok:!!value,...(!value?{error:'La expresión devolvió un valor falso.'}:{})})
+        }
+      } catch (e) {
+        if (skipped) break
+        return { error:script.label + ' · ' + String(e) }
+      }
+      if (skipped) break
     }
-    return { tests, logs, changes, headers: request.headers, body: body.raw }
+    return { tests, logs, changes, headers: request.headers, body: body.raw,
+      query:JSON.stringify(query)===initialQuery ? undefined : query.map(p=>({...p,raw:rawPair(p)})),
+      pathVars, encoded:request.encoded, graphql:request.graphql, skipped, nextRequest }
   }
   runPhase().then(value => { result = value }, e => { result = { error:String(e) } })
   return function exchange(message) {
@@ -285,7 +367,7 @@ try {
   const chai = vm.unwrapResult(vm.evalCode(chaiEvents + source, 'chai.mjs', {type:'module'}))
   try { vm.setProp(vm.global, 'chai', chai) }
   finally { chai.dispose() }
-  exchange = vm.unwrapResult(vm.evalCode('(' + sandbox.toString() + ')(JSON.parse(' + JSON.stringify(JSON.stringify(workerData)) + '))'))
+  exchange = vm.unwrapResult(vm.evalCode('(' + sandbox.toString() + ')(JSON.parse(' + JSON.stringify(JSON.stringify(workerData)) + '),'+dynamicValue.toString()+')'))
   parentPort.postMessage(await drive(exchange))
 } catch (e) {
   parentPort.postMessage({error: Date.now() >= deadline ? 'Se agotó el tiempo del script.' : e.message})

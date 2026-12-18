@@ -30,6 +30,7 @@ export function describe(doc) {
 export function select(doc, name) {
   const {collection:c,warnings} = importCollection(doc)
   if (name) {
+    c.singleSelection = true
     c.items = c.items.filter(r=>r.name === name || fullName(r) === name)
     if (c.items.length !== 1) throw new Error('Solicitud ausente o ambigua. Consulta la lista de solicitudes.')
   }
@@ -50,7 +51,7 @@ export function attach(r,key,value,file) {
 }
 
 async function runOne(r,c,shared,{timeout=30,signal,scripts},output) {
-  const scopes = {...shared,local:[]}
+  const scopes = shared
   const events = scripts ? activeScripts(r,c) : []
   async function phase(listen,prepared,result) {
     const selected = events.filter(s => s.listen === listen)
@@ -60,8 +61,14 @@ async function runOne(r,c,shared,{timeout=30,signal,scripts},output) {
     applyScript(out,r,scopes,prepared)
     output.tests.push(...out.tests)
     output.logs.push(...out.logs)
+    if (out.nextRequest!==undefined) output.nextRequest=out.nextRequest
+    return out.skipped
   }
-  await phase('prerequest')
+  if (await phase('prerequest')) {
+    output.skipped=true
+    output.ok=!output.tests.some(t=>t.ok===false)
+    return
+  }
   const payload = prepare(r,{vars:Object.values(scopes).flat()},timeout)
   if (payload.parts) {
     const form = multipart(payload.parts)
@@ -81,7 +88,7 @@ export async function runCollection(c, options = {}, onResult) {
   if (!Number.isInteger(timeout) || timeout < 1 || timeout > 120) throw new Error('El tiempo de espera debe ser de 1 a 120 segundos.')
   const environment = env ? importEnv(env).vars : []
   for (const [key,value] of Object.entries(vars)) assign(environment,key,String(value))
-  const shared = {globals:[],collection:structuredClone(c.vars ?? []),environment}
+  const shared = {globals:[],collection:structuredClone(c.vars ?? []),environment,local:[]}
   for (const r of c.items) {
     if (scripts === undefined && activeScripts(r,c).length) throw new Error('Revisa los scripts y elige --scripts o --skip-scripts.')
     if (r.format === 'form-data' && r.parts.some(p=>p.enabled && p.type === 'file' && !p.files.length)) {
@@ -89,17 +96,42 @@ export async function runCollection(c, options = {}, onResult) {
     }
   }
   let ok = true
-  for (const source of c.items) {
+  const visits=new Map()
+  let remaining=c.items.length+100
+  for (let i=0; i<c.items.length;) {
     signal.throwIfAborted()
+    const source=c.items[i]
+    visits.set(i,(visits.get(i) ?? 0)+1)
     const r = {...source,headers:structuredClone(source.headers)}
     const report = {name:fullName(r),method:r.method,tests:[],logs:[],ok:false}
     try { await runOne(r,c,shared,{timeout,signal,scripts},report) }
     catch (e) { signal.throwIfAborted(); report.error = e.message }
+    // Nunca salir de la selección explícita ni permitir saltos sin límite.
+    let next=i+1, invalid=false
+    const target=report.nextRequest
+    if (!report.error && !c.singleSelection && target!==undefined) {
+      if (target===null) next=c.items.length
+      else {
+        let matches=c.items.filter(item=>(item.postmanId ?? item.id)===target)
+        if (!matches.length) matches=c.items.filter(item=>item.name===target || fullName(item)===target)
+        if (matches.length!==1) {
+          report.error='Destino de setNextRequest ausente o ambiguo. Usa un ID de solicitud único.'
+          invalid=true
+        } else next=c.items.indexOf(matches[0])
+      }
+    }
+    remaining--
+    if ((remaining<=0 && next<c.items.length) || visits.get(next)>=10) {
+      report.error='Límite de setNextRequest alcanzado (10 visitas por solicitud o 100 pasos adicionales).'
+      invalid=true
+    }
+    if (invalid) report.ok=false
     await onResult(report)
     if (!report.ok) {
       ok = false
-      if (failFast) break
+      if (failFast || invalid) break
     }
+    i=next
   }
   return ok
 }

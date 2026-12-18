@@ -83,13 +83,56 @@ export function updateQuery(req, rows) {
 export function part(key = '', type = 'text', value = '') {
   return { ...pair(key, value), type, src: null, files: [] }
 }
+// Esta función pura también se evalúa dentro de QuickJS. Datos de prueba, nunca secretos.
+export const dynamicNames=['$timestamp','$isoTimestamp','$randomInt','$randomBoolean','$guid','$randomUUID']
+export function dynamicValue(key) {
+  switch (key) {
+    case '$timestamp': return String(Math.floor(Date.now()/1000))
+    case '$isoTimestamp': return new Date().toISOString()
+    case '$randomInt': return String(Math.floor(Math.random()*1001))
+    case '$randomBoolean': return String(Math.random()<0.5)
+    case '$guid':
+    case '$randomUUID':
+      return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g,c=>{
+        const n=Math.floor(Math.random()*16)
+        return (c==='x'?n:(n&3)|8).toString(16)
+      })
+  }
+}
+
+export function resolvePath(req, expand) {
+  const pathVars = new Map((req.pathVars ?? []).filter(v=>v.enabled).map(v=>[v.key,v.value]))
+  const raw = req.url.trim()
+  const head = raw.split(/[?#]/,1)[0]
+  const path = head.replace(/\/:([^/]+)(?=\/|$)/g,(segment,key)=>{
+    if (!pathVars.has(key)) return segment
+    const value = expand(pathVars.get(key))
+    if (value==='.' || value==='..') throw Error('Valor de ruta no válido para '+key)
+    return '/'+encodeURIComponent(value)
+  })
+  return expand(path + raw.slice(head.length))
+}
+
+export function graphqlBody({query,variables,operationName}) {
+  if (typeof query!=='string' || !query.trim()) throw Error('Falta la consulta GraphQL.')
+  let data = variables
+  if (typeof data==='string') {
+    try { data = JSON.parse(data.trim() || '{}') }
+    catch { throw Error('JSON inválido en las variables de GraphQL.') }
+  }
+  if (data != null && (Array.isArray(data) || typeof data!=='object')) throw Error('Usa un objeto de variables GraphQL.')
+  return JSON.stringify({query,variables:data ?? {},operationName:operationName || undefined})
+}
+
 export function prepare(req, env, timeout) {
   const vars = new Map(env?.vars.filter(r => r.enabled && r.key).map(r => [r.key, r.value]))
   const expand = text => text.replace(/{{\s*([^{}]+?)\s*}}/g, (_, key) => {
+    const generated = dynamicValue(key)
+    if (generated !== undefined) return generated
     if (!vars.has(key)) throw new Error('Falta la variable «' + key + '» en el entorno.')
     return vars.get(key)
   })
-  const url = expand(req.url.trim())
+  const url = resolvePath(req,expand)
   if (!/^https?:\/\//i.test(url)) throw new Error('Escribe una URL con http:// o https://.')
   const target = new URL(url)
   if (target.username || target.password) throw new Error('Coloca las credenciales en Autorización.')
@@ -115,6 +158,15 @@ export function prepare(req, env, timeout) {
     if (!parts.length) throw new Error('Añade un campo al formulario.')
     return { url, method: req.method, body: '', timeout, parts, ...(vault?{vault}:{}),
       headers: headers.filter(([k]) => k.toLowerCase() !== 'content-type') }
+  }
+  if (!['GET','HEAD'].includes(req.method) && ['urlencoded','graphql'].includes(req.format)) {
+    const form = req.format === 'urlencoded'
+    const body = form ? new URLSearchParams((req.encoded ?? []).filter(p=>p.enabled)
+      .map(p=>[expand(p.key),expand(p.value)])).toString() : graphqlBody({
+        query:expand(req.body),variables:expand(req.graphVars ?? ''),operationName:expand(req.operationName ?? '')
+      })
+    if (!has('content-type')) headers.push(['Content-Type',form?'application/x-www-form-urlencoded':'application/json'])
+    return {url,method:req.method,headers,body,timeout,...(vault?{vault}:{})}
   }
   const body = req.format === 'Ninguno' || ['GET', 'HEAD'].includes(req.method) ? '' : expand(req.body)
   if (body && req.format === 'JSON') {
@@ -150,8 +202,26 @@ export function storable(req) {
 
 const schema = 'https://schema.getpostman.com/json/collection/v2.1.0/collection.json'
 const asText = v => v == null ? '' : String(v)
-const importPairs = arr => (arr || []).map(h => pair(asText(h.key), asText(h.value), !h.disabled && h.enabled !== false))
-const exportPairs = rows => rows.map(({ key, value, enabled }) => ({ key, value, disabled: !enabled }))
+const description = source => {
+  const d = source?.description
+  if (typeof d==='string') return {description:d}
+  if (typeof d?.content==='string') return {description:{content:d.content,type:asText(d.type)||'text/plain'}}
+  return {}
+}
+const importPairs = arr => (arr || []).map(h => ({
+  ...pair(asText(h.key ?? h.id), asText(h.value), !h.disabled && h.enabled !== false), ...description(h)
+}))
+const exportPairs = rows => rows.map(row => ({
+  key:row.key, value:row.value, disabled:!row.enabled, ...description(row)
+}))
+function readHeaders(header) {
+  if (typeof header!=='string') return importPairs(header)
+  return header.split(/\r?\n/).filter(line=>line.trim()).map(line=>{
+    const i=line.indexOf(':')
+    if (i<1) throw Error('Cabecera de Postman inválida.')
+    return pair(line.slice(0,i).trim(),line.slice(i+1).trim())
+  })
+}
 
 function importAuth(auth) {
   if (!['bearer', 'basic'].includes(auth?.type)) return { type: 'none', user: '', secret: '' }
@@ -179,14 +249,15 @@ function readUrl(url) {
 
 function exportUrl(r) {
   const match = r.url.match(/^(?:(https?):\/\/)?(\[[^\]]+\]|[^/:?#]+)(?::(\d+))?(?:\/([^?#]*))?(?:\?[^#]*)?(?:#(.*))?$/i)
-  if (!match) return r.url
+  if (!match) return r.pathVars?.length ? {raw:r.url,variable:exportPairs(r.pathVars),query:exportPairs(params(r))} : r.url
   const [, protocol, host, port, path, hash] = match
-  return { raw: r.url, protocol, host: [host], port, path: path?.split('/'), query: exportPairs(params(r)), hash }
+  return { raw: r.url, protocol, host: [host], port, path: path?.split('/'), query: exportPairs(params(r)), hash,
+    ...(r.pathVars?.length ? {variable:exportPairs(r.pathVars)} : {}) }
 }
 
 function readEvents(list = []) {
   return list.filter(e => ['prerequest','test'].includes(e.listen) && e.script?.exec != null).map(e => ({
-    listen: e.listen, disabled: !!e.disabled,
+    listen: e.listen, disabled: !!(e.disabled || e.script.disabled),
     code: Array.isArray(e.script.exec) ? e.script.exec.join('\n') : asText(e.script.exec)
   }))
 }
@@ -198,7 +269,7 @@ function withEvents(events) {
 export function scriptGroups(req, c) {
   const groups = [{ label: 'Colección', events: c?.events ?? [] }]
   for (const [i,name] of (req.folders ?? []).entries()) {
-    const path = JSON.stringify(req.folders.slice(0,i+1))
+    const path = req.folderKeys?.[i] ?? JSON.stringify(req.folders.slice(0,i+1))
     groups.push({ label: 'Carpeta · ' + name, events: c?.folderEvents?.[path] ?? [] })
   }
   groups.push({ label: 'Solicitud', events: req.events ?? [] })
@@ -208,23 +279,31 @@ export function importCollection(doc) {
   if (!(doc?.info?.name && Array.isArray(doc.item))) throw new Error('Selecciona una colección Postman v2 o un entorno.')
   const items = []
   const warnings = new Set()
-  const folderEvents = {}
-  function visit(entries, folders, parentAuth) {
+  const folderEvents = {}, folderMeta = {}
+  let folderIndex=0
+  function visit(entries, folders, parentAuth, keys=[]) {
     for (const entry of entries) {
       const name = asText(entry.name) || 'Sin nombre'
       if (Array.isArray(entry.item)) {
-        folderEvents[JSON.stringify([...folders,name])] = readEvents(entry.event)
-        visit(entry.item, [...folders, name], entry.auth ?? parentAuth)
+        // Las carpetas homónimas no deben compartir scripts por accidente.
+        const key = 'folder-'+(++folderIndex)
+        folderEvents[key] = readEvents(entry.event)
+        folderMeta[key] = description(entry)
+        visit(entry.item, [...folders, name], entry.auth ?? parentAuth, [...keys,key])
         continue
       }
       const src = typeof entry.request === 'string' ? { method: 'GET', url: entry.request } : entry.request
       const link = readUrl(src?.url)
-      if (!methods.includes(src?.method) || !link) throw new Error('Método o URL incompatible en «' + name + '».')
-      const r = request(name, src.method, link)
+      const method=asText(src?.method || 'GET').toUpperCase()
+      if (!methods.includes(method) || !link) throw new Error('Método o URL incompatible en «' + name + '».')
+      const r = Object.assign(request(name, method, link),description(src))
+      if (typeof entry.id==='string' && entry.id) r.postmanId = entry.id
+      r.folderKeys = keys
       r.folders = folders
       r.events = readEvents(entry.event)
       r.imported = true
-      r.headers = importPairs(src.header)
+      r.headers = readHeaders(src.header)
+      if (src.url.variable?.length) r.pathVars=importPairs(src.url.variable)
       if (Array.isArray(src.url.query) && src.url.query.length) {
         const rows = importPairs(src.url.query)
         const active = params(r)
@@ -234,9 +313,21 @@ export function importCollection(doc) {
         }
         updateQuery(r, rows)
       }
-      if (src.body?.mode === 'raw') {
+      if (src.body?.disabled) {
+        warnings.add('Cuerpo desactivado')
+      } else if (src.body?.mode === 'urlencoded') {
+        r.format='urlencoded'
+        r.encoded=importPairs(src.body.urlencoded)
+      } else if (src.body?.mode === 'graphql') {
+        const {query,variables,operationName}=src.body.graphql ?? {}
+        r.format='graphql'
+        r.body=asText(query)
+        r.graphVars=typeof variables==='object' && variables ? JSON.stringify(variables,null,2) : asText(variables)
+        r.operationName=asText(operationName)
+      } else if (src.body?.mode === 'raw') {
         r.body = asText(src.body.raw)
-        r.format = src.body.options?.raw?.language === 'json' ? 'JSON' : 'Texto'
+        r.rawLanguage = asText(src.body.options?.raw?.language)
+        r.format = r.rawLanguage === 'json' ? 'JSON' : 'Texto'
       } else if (src.body?.mode === 'formdata') {
         r.format = 'form-data'
         const basename = path => asText(path).split(/[\\/]/).pop()
@@ -256,32 +347,40 @@ export function importCollection(doc) {
   }
   visit(doc.item, [], doc.auth)
   return { collection: { id: uid(), name: asText(doc.info.name), items, vars: importPairs(doc.variable),
-    events: readEvents(doc.event), folderEvents, imported: true }, warnings: [...warnings] }
+    events: readEvents(doc.event), folderEvents, folderMeta, ...description(doc.info), imported: true }, warnings: [...warnings] }
 }
 
 export function exportCollection(c) {
-  const item = []
+  const item = [], groups = new Map()
   for (const source of c.items) {
     const r = storable(source)
     let folder = item
     for (const [i,name] of (r.folders ?? []).entries()) {
-      let group = folder.find(f => f.item && f.name === name)
-      const events = c.folderEvents?.[JSON.stringify(r.folders.slice(0,i+1))]
-      if (!group) { group = { name, item: [], ...withEvents(events) }; folder.push(group) }
+      const key=r.folderKeys?.[i] ?? JSON.stringify(r.folders.slice(0,i+1))
+      let group = groups.get(key)
+      if (!group) {
+        group = { name, item: [], ...description(c.folderMeta?.[key]), ...withEvents(c.folderEvents?.[key]) }
+        groups.set(key,group)
+        folder.push(group)
+      }
       folder = group.item
     }
-    const req = { method: r.method, header: exportPairs(r.headers), url: exportUrl(r), auth: exportAuth(r.auth) }
-    if (r.format === 'form-data') {
+    const req = { method: r.method, header: exportPairs(r.headers), url: exportUrl(r), auth: exportAuth(r.auth), ...description(r) }
+    if (r.format === 'urlencoded') {
+      req.body={mode:'urlencoded',urlencoded:exportPairs(r.encoded ?? [])}
+    } else if (r.format === 'graphql') {
+      req.body={mode:'graphql',graphql:{query:r.body,variables:r.graphVars ?? '',operationName:r.operationName || undefined}}
+    } else if (r.format === 'form-data') {
       req.body = { mode: 'formdata', formdata: r.parts.map(p => ({
         key: p.key, type: p.type, disabled: !p.enabled, contentType: p.contentType || undefined,
         ...(p.type === 'file' ? { src: p.src } : { value: p.value })
       })) }
     } else if (r.format !== 'Ninguno') {
-      req.body = { mode: 'raw', raw: r.body, options: { raw: { language: r.format === 'JSON' ? 'json' : 'text' } } }
+      req.body = { mode: 'raw', raw: r.body, options: { raw: { language: r.format === 'JSON' ? 'json' : (r.rawLanguage && r.rawLanguage!=='json'?r.rawLanguage:'text') } } }
     }
-    folder.push({ name: r.name, request: req, response: [], ...withEvents(r.events) })
+    folder.push({ ...(r.postmanId?{id:r.postmanId}:{}), name: r.name, request: req, response: [], ...withEvents(r.events) })
   }
-  return { info: { _postman_id: c.id, name: c.name, schema }, item, variable: exportPairs(c.vars ?? []), ...withEvents(c.events) }
+  return { info: { _postman_id: c.id, name: c.name, schema, ...description(c) }, item, variable: exportPairs(c.vars ?? []), ...withEvents(c.events) }
 }
 
 export function importEnv(doc) {
@@ -292,5 +391,5 @@ export function importEnv(doc) {
 }
 export function exportEnv(env) {
   return { id: env.id, name: env.name, values: env.vars.map(row => ({ type: 'default', ...row })),
-    _postman_variable_scope: 'environment', _postman_exported_at: new Date().toISOString(), _postman_exported_using: 'CuyMan/0.22.0' }
+    _postman_variable_scope: 'environment', _postman_exported_at: new Date().toISOString(), _postman_exported_using: 'CuyMan/0.23.0' }
 }

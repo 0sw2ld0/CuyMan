@@ -284,3 +284,9 @@ details summary { cursor:pointer; color:var(--purple) }
 }
 .content .updateChoice { display:flex;align-items:center;gap:8px;cursor:pointer }
 .content .updateChoice input { width:16px;height:16px;accent-color:var(--accent);margin:0 }
+
+.graphEditor {display:grid;gap:12px}
+.graphEditor label {display:grid;gap:5px;min-width:0;font-size:13px;color:var(--mid)}
+.graphEditor textarea,.graphEditor input {font:13px/1.5 var(--mono);width:100%;border:1px solid var(--line);border-radius:7px;padding:10px;color:var(--ink)}
+.graphEditor #payload {min-height:115px}
+.graphEditor #graphVars {min-height:78px}

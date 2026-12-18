@@ -1,3 +1,4 @@
+import { graphqlBody } from './public/model.js'
 import { send } from './http.js'
 
 const MiB = 1024 * 1024
@@ -22,6 +23,10 @@ function requestBody(body, headers) {
   function contentType(value) {
     if (!headers.some(([key]) => key.toLowerCase() === 'content-type')) headers.push(['Content-Type',value])
   }
+  if (body.mode === 'graphql') {
+    contentType('application/json')
+    return graphqlBody(body.graphql ?? {})
+  }
   if (body.mode === 'urlencoded') {
     contentType('application/x-www-form-urlencoded')
     return new URLSearchParams(pairs(body.urlencoded)).toString()
@@ -30,7 +35,7 @@ function requestBody(body, headers) {
     if (body.options?.raw?.language === 'json') contentType('application/json')
     return String(body.raw ?? '')
   }
-  throw new Error('pm.sendRequest admite cuerpos de texto, raw o urlencoded.')
+  throw new Error('pm.sendRequest admite cuerpos de texto, raw, GraphQL o urlencoded.')
 }
 
 // Los mensajes vienen del intérprete. Nunca se heredan credenciales de la solicitud principal.

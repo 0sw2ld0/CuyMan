@@ -123,7 +123,7 @@ export async function startMcp(directory = defaultDir,allowScripts = false,{port
     inputSchema:{...endpoint,...common},annotations:network
   },async(options,{signal})=>run(withForm(single(options),options.form),options,signal,false))
   server.registerTool('cuyman_run',{
-    description:'Ejecuta una solicitud por nombre o una colección completa de Postman en orden. Revisa el destino y los efectos de cada método. Usa scripts=true solo para código de confianza y scripts=false para omitirlo.',
+    description:'Ejecuta una solicitud por nombre o una colección completa de Postman. Los scripts pueden omitir o repetir solicitudes. Revisa el destino y los efectos de cada método. Usa scripts=true solo para código de confianza y scripts=false para omitirlo.',
     inputSchema:{collection:collectionName,request:z.string().min(1).optional(),scripts:z.boolean().optional(),
       failFast:z.boolean().optional(),form,...common},annotations:network
   },async(options,{signal})=>{

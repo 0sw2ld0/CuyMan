@@ -30,7 +30,7 @@ const usage = `CuyMan · Cliente HTTP, flujos y colecciones Postman
   -r, --request NOMBRE     Ejecutar solo esta solicitud o ruta de carpeta
       --pre ARCHIVO.js     Script previo de una solicitud individual
       --test ARCHIVO.js    Script posterior de una solicitud individual
-      --scripts            Ejecutar scripts de una colección de confianza
+      --scripts            Ejecutar scripts de confianza (pueden repetir solicitudes)
       --skip-scripts       Ejecutar la colección omitiendo sus scripts
       --timeout SEGUNDOS   De 1 a 120 por fase (30 por defecto)
       --fail-fast          Detener la colección al primer fallo
@@ -81,8 +81,8 @@ async function setForm(r, forms, exporting) {
 }
 
 function printReport(report, v) {
-  if (v.collection || !report.ok) {
-    console.error(clean([report.ok ? '✓' : '✕', report.method, report.name, report.status, report.error].filter(Boolean).join(' ')))
+  if (v.collection || !report.ok || report.skipped) {
+    console.error(clean([report.skipped && report.ok ? '– Omitida' : report.ok ? '✓' : '✕', report.method, report.name, report.status, report.error].filter(Boolean).join(' ')))
   }
   if (!v.collection && report.data !== undefined) {
     if (v.include) {

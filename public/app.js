@@ -4,7 +4,7 @@ import {curlDialog} from './curl-import.js'
 import {draftStore} from './flow-edit.js'
 import {sensitive} from './flow-vars.js'
 import { setupFlows } from './flows.js'
-import { uid, pair, request, initial, methods, params, updateQuery, prepare, curl, storable, asyncExamples,
+import { uid, pair, request, initial, methods, dynamicNames, params, updateQuery, prepare, curl, storable, asyncExamples,
   importCollection, exportCollection, importEnv, exportEnv, part, scriptGroups } from './model.js'
 import { encodeRequest } from './transport.js'
 import { icon } from './icons.js'
@@ -227,7 +227,7 @@ function variables() {
 }
 function paintUrl() {
   const input = $('#url')
-  const found = new Set(variables().vars.filter(v => v.enabled).map(v => v.key))
+  const found = new Set([...dynamicNames,...variables().vars.filter(v => v.enabled).map(v => v.key)])
   $('#highlight').innerHTML = input.value.split(/({{[^{}]+}})/).map((part, i) =>
     i % 2 ? `<mark class="${found.has(part.slice(2,-2).trim()) ? '' : 'missing'}">${esc(part)}</mark>` : esc(part)).join('')
   $('#highlight').scrollLeft = input.scrollLeft
@@ -238,6 +238,8 @@ function sendButton() {
 function renderFields() {
   const r = active.r
   const fields = { 'Parámetros': params(r).length, 'Cabeceras': r.headers.length, 'Cuerpo': r.format !== 'Ninguno' && r.body ? 1 : 0, 'Autorización': r.auth.type !== 'none' ? 1 : 0 }
+  fields['Parámetros']+=r.pathVars?.length ?? 0
+  if (r.format==='urlencoded') fields.Cuerpo=r.encoded?.length ?? 0
   if (r.format === 'form-data') fields.Cuerpo = r.parts.length
   fields.Scripts = scriptGroups(r,collection(active.group)).flatMap(g => g.events).filter(e => e.code.trim() && !e.disabled).length
   $('#fields').innerHTML = Object.entries(fields).map(([name, count]) =>
@@ -285,18 +287,39 @@ function renderInputs() {
       changed()
       renderFields()
     })
+    if (query && (r.pathVars?.length || /\/:\w/.test(r.url))) {
+      el.insertAdjacentHTML('beforeend','<p class="notice">Variables de ruta · Usa :id en la URL y escribe id como clave.</p><div id="pathVars"></div>')
+      grid($('#pathVars'),structuredClone(r.pathVars ?? []),rows=>{
+        r.pathVars=rows
+        changed()
+        renderFields()
+      },['Variable','Valor'])
+    }
   } else if (field === 'Scripts') {
     scriptEditor(el)
   } else if (field === 'Cuerpo') {
     const allowed = !['GET', 'HEAD'].includes(r.method)
-    el.innerHTML = allowed ? `<div class="bodyTools"><select id="format" aria-label="Tipo de cuerpo">${['Ninguno','JSON','Texto','form-data'].map(n => option(n, n, r.format)).join('')}</select>
+    el.innerHTML = allowed ? `<div class="bodyTools"><select id="format" aria-label="Tipo de cuerpo">${['Ninguno','JSON','Texto','form-data','urlencoded','graphql'].map(n => option(n, ({urlencoded:'x-www-form-urlencoded',graphql:'GraphQL'})[n] ?? n, r.format)).join('')}</select>
       ${r.format === 'form-data' ? '<button id="addText">+ Texto</button><button id="addFile">+ Archivo</button><small>25 MiB</small>' : ''}
       ${r.format === 'JSON' ? '<button data-act="pretty">Formatear JSON</button>' : ''}</div>
-      ${r.format === 'form-data' ? '<div id="parts"></div>' : r.format === 'Ninguno' ? '' : `<textarea id="payload" spellcheck="false" aria-label="Cuerpo de solicitud">${esc(r.body)}</textarea>`}` :
+      ${r.format==='urlencoded'?'<div id="encoded"></div>':r.format==='graphql'?`<div class="graphEditor">
+        <label>Consulta GraphQL<textarea id="payload" spellcheck="false" placeholder="query Buscar($id: ID!) { usuario(id: $id) { nombre } }">${esc(r.body)}</textarea></label>
+        <label>Variables JSON<textarea id="graphVars" spellcheck="false" placeholder='{"id": 1}'>${esc(r.graphVars)}</textarea></label>
+        <label>Nombre de operación (opcional)<input id="operationName" value="${esc(r.operationName)}"></label></div>`:
+        r.format === 'form-data' ? '<div id="parts"></div>' : r.format === 'Ninguno' ? '' : `<textarea id="payload" spellcheck="false" aria-label="Cuerpo de solicitud">${esc(r.body)}</textarea>`}` :
       `<p class="muted">El método ${r.method} se envía sin cuerpo.</p>`
     if (allowed) $('#format').onchange = e => { r.format = e.target.value; changed(); renderFields(); renderInputs() }
     if ($('#payload')) $('#payload').oninput = e => { r.body = e.target.value; changed(); renderFields() }
     if ($('#parts')) multipartEditor(r)
+    if ($('#encoded')) grid($('#encoded'),structuredClone(r.encoded ?? []),rows=>{
+      r.encoded=rows
+      changed()
+      renderFields()
+    })
+    for (const id of ['graphVars','operationName']) {
+      const input=$('#'+id)
+      if (input) input.oninput=()=>{r[id]=input.value;changed()}
+    }
   } else {
     el.innerHTML = `<div class="auth"><select id="auth" aria-label="Autorización">${[['none','Sin autorización'], ['bearer','Bearer Token'], ['basic','Basic Auth']].map(([id,name]) => option(id, name, r.auth.type)).join('')}</select>
       ${r.auth.type === 'basic' ? `<input id="user" placeholder="Usuario" value="${esc(r.auth.user)}">` : ''}
@@ -344,7 +367,7 @@ function renderResponse() {
     ${button('expand', expanded ? 'shrink' : 'expand', expanded ? 'Restaurar panel' : 'Ampliar respuesta')}</div>`
   if (!res) {
     el.innerHTML += `<div class="empty ${error ? 'error' : ''}">${icon(controller ? 'clock' : 'terminal', 30)}
-      ${esc(error || (controller ? 'Enviando solicitud…' : 'Envía una solicitud para ver la respuesta.'))}</div>`
+      ${esc(error || (controller ? 'Enviando solicitud…' : active.omitted?'Solicitud omitida por el script previo.':'Envía una solicitud para ver la respuesta.'))}</div>`
     return
   }
   const showBody = responseView === 'Cuerpo'
@@ -385,7 +408,11 @@ async function perform(tab,env,demo) {
   const after = scripts.filter(e => e.listen === 'test')
   if (scripts.length) tab.report = []
   if (demo && scripts.length) return
-  if (before.length) await execute(tab, r, scopes, before, c, env)
+  if (before.length && await execute(tab, r, scopes, before, c, env)) {
+    if (tab.isolated) throw Error('Solicitud omitida por el script previo.')
+    tab.omitted=true
+    return
+  }
   const payload = prepare(r, {vars:Object.values(scopes).flat()}, db.timeout)
   if (demo && payload.url !== location.origin + '/api/usuarios?pagina=1&limite=3') return
   await authorize(payload)
@@ -407,6 +434,7 @@ async function perform(tab,env,demo) {
 async function send(demo = false) {
   const tab = active
   if (tab.controller) { tab.controller.abort(); return }
+  tab.omitted=false
   tab.result = tab.error = null
   tab.report = null
   responseView = 'Cuerpo'
@@ -440,7 +468,7 @@ function save() {
       db.collections.push(c)
     }
     const oldId=r.id
-    if (active.group && active.group !== c.id) { r.id = uid(); r.folders = [] }
+    if (active.group && active.group !== c.id) { r.id = uid(); r.folders = []; delete r.folderKeys; delete r.postmanId }
     r.name = $('#name').value.trim()
     const i = c.items.findIndex(item => item.id === r.id)
     c.items[i < 0 ? c.items.length : i] = storable(r)
@@ -565,6 +593,8 @@ function detach(ids) {
     t.group = ''
     t.dirty = true
     t.r.folders = []
+    delete t.r.folderKeys
+    delete t.r.postmanId
     saveDraft(t)
   }
   persist()
@@ -651,7 +681,7 @@ const actions = {
     ${nativeUpdates?`<label class="updateChoice"><input type="checkbox" id="autoUpdates" disabled>Buscar actualizaciones al abrir CuyMan</label>
     <p>Cuando haya una versión nueva, podrás instalarla y reiniciar desde aquí.</p>`:''}
     <button type="button" class="outline" data-act="updates">Buscar actualizaciones</button><p id="updateResult" role="status"></p>
-    <p>CuyMan 0.22.0 · Código abierto bajo licencia MIT. Las colecciones y entornos se guardan en este navegador. El historial se borra al recargar.</p>`, 'Guardar', () => {
+    <p>CuyMan 0.23.0 · Código abierto bajo licencia MIT. Las colecciones y entornos se guardan en este navegador. El historial se borra al recargar.</p>`, 'Guardar', () => {
       db.timeout = $('#timeout').valueAsNumber
       const toggle=$('#autoUpdates')
       if (toggle && !toggle.disabled) nativeUpdates.postMessage(toggle.checked?'enable':'disable')
@@ -848,6 +878,7 @@ async function execute(tab, r, scopes, scripts, c, env, prepared) {
   for (const test of out.tests) tab.report.push({name:String(test.name),ok:test.ok,skipped:test.skipped,error:test.error})
   for (const name of out.logs) tab.report.push({name:String(name)})
   if (saveChanges) { persist(); paintUrl() }
+  return out.skipped
 }
 
 async function extensionRequest(path) {

@@ -205,7 +205,39 @@ Task { @MainActor in
         check($('#mockHits').textContent.split('503').length===3,'Deben ocurrir dos fallos')
         $('#mockStop').click()
         await until(()=>$('#mockStop').hidden,'Cerrar ejemplo')
-        return 'WebKit · onboarding de mocks y paralelo 503 → 503 → 200, siete guías, límite y reintento selectivo, ramas dinámicas, paralelo anidado, 401, mock, comparación, OpenAPI, depuración · HTTP 200 · zoom, borradores, cURL, arrastre negativo, conexiones y flujo manual compartido'
+        await close()
+        const compat=new DataTransfer()
+        compat.items.add(new File([JSON.stringify({info:{name:'Prueba'},item:[{name:'Formulario',
+          request:{method:'POST',url:{raw:location.origin+'/api/:ruta',variable:[{key:'ruta',value:'eco'}]},
+            body:{mode:'urlencoded',urlencoded:[{key:'texto',value:'a b'}]}},
+          event:[{listen:'prerequest',script:{exec:['pm.request.url.query.add({key:"prueba",value:"activa"})']}}]}]})],'prueba.json'))
+        $('#file').files=compat.files
+        $('#file').dispatchEvent(new Event('change'))
+        await until(()=>$('#modal').open && $('#modal').textContent.includes('Importar desde Postman'),'Vista previa de la colección')
+        $('#modal .primary').click()
+        $('[data-act=field][data-id=Parámetros]').click()
+        check($('#pathVars [aria-label=Valor]')?.value==='eco','Variable de ruta en '+$('#url').value+' · '+$('#inputs').textContent)
+        $('[data-act=field][data-id=Cuerpo]').click()
+        check($('#format').value==='urlencoded' && $('#encoded [aria-label=Valor]')?.value==='a b','Formulario')
+        $('[data-act=field][data-id=Scripts]').click()
+        check(!$('#allow').checked,'Se activó un script importado')
+        $('#allow').click()
+        $('#send').click()
+        await until(()=>$('#result')?.textContent.includes('texto=a+b'),'Enviar formulario')
+        check($('#result').textContent.includes('activa'),'Falta parámetro de script')
+        $('[data-act=field][data-id=Cuerpo]').click()
+        $('#format').value='graphql'
+        $('#format').dispatchEvent(new Event('change'))
+        fill('#payload','query Usuario { usuario { id } }')
+        fill('#graphVars','{"id":1}')
+        fill('#operationName','Usuario')
+        $('#send').click()
+        await until(()=>$('#result')?.textContent.includes('operationName'),'Enviar GraphQL')
+        $('[data-act=field][data-id=Scripts]').click()
+        fill('#script','pm.execution.skipRequest()')
+        $('#send').click()
+        await until(()=>$('#response').textContent.includes('Solicitud omitida'),'Omitir solicitud')
+        return 'WebKit · colección, scripts, formulario, GraphQL, onboarding de mocks y paralelo 503 → 503 → 200, siete guías, límite y reintento selectivo, ramas dinámicas, paralelo anidado, 401, mock, comparación, OpenAPI, depuración · HTTP 200 · zoom, borradores, cURL, arrastre negativo, conexiones y flujo manual compartido'
         """, arguments: [:], in: nil, contentWorld: .page)
         print(result as? String ?? "OK")
         exit(0)
