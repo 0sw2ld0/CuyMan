@@ -142,3 +142,24 @@ test('depuración hace pausas reales, respeta rutas, inspecciona y permite deten
   assert.equal(cmd('stop').state,'cancelled')
   assert.throws(()=>cmd('status'),/finalizó/)
 })
+
+test('el mock cuenta fallos por ruta, valida los códigos y reinicia al aplicar',async t=>{
+  const mock=mockServer()
+  t.after(mock.close)
+  const rows=[{...route,delay:0,initialFailures:2,failureStatus:429},{...route,path:'/items/fijo',delay:0}]
+  const {origin}=await mock.handle({action:'start',rows})
+  const get=id=>fetch(origin+'/items/'+id)
+  assert.equal((await get('fijo')).status,200)
+  const one=await get('1')
+  assert.equal(one.status,429)
+  assert.deepEqual(await one.json(),{error:'Fallo simulado',intento:1})
+  for (const rule of [{initialFailures:-1},{initialFailures:1.5},{initialFailures:1001},{failureStatus:399},{failureStatus:600}]) {
+    await assert.rejects(mock.handle({action:'start',rows:[{...route,...rule}]}),/fallos/)
+  }
+  assert.equal((await get('2')).status,429)
+  assert.equal((await get('1')).status,200)
+  const state=await mock.handle({action:'status'})
+  assert.ok(state.rows.every(r=>!('called' in r)))
+  await mock.handle({action:'start',rows:state.rows})
+  assert.equal((await get('2')).status,429)
+})

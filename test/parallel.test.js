@@ -1,4 +1,5 @@
 import test from 'node:test'
+import {mockServer} from '../mock.js'
 import assert from 'node:assert/strict'
 import {createServer} from 'node:http'
 import {once} from 'node:events'
@@ -328,4 +329,88 @@ test('ejecutar desde el paralelo conserva las ramas para reintento y no activa s
   retry=true
   assert.equal((await app.run(batch)).events[0].state,'success')
   assert.deepEqual(log,['/bad'])
+})
+
+test('el paralelo reintenta solo la rama transitoria, espera y conserva la configuración al compartir',async t=>{
+  const mock=mockServer()
+  t.after(mock.close)
+  const {flow,fork,a,b,c,end}=simple('http://localhost')
+  const rows=[a,b,c,end].map(n=>({method:'GET',path:'/'+n.id,body:'{}',json:true,status:200,delay:0,initialFailures:n===b?2:0}))
+  const {origin}=await mock.handle({action:'start',rows})
+  for (const n of [a,b,c,end]) n.url=origin+'/'+n.id
+  Object.assign(fork,{concurrency:1,retries:2,retryDelayMs:10,retryOverrides:{B:{retryDelayMs:45},C:{retries:0}}})
+  const copy=shareFlow({action:'importFlow',document:shareFlow({action:'exportFlow',flow}).document}).draft
+  const [node]=describeFlow(copy).steps
+  assert.equal(node.retries,2)
+  assert.deepEqual(node.retryOverrides,fork.retryOverrides)
+  const result=await runFlow(copy)
+  assert.equal(result.ok,true)
+  assert.equal(result.counts.retrying,2)
+  assert.equal(result.counts.error,0)
+  assert.deepEqual(result.results.filter(r=>r.branch==='B').map(r=>[r.status,r.branchAttempt,r.branchDelayMs]),
+    [[503,1,45],[503,2,45],[200,3,45]])
+  const hits=(await mock.handle({action:'status'})).hits.slice().reverse()
+  assert.deepEqual(hits.map(h=>h.path),[a,b,b,b,c,end].map(n=>'/'+n.id))
+  assert.ok(hits[3].time-hits[2].time>=40 && hits[2].time-hits[1].time>=40)
+})
+
+test('al agotar los intentos permite cambiar la política y reejecutar solo las fallidas',async t=>{
+  let failures=0
+  const calls=[]
+  const url=await server(t,async path=>{
+    calls.push(path)
+    return path==='/bad' && ++failures<=3?503:200
+  })
+  const {flow,fork,b}=simple(url)
+  b.url=url+'/bad'
+  Object.assign(fork,{retries:2,retryDelayMs:0,retryOverrides:{B:{retries:1}}})
+  const app=await scheduler(t,flow)
+  const first=await app.run()
+  assert.equal(first.events[0].state,'error')
+  assert.equal(failures,2)
+  const [group]=first.branchRetries
+  assert.deepEqual(group.failed.map(b=>b.key),['B'])
+  fork.retryOverrides.B.retries=2
+  app.save()
+  calls.length=0
+  const next=await app.run(group)
+  assert.deepEqual(calls,['/bad','/bad'])
+  assert.equal(next.events[0].state,'success')
+  assert.deepEqual(next.branchRetries,[])
+})
+
+test('cancelar durante la espera libera la plaza sin ejecutar otras ramas ni la unión',async t=>{
+  const controller=new AbortController(),calls=[]
+  const {flow,fork,a}=simple(await server(t,async path=>{calls.push(path);return 503}))
+  Object.assign(fork,{concurrency:1,retries:3,retryDelayMs:5000})
+  const state=await executeFlow(flow,controller.signal,state=>{
+    if (state==='retrying') setTimeout(()=>controller.abort(),10)
+  })
+  assert.equal(state,'cancelled')
+  assert.deepEqual(calls,['/'+a.id])
+})
+
+test('el paralelo anidado conserva aciertos y no multiplica el presupuesto del hijo',async t=>{
+  const calls=[]
+  const {flow,fork,inner,d}=build(await server(t,async path=>{
+    calls.push(path)
+    return path==='/bad' && calls.filter(p=>p===path).length<4?502:200
+  }))
+  d.url=new URL('/bad',d.url).href
+  Object.assign(fork,{retries:1,retryDelayMs:0})
+  Object.assign(inner,{retries:2,retryDelayMs:0})
+  const result=await runFlow(flow)
+  assert.ok(result.ok)
+  assert.equal(result.counts.error,0)
+  assert.equal(calls.filter(path=>path==='/bad').length,4)
+  assert.equal(calls.length,9)
+})
+
+test('rechaza intentos, esperas y excepciones de rama inválidos',()=>{
+  for (const rule of [{retries:-1},{retries:21},{retryDelayMs:-10},{retryDelayMs:3600001},
+    {retryOverrides:{B:{retries:1.2}}},{retryOverrides:{Z:{retries:1}}},{retryOverrides:{A:{other:3}}},{retryOverrides:null}]) {
+    const {flow,fork}=simple()
+    Object.assign(fork,rule)
+    assert.throws(()=>validateFlow(flow),/reintentos|espera/)
+  }
 })

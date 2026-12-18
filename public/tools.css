@@ -52,3 +52,16 @@ dialog:has(.toolStack) {max-height:90dvh;overflow:auto}
   .toolLine {gap:6px}
   .toolStack button {padding:7px 9px}
 }
+
+#mockGuide {padding:0 14px;border:1px solid var(--line);border-radius:10px}
+#mockGuide summary {font-weight:600;padding:12px 0}
+.mockSteps,.mockExamples {display:grid;gap:8px;grid-template-columns:repeat(3,minmax(0,1fr))}
+.mockSteps b {color:var(--muted);border-bottom:2px solid var(--line);font-size:12px;padding:4px 0 7px}
+.mockSteps b.active {color:var(--purple);border-color:var(--purple)}
+.mockExamples {grid-template-columns:repeat(auto-fit,minmax(145px,1fr));margin:12px 0}
+.mockExamples button {display:grid;gap:5px;text-align:left;background:var(--side);justify-items:start}
+.mockExamples button:hover {background:var(--tint);color:var(--purple)}
+#mockHint {margin:0 0 12px}
+#mockTarget {flex:1;min-width:145px;font-family:var(--mono)}
+#mockActions[hidden] {display:none}
+#mockPreview {max-height:140px;margin:0}

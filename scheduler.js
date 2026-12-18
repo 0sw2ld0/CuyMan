@@ -37,10 +37,11 @@ export function connectScheduler(port,dir=dataDir) {
   return {
     close() {}, // Cerrar una interfaz no debe detener los trabajos de launchd.
     async handle(command) {
-      if (command.action==='retryBranches' || command.flow?.nodes?.some(n=>n.type==='parallel' && n.concurrency!==undefined)) {
+      const auto=command.flow?.nodes?.some(n=>n.type==='parallel' && (n.retries || n.retryOverrides))
+      if (auto || command.action==='retryBranches' || command.flow?.nodes?.some(n=>n.type==='parallel' && n.concurrency!==undefined)) {
         // El agente de 0.20 acepta el flujo pero ignora el límite de concurrencia.
         const status=await this.handle({action:'status'})
-        if (!Array.isArray(status.branchRetries)) throw Error('Actualiza el agente de cron con cuyman background install para limitar y reintentar ramas.')
+        if ((auto && !status.branchAutoRetry) || !Array.isArray(status.branchRetries)) throw Error('Actualiza el agente de cron con cuyman background install para limitar y reintentar ramas.')
       }
       return new Promise((resolve,reject)=>{
         const req=http.request({socketPath:socketPath(dir),method:'POST',path:'/'+port,agent:false},async res=>{
@@ -82,7 +83,7 @@ export function startAgent(dir=dataDir) {
       if (req.method!=='POST' || !ports.includes(port)) throw new Error('Canal desconocido.')
       const command=await readFlowCommand(req)
       if (Array.isArray(command.flow?.nodes)) restoreCanvas(command.flow)
-      res.end(JSON.stringify({...schedulers.get(port).handle(command),background:true,freeCanvas:true}))
+      res.end(JSON.stringify({...schedulers.get(port).handle(command),background:true,freeCanvas:true,branchAutoRetry:true}))
     } catch(error) { res.end(JSON.stringify({error:error.message,parallelBranches:true})) }
   })
   // launchd mantiene una sola instancia y puede dejar el socket tras una caída.

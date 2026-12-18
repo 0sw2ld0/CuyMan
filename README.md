@@ -75,7 +75,18 @@ CuyMan convierte Swagger 2.0 y OpenAPI 3.x en colecciones de hasta 1000 solicitu
 
 ### Servidor simulado
 
-Pulsa **Mock** para configurar respuestas JSON o de texto. Define método, ruta, estado y demora. Para probar la colección de ejemplo usa el puerto 49180 y crea estas dos rutas.
+En **Mock → Guía rápida** puedes crear y probar un servicio sin usar una API externa.
+
+1. Elige **Consultar usuario**. La ruta `GET /usuarios/:id` acepta un identificador como `/usuarios/1`. Edita el nombre en **Respuesta normal**. El JSON es fijo, independientemente del identificador.
+2. Deja el puerto en 0 y pulsa **Iniciar servidor**. **Probar ruta** hace una llamada real al servidor local y muestra el código, la duración y el cuerpo. **Crear solicitud** abre una pestaña editable para cambiar el identificador y pulsar **Enviar**.
+3. Vuelve a **Mock** y despliega la guía. Añade **Crear pedido** para probar un POST con 201 o **Servicio lento** para esperar 1500 ms. Pulsa **Aplicar cambios**. Los ejemplos respetan las rutas que ya editaste.
+4. Para crear una ruta propia, pulsa **+ Añadir ruta**, escribe su método y ruta, elige el código, la demora y el cuerpo. Desmarca **JSON** para devolver texto. Aplica los cambios y prueba la nueva ruta.
+
+**Practicar reintentos.** Elige **Fallo temporal** e inicia el servidor o aplica los cambios. Pulsa **Probar ruta** tres veces para ver 503, 503 y 200. La secuencia se cuenta por ruta, incluso si varía el identificador. Puedes configurar de 0 a 1000 fallos iniciales y códigos de 400 a 599. **Aplicar cambios reinicia los contadores y el historial de todas las rutas.**
+
+Para ver el mismo ejemplo en el canvas, pulsa **Aplicar cambios → Crear flujo paralelo → Ejecutar**. La rama A consulta un identificador local. B llama al mock y espera 500 ms entre reintentos. Solo B se repite. Cada prueba consume un intento, incluido el envío desde otro cliente. El flujo usa el puerto actual, se crea sin cron y admite hasta 20 reintentos. Mantén el mock activo mientras lo ejecutas.
+
+Para probar la colección de OpenAPI del apartado anterior usa el puerto 49180 y crea estas dos rutas.
 
 | Método | Ruta | Estado | Demora en ms | Cuerpo JSON |
 | --- | --- | --- | --- | --- |
@@ -119,6 +130,7 @@ Abre **Flujos → Ejemplos**. Cada guía crea una copia editable, sin cron ni no
 | Decidir con un campo JSON | Cambia la comparación de `activo` de `true` a `false` para probar la otra salida. |
 | Recuperar una petición con 401 | El historial muestra el 401, la renovación y la petición original como **Recuperado**. |
 | Consultar dos servicios a la vez | Abre el JSON de Eco para ver los campos de las dos respuestas. |
+| Reintentos automáticos | B responde 503 una vez. Vuelve a intentarlo tras 500 ms y termina con éxito. |
 | Limitar y reintentar ramas | Con dos plazas para tres ramas, B falla una vez con 503. Reejecuta solo B y comprueba que A y C no se repiten. |
 | Tres ramas y un paralelo anidado | La rama C reúne dos consultas antes de que se evalúe el resultado de A, B y C. |
 | Combinar paralelo, 401 y condición | La rama A renueva su sesión. La unión espera a B y después una condición evalúa `A.ok`. |
@@ -143,6 +155,15 @@ Prueba **Flujos → Ejemplos → Tres ramas y un paralelo anidado**. Pulsa **Eje
 
 Cada paralelo conserva al menos dos ramas. Puedes quitar una adicional con la papelera de la rama y revisar los pasos afectados antes de confirmar. Las demás conservan sus letras. El límite del flujo es de 60 pasos, incluidos los paralelos y las uniones. **Ordenar** distribuye las ramas y **Encuadrar** ajusta la vista.
 
+### Reintentos automáticos por rama
+
+En **Flujos → Ejemplos → Reintentos automáticos**, pulsa **Ejecutar** y revisa los intentos de B en el historial. Puedes usar estas opciones también en paralelos anidados.
+
+- En **Paralelo → Reintentos automáticos**, configura de 0 a 20 reintentos adicionales y una espera fija de 0 a 3 600 000 ms. El valor inicial es 0 reintentos y 1000 ms de espera.
+- En **Personalizar reintentos** puedes cambiar uno o ambos valores por rama. Un campo vacío hereda el valor común. Con 2 reintentos hay hasta 3 intentos. Con 0 la rama se ejecuta una sola vez.
+- **Se repite la rama completa**, incluidos comandos Bash, escrituras y listas. Comprueba que sea seguro repetirlos. La rama mantiene su plaza mientras espera. Los paralelos internos conservan sus aciertos y el reintento del padre no reinicia el presupuesto de los hijos.
+- La unión espera el resultado final y aplica su criterio. Si se agotan los intentos, la rama queda disponible para reejecución manual. Los ajustes se incluyen al exportar y se aplican también en cron, CLI y MCP.
+
 ### Limitar y reejecutar ramas fallidas
 
 En **Flujos → Ejemplos → Limitar y reintentar ramas**, pulsa **Ejecutar**. La primera petición de B devuelve 503 a propósito. Selecciona **Paralelo → Reejecutar ramas fallidas**. Comprueba que solo aparece B y pulsa **Reejecutar selección**. Al abrir otra copia de la guía podrás repetir la demostración.
@@ -151,11 +172,11 @@ En **Flujos → Ejemplos → Limitar y reintentar ramas**, pulsa **Ejecutar**. L
 - Cada paralelo anidado usa su propio límite y ocupa una plaza en el padre hasta que termina su rama. Si un paso recorre una lista, la concurrencia de sus elementos se configura por separado. El límite de ramas no es un límite global de peticiones HTTP.
 - Abre **Ramas fallidas** en el historial o **Reejecutar ramas fallidas** en el nodo. Elige el paralelo y la ejecución. Puedes repetir todas las pendientes o solo las que marques, incluso si la unión aceptó el resultado con una sola rama correcta.
 - **Se repite la rama seleccionada desde su primer paso hasta su unión** con las entradas de esa ejecución. Comprueba que se puedan repetir los envíos, comandos y otros cambios de la rama. Se reutilizan las ramas correctas de paralelos internos. La unión vuelve a calcular su resultado y el reintento termina ahí. No se disparan los servicios posteriores.
-- Guarda los cambios antes de reintentar. Puedes variar el límite simultáneo. Si cambiaste solicitudes, comandos, conexiones o variables, restaura la configuración original o ejecuta el flujo nuevo. Al detener un reintento, se conservan las ramas pendientes que no terminaron.
+- Guarda los cambios antes de reintentar. Puedes variar el límite simultáneo y la política de reintentos. Si cambiaste solicitudes, comandos, conexiones o variables, restaura la configuración original o ejecuta el flujo nuevo. Al detener un reintento, se conservan las ramas pendientes que no terminaron.
 
 Los pendientes de la app y del agente de cron se guardan localmente cifrados, hasta 50 ejecuciones o 24 MiB. Si un paso tiene el registro del cuerpo desactivado, los datos de reintento se mantienen solo en memoria. No se incluyen al exportar el flujo. Las ejecuciones independientes de CLI, MCP y depuración no crean pendientes en la app.
 
-Para la CLI y MCP usa [el ejemplo anidado](ejemplos/Paralelo-anidado.cuyman.flow.json) o [la guía de recuperación de 401](ejemplos/Renovar-401.cuyman.flow.json) con el entorno Local y la API de CuyMan abierta. Si usas un agente de cron anterior a 0.21.0, actualízalo con `cuyman background install` antes de guardar los bloques nuevos.
+Para la CLI y MCP usa [el ejemplo anidado](ejemplos/Paralelo-anidado.cuyman.flow.json) o [la guía de recuperación de 401](ejemplos/Renovar-401.cuyman.flow.json) con el entorno Local y la API de CuyMan abierta. Si usas un agente de cron anterior a 0.22.0, actualízalo con `cuyman background install` antes de guardar los bloques nuevos.
 
 ```sh
 cuyman flow run ejemplos/Paralelo-anidado.cuyman.flow.json --env ejemplos/Local.postman_environment.json --outputs

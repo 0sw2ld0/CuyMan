@@ -23,7 +23,7 @@ export function createDemo() {
       if (attempts.has(id)) return reply(200,{recuperado:true})
       if (attempts.size>=500) attempts.delete(attempts.values().next().value)
       attempts.add(id)
-      return reply(503,{error:'Fallo de ejemplo. Pulsa Reejecutar ramas fallidas.'})
+      return reply(503,{error:'Fallo temporal de ejemplo. La siguiente llamada a esta ruta devolverá 200.'})
     }
     if (pathname==='/api/guia/privado') {
       if (req.headers.authorization!=='Bearer cuyman-demo') return reply(401,{error:'Sesión de ejemplo vencida'})

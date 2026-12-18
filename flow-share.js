@@ -11,7 +11,7 @@ const validPath=p=>Array.isArray(p) && p.every(k=>typeof k==='string')
 // históricos, respuestas y lotes pendientes que nunca se deben incluir aquí.
 function portableNode(source,ids) {
   const n=pick(source,['id','type','x','y','name','success','error'])
-  if (source.type==='parallel') Object.assign(n,pick(source,['join','branches','concurrency']))
+  if (source.type==='parallel') Object.assign(n,pick(source,['join','branches','concurrency','retries','retryDelayMs','retryOverrides']))
   if (source.type==='join') n.policy=source.policy
   if (source.type==='condition') {
     n.mode=source.mode

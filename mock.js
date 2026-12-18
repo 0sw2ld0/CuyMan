@@ -11,6 +11,11 @@ function validRoutes(rows) {
     if (!Number.isInteger(r.status) || r.status<200 || r.status>599 ||
       !Number.isInteger(r.delay) || r.delay<0 || r.delay>60000) throw Error('Usa un estado 200–599 y una demora de 0 a 60000 ms.')
     if (typeof r.body!=='string' || Buffer.byteLength(r.body)>1024*1024) throw Error('Límite de respuesta por ruta de 1 MiB.')
+    const {initialFailures=0,failureStatus=503}=r
+    if (!Number.isInteger(initialFailures) || initialFailures<0 || initialFailures>1000 ||
+        !Number.isInteger(failureStatus) || failureStatus<400 || failureStatus>599) {
+      throw Error('Indica de 0 a 1000 fallos iniciales y un código de error entre 400 y 599.')
+    }
     const path=new URL(r.path,'http://localhost').pathname
     const key=r.method+' '+path
     if (keys.has(key)) throw Error('Ruta duplicada · '+key)
@@ -18,7 +23,7 @@ function validRoutes(rows) {
     if (r.json) {
       try {JSON.parse(r.body)} catch {throw Error('JSON inválido en '+key)}
     }
-    return {...r,path,parts:path.split('/')}
+    return {...r,path,initialFailures,failureStatus,called:0,parts:path.split('/')}
   }).sort((a,b)=>a.parts.filter(p=>p.startsWith(':')).length-b.parts.filter(p=>p.startsWith(':')).length)
 }
 
@@ -43,7 +48,10 @@ export function mockServer() {
     const path=req.url.split('?')[0], parts=path.split('/')
     const route=routes.find(r=>req.method===r.method && r.parts.length===parts.length &&
       r.parts.every((p,i)=>p===parts[i] || (p.startsWith(':') && parts[i])))
-    const status=route?.status??404
+    const transient=route && ++route.called<=route.initialFailures
+    const status=transient?route.failureStatus:route?.status??404
+    const body=transient?(route.json?JSON.stringify({error:'Fallo simulado',intento:route.called}):'Fallo simulado'):
+      route?.body??'{"error":"Ruta simulada no definida"}'
     hits.unshift({method:req.method,path:route?.path??'Sin ruta',status,time:Date.now()})
     hits.length=Math.min(hits.length,20)
     if (route?.delay) {
@@ -52,7 +60,7 @@ export function mockServer() {
       try {await wait(route.delay,undefined,{signal:controller.signal})} catch {return}
     }
     res.writeHead(status,{'Content-Type':(route && !route.json?'text/plain':'application/json')+'; charset=utf-8'})
-    res.end(route?.body??'{"error":"Ruta simulada no definida"}')
+    res.end(body)
   }
   async function handle({action,rows,port=0}) {
     if (busy) throw Error('El servidor está iniciando.')
@@ -76,7 +84,7 @@ export function mockServer() {
       hits=[]
     } else if (action==='stop') close()
     else if (action!=='status') throw Error('Acción de simulación inválida.')
-    return {origin,hits,rows:routes.map(({parts,...row})=>row)}
+    return {origin,hits,rows:routes.map(({parts,called,...row})=>row)}
   }
   return {handle,close}
 }

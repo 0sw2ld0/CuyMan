@@ -1,4 +1,5 @@
-import {destinations,routes} from './public/flow-vars.js'
+import {setTimeout as wait} from 'node:timers/promises'
+import {destinations,routes,retryPolicy} from './public/flow-vars.js'
 export const recovery=n=>n?.type==='condition' && n.mode!=='route'
 const pathOK=p=>typeof p==='string' && p.length<=512 && p.split('.').every(k=>k.trim())
 const codes=/^([1-5]\d\d)(?:-([1-5]\d\d))?$/
@@ -12,6 +13,15 @@ export function validateControls(flow,nodes) {
     const count=destinations(n).length
     if (n.concurrency!==undefined && (!Number.isInteger(n.concurrency) || n.concurrency<1 || n.concurrency>count)) {
       throw Error(n.name+' · Elige entre 1 y '+count+' ramas simultáneas.')
+    }
+    retryPolicy(n)
+    if (n.retryOverrides!==undefined) {
+      if (!n.retryOverrides || typeof n.retryOverrides!=='object' || Array.isArray(n.retryOverrides)) throw Error('Revisa los reintentos de '+n.name)
+      for (const [key,settings] of Object.entries(n.retryOverrides)) {
+        if (!Object.hasOwn(routes(n),key) || !settings || typeof settings!=='object' || Array.isArray(settings) ||
+            Object.keys(settings).some(k=>!['retries','retryDelayMs'].includes(k))) throw Error('Revisa los reintentos de la rama '+key)
+        retryPolicy(settings)
+      }
     }
     owners.set(n.join,n.id)
   }
@@ -102,12 +112,32 @@ export async function runBranches(n,previous,walk,signal,session) {
   const selection=session?.retry?.node===n.id?session.retry.keys:undefined
   const pending=entries.filter(([key])=>!saved?.outcomes[key]?.ok && (!selection || selection.includes(key)))
   const block=saved ?? {outcomes:{},terminals:{},previous}
+  // Un reintento del padre puede volver a entrar en el hijo, pero no
+  // reinicia su presupuesto automático ni repite sus ramas correctas.
+  const visited=session.visited ??= new Set()
+  const firstVisit=!visited.has(n.id)
+  visited.add(n.id)
+  const attempts={}
   let cursor=0
   async function worker() {
     while (!signal.aborted && cursor<pending.length) {
       const [key,id]=pending[cursor++]
-      const value=await walk(id,previous,n.join)
-      if (signal.aborted) return
+      const policy=retryPolicy({...retryPolicy(n),...n.retryOverrides?.[key]})
+      const maxAttempts=firstVisit?policy.retries+1:1
+      let value
+      for (let attempt=1;attempt<=maxAttempts;attempt++) {
+        if (attempt>1) {
+          try { await wait(policy.retryDelayMs,undefined,{signal}) }
+          catch (e) { if (signal.aborted) return; throw e }
+        }
+        if (signal.aborted) return
+        attempts[key]=attempt
+        value=await walk(id,previous,n.join,{
+          branch:key,branchNode:n.id,branchAttempt:attempt,branchAttempts:maxAttempts,branchDelayMs:policy.retryDelayMs
+        })
+        if (signal.aborted) return
+        if (!value.failed) break
+      }
       block.outcomes[key]={ok:!value.failed,status:value.previous.status}
       if (value.terminal) block.terminals[key]=value.terminal
       else delete block.terminals[key]
@@ -119,7 +149,7 @@ export async function runBranches(n,previous,walk,signal,session) {
   if (signal.aborted) return
   block.outcomes=Object.fromEntries(entries.map(([key])=>[key,block.outcomes[key]]))
   session?.blocks.set(n.id,block)
-  return {outcomes:block.outcomes,limit,executed:pending.map(([key])=>key)}
+  return {outcomes:block.outcomes,limit,executed:pending.map(([key])=>key),attempts}
 }
 
 export function joinResult(join,outcomes) {

@@ -71,7 +71,14 @@ function fingerprint(n) {
 }
 
 function branchFingerprint(flow) {
-  const nodes=flow.nodes.map(({x,y,name,concurrency,...step})=>step)
+  const nodes=flow.nodes.map(({x,y,name,concurrency,...step})=>{
+    if (step.type==='parallel') {
+      delete step.retries
+      delete step.retryDelayMs
+      delete step.retryOverrides
+    }
+    return step
+  })
   return createHash('sha256').update(JSON.stringify({entry:flow.entry,nodes})).digest('hex')
 }
 

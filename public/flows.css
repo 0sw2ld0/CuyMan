@@ -324,6 +324,13 @@ dialog:has(#retryEditor) {width:min(900px,95vw)}
 .wfGuideList span {color:var(--mid);font-size:13px;font-weight:400;line-height:1.4}
 
 .wfTarget.parallelTarget {--target:var(--blue)}
+.wfBranchRetries {display:grid;grid-template-columns:1fr 1fr;gap:10px}
+#wfEdit .wfBranchRetries label {margin-top:8px}
+.wfBranchRetries input {min-width:0;width:100%}
+.wfBranches details {margin-top:8px;font-size:12px}
+.wfBranches summary {cursor:pointer;color:var(--purple)}
+#wfEdit #wfRetrySummary {color:var(--mid)}
+
 .wfBranchTitle,.wfBranches>div>div {display:flex;align-items:center;gap:5px}
 .wfBranchTitle {justify-content:space-between;margin-top:16px;font-size:13px}
 .wfBranches {display:grid;gap:10px;margin:12px 0}

@@ -138,27 +138,65 @@ export function compareDialog({dialog,envs,selected,method,url,run,editEnv,scrip
   }
 }
 
-export async function mockDialog({dialog,notify,use,copy}) {
+export async function mockDialog({dialog,notify,use,copy,unpack,openFlow}) {
   const call=(action,data)=>toolRequest('mock',{action,...data})
   const state=await call('status')
-  const fresh=()=>({method:'GET',path:'/usuarios/:id',status:200,delay:0,json:true,body:'{\n  "id": 1,\n  "nombre": "Cuyturo"\n}'})
+  const fresh=()=>({method:'GET',path:'/usuarios/:id',status:200,delay:0,initialFailures:0,failureStatus:503,json:true,body:'{\n  "id": 1,\n  "nombre": "Cuyturo"\n}'})
+  const examples=[
+    ['usuario','Consultar usuario','GET · 200',fresh()],
+    ['pedido','Crear pedido','POST · 201',{...fresh(),method:'POST',path:'/pedidos',status:201,body:'{"pedido":42,"estado":"creado"}'}],
+    ['lento','Servicio lento','GET · 1,5 s',{...fresh(),path:'/catalogo',delay:1500,body:'[{"nombre":"Alfalfa","stock":12}]'}],
+    ['fallo','Fallo temporal','GET · 503 → 503 → 200',{...fresh(),path:'/inventario',initialFailures:2,body:'{"disponible":true}'}]
+  ]
   let rows=state.rows.length?state.rows:[fresh()], current=0
   dialog('Servidor simulado',`<div class="toolStack wideTool" id="mockBox">
+    <details id="mockGuide" ${state.origin?'':'open'}>
+      <summary>Guía rápida · Tu primer mock</summary>
+      <div class="mockSteps"><b>1 · Elige un ejemplo</b><b>2 · Edita e inicia</b><b>3 · Prueba la ruta</b></div>
+      <div class="mockExamples">${examples.map(([key,title,meta])=>`<button type="button" data-mock-example="${key}"><b>${title}</b><small>${meta}</small></button>`).join('')}</div>
+      <p id="mockHint" role="status"></p>
+    </details>
     <div class="toolLine"><span id="mockAddress"></span><label>Puerto<input id="mockPort" type="number" min="0" max="65535" value="0"></label>
       ${btn('mockStop','Detener','danger')}${btn('mockStart','Iniciar','primary')}</div>
     <p>Solo en esta Mac. El puerto 0 elige uno libre. Las rutas y las respuestas se mantienen en memoria hasta detener el servidor o cerrar CuyMan.</p>
+    <div class="toolLine" id="mockActions" hidden>
+      ${btn('mockTry','Probar ruta','primary')}${btn('mockFlow','Crear flujo paralelo')}
+      <small id="mockTarget"></small>
+    </div>
+    <pre id="mockPreview" role="status" hidden></pre>
     <div class="toolSplit"><div><div id="mockRoutes"></div>${btn('mockAdd','+ Añadir ruta')}</div><div class="toolStack">
       <div class="toolLine"><label>Método<select id="mockMethod">${methods.map(m=>`<option>${m}</option>`).join('')}</select></label>
       <label>Ruta<input id="mockPath" placeholder="/usuarios/:id"></label></div>
       <div class="toolLine"><label>Estado HTTP<input id="mockStatus" type="number" min="200" max="599"></label>
       <label>Demora en ms<input id="mockDelay" type="number" min="0" max="60000"></label>${check('mockJson','JSON')}</div>
-      <label>Respuesta<textarea id="mockBody" spellcheck="false"></textarea></label>
+      <div class="toolLine"><label>Fallos iniciales<input id="mockInitialFailures" type="number" min="0" max="1000"></label>
+      <label>Código de fallo<input id="mockFailureStatus" type="number" min="400" max="599"></label></div>
+      <p id="mockSequence"></p>
+      <label>Respuesta normal<textarea id="mockBody" spellcheck="false"></textarea></label>
       <div class="toolLine">${btn('mockRemove','Eliminar ruta','danger')}${btn('mockCopy','Copiar URL')}${btn('mockUse','Crear solicitud')}</div>
     </div></div><div class="toolLine"><strong>Últimas llamadas</strong>${btn('mockRefresh','Actualizar','')}</div><div id="mockHits"></div></div>`)
-  const fields=['method','path','status','delay','json','body']
+  const fields=['method','path','status','delay','initialFailures','failureStatus','json','body']
   const field=k=>$('#mock'+k[0].toUpperCase()+k.slice(1))
   const changed=()=>JSON.stringify(rows)!==JSON.stringify(state.rows)
+  const box=$('#mockBox')
+  const address=()=>state.origin+rows[current].path.replace(/\/:[^/]+/g,'/1')
+  let chosen=false
   function routeList() {
+    const row=rows[current]
+    const ready=!!state.origin && !changed()
+    const step=ready?2:chosen||state.origin?1:0
+    box.querySelectorAll('.mockSteps b').forEach((el,i)=>el.classList.toggle('active',i===step))
+    $('#mockActions').hidden=!ready
+    $('#mockTarget').textContent=ready?row.method+' '+address():''
+    $('#mockPreview').hidden=true
+    $('#mockHint').textContent=[
+      'Elige un ejemplo o edita la ruta de abajo. En /usuarios/:id, el parámetro :id acepta cualquier identificador. La respuesta es fija.',
+      'Ajusta el método, la ruta y la respuesta. '+(state.origin?'Pulsa Aplicar cambios para reiniciar todas las secuencias y el historial.':'Deja el puerto en 0 y pulsa Iniciar servidor.'),
+      'Pulsa Probar ruta para ver la respuesta aquí o Crear solicitud para abrir el cliente HTTP.'+(row.initialFailures?' Cada prueba consume un intento. Para ver la secuencia completa en Flujos, pulsa Aplicar cambios y luego Crear flujo paralelo.':' Prueba también Fallo temporal para practicar los reintentos.')
+    ][step]
+    $('#mockSequence').textContent=row.initialFailures?
+      row.initialFailures+' × HTTP '+row.failureStatus+' → HTTP '+row.status+'. Aplicar cambios reinicia los contadores.':
+      'Usa 0 para devolver siempre la respuesta normal. Prueba con 2 fallos de tipo 503 y luego un 200.'
     $('#mockRoutes').innerHTML=rows.map((r,i)=>`<button type="button" data-route-index="${i}" class="${i===current?'selectedTool':''}"><b>${escape(r.method)}</b> ${escape(r.path)}</button>`).join('')
     $('#mockRoutes').querySelectorAll('button').forEach((b,i)=>b.onclick=()=>{current=i;draw()})
     $('#mockRemove').disabled=rows.length===1
@@ -177,6 +215,7 @@ export async function mockDialog({dialog,notify,use,copy}) {
       const prop=k==='json'?'checked':'value'
       el[prop]=rows[current][k]
       el.oninput=()=>{
+        chosen=true
         rows[current][k]=el.type==='number'?el.valueAsNumber:el[prop]
         routeList()
       }
@@ -185,7 +224,7 @@ export async function mockDialog({dialog,notify,use,copy}) {
   }
   async function command(action) {
     const next=await call(action,{port:Number($('#mockPort').value),rows})
-    if (!$('#mockBox')) return
+    if (!box.isConnected) return
     Object.assign(state,next)
     if (action==='start') {
       current=state.rows.findIndex(r=>r.path===rows[current].path && r.method===rows[current].method)
@@ -196,9 +235,50 @@ export async function mockDialog({dialog,notify,use,copy}) {
     draw()
   }
   for (const action of ['start','stop','status']) bind(action==='status'?'#mockRefresh':action==='stop'?'#mockStop':'#mockStart',()=>command(action))
-  $('#mockAdd').onclick=()=>{rows.push({...fresh(),path:'/ruta-'+(rows.length+1)});current=rows.length-1;draw()}
+  $('#mockAdd').onclick=()=>{chosen=true;rows.push({...fresh(),path:'/ruta-'+(rows.length+1)});current=rows.length-1;draw()}
   $('#mockRemove').onclick=()=>{rows.splice(current,1);current=0;draw()}
-  const address=()=>state.origin+rows[current].path.replace(/\/:[^/]+/g,'/1')
+  for (const [key,,,sample] of examples) {
+    box.querySelector('[data-mock-example='+key+']').onclick=()=>{
+      // Solo se sustituye el borrador inicial intacto. Conserva rutas editadas o activas.
+      const pristine=!state.origin && !chosen && rows.length===1 && JSON.stringify(rows[0])===JSON.stringify(fresh())
+      const match=rows.findIndex(r=>Object.keys(sample).every(k=>sample[k]===r[k]))
+      if (pristine) rows[0]={...sample}
+      else if (match>=0) current=match
+      else {
+        const r={...sample}
+        let suffix=2
+        while (rows.some(x=>x.method===r.method && x.path===r.path)) {
+          r.path=sample.path.replace(/^(\/[^/]+)/,'$1-'+suffix++)
+        }
+        current=rows.push(r)-1
+      }
+      chosen=true
+      draw()
+    }
+  }
+  bind('#mockTry',async()=>{
+    const row=rows[current],url=address(),preview=$('#mockPreview')
+    preview.hidden=false
+    preview.textContent='Esperando respuesta…'
+    let result
+    try {
+      result=unpack(await toolRequest('send',{method:row.method,url,headers:[],body:'',timeout:65}))
+    } catch(error) {
+      preview.hidden=true
+      throw error
+    }
+    if (!box.isConnected || row!==rows[current] || preview.hidden) return
+    await command('status')
+    if (!box.isConnected || row!==rows[current] || changed() || url!==address()) return
+    preview.hidden=false
+    preview.textContent='HTTP '+result.status+' · '+result.ms+' ms\n'+(result.pretty??result.text)
+    $('.dialogError').hidden=true
+  })
+  $('#mockFlow').onclick=()=>{
+    const route={...rows[current],url:address()}
+    $('#modal').close()
+    openFlow(route)
+  }
   $('#mockCopy').onclick=()=>{const url=address();$('#modal').close();copy(url)}
   $('#mockUse').onclick=()=>{const r=rows[current];$('#modal').close();use(request('Simulación '+r.path,r.method,address()))}
   rows=structuredClone(rows)

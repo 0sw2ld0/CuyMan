@@ -180,7 +180,8 @@ async function httpStep(n,vars,timeout,signal,bearer) {
       body:n.recordBody===false?undefined:bodyLog(text)}}}
 }
 
-export async function executeFlow(flow,signal,emit,{replay,onItem,resume,beforeNode,parallel}={}) {
+export async function executeFlow(flow,signal,report,{replay,onItem,resume,beforeNode,parallel}={}) {
+  parallel ??= {blocks:new Map()}
   const nodes=validateFlow(flow,{partial:!!resume})
   const plan=checkInputs(flow,resume?.reachable), results=parallel?.results ?? resume?.results ?? new Map()
   const jsonSources=new Set([...plan.values()].flatMap(p=>p.needs.filter(i=>i.binding?.field==='json').map(i=>i.binding.from)))
@@ -197,7 +198,7 @@ export async function executeFlow(flow,signal,emit,{replay,onItem,resume,beforeN
   async function runStep(n,batch,index,iteration,row,previous,bearer) {
     const started=Date.now(), clock=performance.now()
     let request,result
-    emit('start',n,iteration)
+    report('start',n,iteration)
     const deadline=AbortSignal.timeout(flow.timeout*1000)
     const step=AbortSignal.any([signal,deadline])
     try {
@@ -224,7 +225,7 @@ export async function executeFlow(flow,signal,emit,{replay,onItem,resume,beforeN
     return Object.assign(result,iteration)
   }
 
-  async function recover(c,n,initial,batch,index,iteration,row,previous) {
+  async function recover(c,n,initial,batch,index,iteration,row,previous,emit) {
     let result=initial
     const refresh=c.mode==='refresh', limit=refresh?1:c.attempts
     for (let attempt=1;attempt<=limit && !signal.aborted && matches(c,result);attempt++) {
@@ -261,7 +262,10 @@ export async function executeFlow(flow,signal,emit,{replay,onItem,resume,beforeN
     return result
   }
 
-  async function walk(next,previous,stop) {
+  async function walk(next,previous,stop,context={},parentRetry=false) {
+    const mayRetry=parentRetry || context.branchAttempt<context.branchAttempts
+    const emit=(state,node,detail)=>report(state==='error' && mayRetry?'retrying':state,node,{...detail,...context})
+    const branchWalk=(id,input,join,attempt)=>walk(id,input,join,attempt,mayRetry)
     let failed=false,terminal
     while (next && next!==stop && !signal.aborted) {
       const n=nodes.get(next)
@@ -282,14 +286,14 @@ export async function executeFlow(flow,signal,emit,{replay,onItem,resume,beforeN
         const join=nodes.get(n.join),started=Date.now()
         const retryHere=parallel?.retry?.node===n.id
         emit('start',n,{concurrency:n.concurrency ?? destinations(n).length})
-        const run=await runBranches(n,previous,walk,signal,parallel)
+        const run=await runBranches(n,previous,branchWalk,signal,parallel)
         if (!run || signal.aborted) {
           emit('cancelled',n,{started,ms:Date.now()-started})
           break
         }
-        const {outcomes,limit,executed}=run
+        const {outcomes,limit,executed,attempts}=run
         emit('success',n,{started,ms:Date.now()-started,concurrency:limit,
-          details:{branches:routes(n),executed,concurrency:limit}})
+          details:{branches:routes(n),executed,attempts,concurrency:limit}})
         if (beforeNode) await inspect(join,()=>({count:1,vars:[outcomes]}))
         if (signal.aborted) break
         emit('start',join,{})
@@ -300,7 +304,7 @@ export async function executeFlow(flow,signal,emit,{replay,onItem,resume,beforeN
         if (!failed && destinations(join).every(id=>!id || id===stop)) terminal=n.id
         if (!ok) failed=true
         emit(ok?'success':'error',join,{started,ms:Date.now()-started,status:previous.status,next,
-          details:{response:{body},policy:join.policy,executed,concurrency:limit}})
+          details:{response:{body},policy:join.policy,executed,attempts,concurrency:limit}})
         continue
       }
       if (n.type==='condition') {
@@ -348,7 +352,7 @@ export async function executeFlow(flow,signal,emit,{replay,onItem,resume,beforeN
               originalPosition:replay?row.position:undefined,originalTotal:replay?.total,...counters()}:undefined
             result=await runStep(n,batch,index,iteration,row,previous)
             if (c && !signal.aborted && !result.ok && row.vars && matches(c,result)) {
-              result=await recover(c,n,result,batch,index,iteration,row,previous)
+              result=await recover(c,n,result,batch,index,iteration,row,previous,emit)
               recovered ||= !!result.recovered
               break
             }
@@ -366,7 +370,7 @@ export async function executeFlow(flow,signal,emit,{replay,onItem,resume,beforeN
             return
           }
           completed++
-          if (batch && onItem) {
+          if (batch && onItem && !mayRetry) {
             if (!result.ok && !replay) {
               row.item=batch.items[index]
               if (!row.vars) {
@@ -401,7 +405,7 @@ export async function executeFlow(flow,signal,emit,{replay,onItem,resume,beforeN
       previous={status:outcome.status,output:outcome.output}
       const saved={...previous}
       if (jsonSources.has(n.id) && outcome.jsonText!=null) {
-        jsonBytes+=Buffer.byteLength(outcome.jsonText)
+        jsonBytes+=Buffer.byteLength(outcome.jsonText)-Buffer.byteLength(results.get(n.id)?.jsonText ?? '')
         if (jsonBytes>24*1024*1024) throw new Error('Se superaron 24 MiB de respuestas enlazadas.')
         saved.jsonText=outcome.jsonText
       }
@@ -449,6 +453,7 @@ export function workflows({dir=join(homedir(),'.cuyman'),port,notify=macNotifica
       node:node?.id,step:node?.name,signature:node && signature(node),status:detail?.status,ms:detail?.ms,started:detail?.started,
       type:node?.type,slow:detail?.slow,threshold:node?.threshold,cron:flow.cron,zone:flow.zone,
       iteration:detail?.iteration,total:detail?.total,errors:detail?.errors,slowCount:detail?.slowCount,
+      branch:detail?.branch,branchNode:detail?.branchNode,branchAttempt:detail?.branchAttempt,branchAttempts:detail?.branchAttempts,branchDelayMs:detail?.branchDelayMs,
       attempt:detail?.attempt,maxAttempts:detail?.maxAttempts,retryDelayMs:detail?.retryDelayMs,
       originalPosition:detail?.originalPosition,originalTotal:detail?.originalTotal,retryOf:detail?.retryOf,
       concurrency:detail?.concurrency,completed:detail?.completed,active:detail?.active,

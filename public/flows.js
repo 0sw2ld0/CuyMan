@@ -5,7 +5,7 @@ import {curlDialog} from './curl-import.js'
 import {arrangeFlow,nodeHeight,flowView,createsCycle,dragConnection} from './flow-view.js'
 import {retryEditor} from './retry-editor.js'
 import {uid,methods} from './model.js'
-import {routes,destinations,setRoute,dependencies,downstream,sensitive,pathLabel,loopField,listLabel,defaultLoopLimit,loopConcurrency,retryPolicy} from './flow-vars.js'
+import {routes,destinations,setRoute,dependencies,downstream,sensitive,pathLabel,loopField,listLabel,defaultLoopLimit,loopConcurrency,retryPolicy,maxRetries,maxRetryDelay} from './flow-vars.js'
 import {openResponse,previewRequest,loopControls} from './flow-json.js'
 
 const $ = selector=>document.querySelector(selector)
@@ -391,7 +391,14 @@ export function setupFlows({db,dialog,notify,esc,icon,environment,unpack,downloa
   function save(run) {
     const plan=dependencies(current)
     for (const n of current.nodes) {
-      try { loopConcurrency(n.forEach);retryPolicy(n.forEach ?? undefined) }
+      try {
+        loopConcurrency(n.forEach)
+        retryPolicy(n.forEach ?? undefined)
+        if (n.type==='parallel') {
+          retryPolicy(n)
+          for (const policy of Object.values(n.retryOverrides ?? {})) retryPolicy(policy)
+        }
+      }
       catch (e) {
         selected=n.id
         draw();inspector()
@@ -577,6 +584,7 @@ export function setupFlows({db,dialog,notify,esc,icon,environment,unpack,downloa
       '<p>Se quitará solo el puerto. Los pasos sin conexión quedarán en el canvas para que puedas reconectarlos.</p>','Quitar rama',()=>{
         fork.branches={...routes(fork)}
         delete fork.branches[key]
+        if (fork.retryOverrides) delete fork.retryOverrides[key]
         if (fork.concurrency>Object.keys(fork.branches).length) fork.concurrency=Object.keys(fork.branches).length
         if (steps) {
           for (const s of steps) samples.delete(s.id)
@@ -875,6 +883,13 @@ export function setupFlows({db,dialog,notify,esc,icon,environment,unpack,downloa
     const canRecover=incoming.length && incoming.every(p=>p.type==='http' && p.error===n.id && p.success!==n.id)
     const parallel=n.type==='parallel'
     const ports=Object.entries(routes(n))
+    function retryFields(key='') {
+      const rule=key?n.retryOverrides?.[key]:n
+      const input=(prop,label,max,fallback)=>`<label>${label}<input type="number" min="0" max="${max}" step="1"
+        data-retry-key="${key}" data-retry-prop="${prop}" aria-label="${label} · ${key?'Rama '+key:'Paralelo'}"
+        value="${esc(rule?.[prop] ?? (key?'':fallback))}" placeholder="${esc(n[prop] ?? fallback)}"></label>`
+      return `<section class="wfBranchRetries">${input('retries','Reintentos',maxRetries,0)}${input('retryDelayMs','Espera (ms)',maxRetryDelay,1000)}</section>`
+    }
     const fork=n.type==='join' && current.nodes.find(p=>p.type==='parallel' && p.join===n.id)
     const edit=$('#wfEdit')
     edit.innerHTML=`<div class="wfEditTitle"><strong>${n.type==='http'?'Servicio HTTP':title(n)}</strong><span class="grow"></span>
@@ -887,7 +902,10 @@ export function setupFlows({db,dialog,notify,esc,icon,environment,unpack,downloa
           <option value="">Todas (${ports.length})</option>
           ${ports.map((_,i)=>option(i+1,i===0?'1 · Secuencial':String(i+1),n.concurrency)).join('')}
         </select></label>
-        <p>Al liberarse un lugar, empieza la siguiente rama. Los paralelos internos tienen su propio límite.</p>
+        <div class="wfBranchTitle"><b>Reintentos automáticos</b></div>
+        ${retryFields()}
+        <p id="wfRetrySummary"></p>
+        <p>Se repite la rama completa y se mantiene su plaza durante la espera. Verifica que sea seguro repetir sus operaciones.</p>
         <button id="wfNodeRetry" class="outline" hidden>↻ Reejecutar ramas fallidas</button>
         <p>Todas se reúnen en <b>${esc(node(n.join)?.name || 'Unión')}</b>. Anidar conserva los pasos de esa rama y añade otra en paralelo con su propia unión.</p>
         <div class="wfBranches">${ports.map(([key,id])=>`<div>
@@ -895,6 +913,8 @@ export function setupFlows({db,dialog,notify,esc,icon,environment,unpack,downloa
             <button data-nest="${key}" aria-label="Anidar paralelo en rama ${key}">${icon('layers',14)} Anidar</button>
             <button data-remove-branch="${key}" title="Quitar rama ${key}" aria-label="Quitar rama ${key}" ${ports.length<=2?'disabled':''}>${icon('trash',14)}</button></div>
           <select data-branch="${key}" aria-label="Destino de rama ${key}"><option value="">Sin conectar</option>${current.nodes.filter(t=>t!==n && t.type!=='join').map(t=>option(t.id,t.name,id)).join('')}</select>
+          <details ${n.retryOverrides?.[key]?'open':''}><summary>Personalizar reintentos</summary>
+            ${retryFields(key)}<p>Deja un campo vacío para usar el valor del paralelo.</p></details>
         </div>`).join('')}</div>`:''}
       ${n.type==='join'?select('policy','Continuar por éxito si',[['all','Funcionan todas las ramas'],['any','Funciona al menos una']])+
         `<p>Espera todas las ramas de ${esc(fork?.name || 'su paralelo')}. Puedes evaluar ${fork?Object.keys(routes(fork)).map(k=>k+'.ok').join(', '):'A.ok'} o el código de cada rama con .status.</p>`:''}
@@ -927,6 +947,28 @@ export function setupFlows({db,dialog,notify,esc,icon,environment,unpack,downloa
         if (e.target.value) n.concurrency=Number(e.target.value)
         else delete n.concurrency
         mark();draw()
+      }
+      const retryInputs=edit.querySelectorAll('[data-retry-prop]')
+      function describeRetries() {
+        const attempts=(n.retries ?? 0)+1
+        $('#wfRetrySummary').textContent=n.retries?
+          'Hasta '+attempts+' intentos por rama, con '+(n.retryDelayMs ?? 1000)+' ms entre intentos.':
+          'Sin reintentos por defecto. Puedes personalizar cada rama.'
+        for (const input of retryInputs) if (input.dataset.retryKey) {
+          const prop=input.dataset.retryProp
+          input.placeholder=n[prop] ?? (prop==='retries'?0:1000)
+        }
+      }
+      describeRetries()
+      for (const input of retryInputs) input.oninput=()=>{
+        const {retryKey:key,retryProp:prop}=input.dataset
+        const target=key?((n.retryOverrides ??= {})[key] ??= {}):n
+        if (input.value==='') delete target[prop]
+        else target[prop]=input.valueAsNumber
+        if (key && !Object.keys(target).length) delete n.retryOverrides[key]
+        if (n.retryOverrides && !Object.keys(n.retryOverrides).length) delete n.retryOverrides
+        describeRetries()
+        mark(input)
       }
       $('#wfNodeRetry').onclick=()=>retryBranches(n.id)
       refreshBranchButtons()
@@ -1108,7 +1150,7 @@ export function setupFlows({db,dialog,notify,esc,icon,environment,unpack,downloa
       box.dataset.key=current.id+'-'+history[0]?.id
       box.innerHTML=history.map(e=>`<button data-log="${e.id}">
         <span>${time(e.time)}</span><span>${originLabel(e)}</span>
-        <b class="clip">${progress(e)?esc(progress(e))+' · ':''}${esc(e.step || e.name)}${e.maxAttempts>1?' · Intento '+e.attempt+'/'+e.maxAttempts:''}</b>
+        <b class="clip">${progress(e)?esc(progress(e))+' · ':''}${esc(e.step || e.name)}${e.branchAttempts>1?' · '+esc(e.branch)+' '+e.branchAttempt+'/'+e.branchAttempts:''}${e.maxAttempts>1?' · Intento '+e.attempt+'/'+e.maxAttempts:''}</b>
         <span>${esc(e.status ?? '—')}</span><span>${e.ms!=null?e.ms+' ms':'—'}</span>
         <strong class="${e.slow?'slow':e.state}">${e.state==='retrying'?states.retrying:e.slow?'Lento · '+e.threshold+' ms':states[e.state]}</strong>${icon('right',14)}</button>`).join('') ||
         '<p class="muted">Aquí verás el estado, el tiempo y los detalles de cada paso.</p>'
@@ -1119,6 +1161,9 @@ export function setupFlows({db,dialog,notify,esc,icon,environment,unpack,downloa
           const info=JSON.stringify({evento:e,detalle:details,pasos:steps},null,2)
           const group=failedGroups().find(g=>g.run===(e.retryOf || e.run) && (!e.node || g.node===e.node))
           const fields=[['Origen',originLabel(e)],['Programación',e.scheduled?e.cron+' · '+e.zone:'Desactivada'],
+            ['Rama',e.branch],['Intento de rama',e.branchAttempts>1?e.branchAttempt+' de '+e.branchAttempts:null],
+            ['Espera de rama',e.branchAttempts>1?e.branchDelayMs+' ms':null],
+            ['Intentos por rama',details?.attempts && Object.entries(details.attempts).map(([key,count])=>key+' × '+count).join(' · ')],
             ['Intento',e.attempt?e.attempt+' de '+e.maxAttempts:null],['Espera entre intentos',e.maxAttempts>1?e.retryDelayMs+' ms':null],
             ['Inicio',time(e.started ?? e.time)],['Fin',e.started?time(e.time):null],
             ['Duración',e.ms!=null?e.ms+' ms':null],['Umbral',e.threshold?e.threshold+' ms':null],
@@ -1153,5 +1198,23 @@ export function setupFlows({db,dialog,notify,esc,icon,environment,unpack,downloa
     if (!status.background && status.pending?.some(g=>g.volatile)) warnings.push('Hay fallidos que solo están en memoria.')
     return warnings.join(' ')
   }
-  return {restartWarning,share,importFlow,reviewFlow}
+  async function mockFlow({method,url,initialFailures,delay}) {
+    try {
+      apply(await api('list'),true)
+      const [fork,a,b,join]=parallelBlock(make,40,185)
+      a.name='A · Identificador local'
+      Object.assign(b,{name:'B · Servicio simulado',method,url})
+      const retries=Math.min(initialFailures,maxRetries)
+      fork.retryOverrides={B:{retries,retryDelayMs:500}}
+      const flow={...create(false),name:('Probar mock · '+method+' '+new URL(url).pathname).slice(0,100),
+        mac:false,timeout:Math.max(30,Math.ceil(delay/1000)+5),nodes:[fork,a,b,join],entry:fork.id}
+      activate()
+      switchTo(flow)
+      if (current?.id===flow.id) {
+        base=null;updateDraft();viewport.fit()
+        notify('Pulsa Ejecutar con el mock activo. La rama B admite '+retries+' reintentos.')
+      }
+    } catch(e) {notify(e.message)}
+  }
+  return {restartWarning,share,importFlow,reviewFlow,mockFlow}
 }
