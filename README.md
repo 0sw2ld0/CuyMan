@@ -60,9 +60,17 @@ El encuadre y el zoom conservan las posiciones de los servicios. **Ordenar** sí
 
 ![Canvas ampliado al 150 % con sus rutas de éxito y error](docs/canvas-ampliado.png)
 
+### Conectar servicios al arrastrar
+
+Arrastra el punto verde de **Éxito** o el rojo de **Error** hasta cualquier parte de la tarjeta de destino. La línea punteada sigue el puntero y el borde del destino se ilumina con el color de la ruta. Al soltar, solo cambia esa salida. Pulsa **Guardar** para conservar el flujo.
+
+Para cancelar, suelta en el fondo o pulsa **Esc** mientras arrastras. Se conserva la conexión anterior. CuyMan rechaza conexiones a la misma tarjeta y rutas que formen un ciclo. Para desconectar una salida elige **Finalizar** en el editor del paso.
+
+![La ruta de error se arrastra hasta otro servicio con el canvas al 150 %](docs/conectar-arrastrando.png)
+
 ### Crear y programar un flujo
 
-1. Añade pasos con **+ HTTP** o **+ Bash**. Arrastra las tarjetas para organizarlas. Pulsa **Éxito** o **Error** y luego el destino. También puedes seleccionar los destinos en el panel de la derecha.
+1. Añade pasos con **+ HTTP** o **+ Bash**. Arrastra las tarjetas para organizarlas. Arrastra desde el punto de salida o pulsa **Éxito** o **Error** y luego el destino. También puedes seleccionar los destinos en el panel de la derecha.
 2. En cada paso HTTP ajusta **Umbral de respuesta lenta (ms)**. Por ejemplo, con `800` recibirás un aviso cuando el servicio tarde más de 800 ms, incluida la descarga del cuerpo. Usa `0` para desactivarlo. Activa **Usar la ruta de error si supera el umbral** para que la lentitud cuente como fallo incluso con HTTP 200.
 3. Revisa los comandos y pulsa **Ejecutar** para probar. Los códigos de salida Bash distintos de cero, los estados HTTP desde 400, los errores de red y los tiempos agotados siguen la rama de error. Si se registra un fallo, el flujo queda marcado con error aunque su rama de recuperación termine bien.
 4. En **Programar** selecciona la zona horaria, el tiempo máximo por paso y los avisos de macOS. Marca **Activar horario**, pulsa **Aplicar** y luego **Guardar**. El encabezado mostrará el próximo inicio. Para pausar el horario, desmarca la opción y vuelve a aplicar y guardar.

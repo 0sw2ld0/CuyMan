@@ -145,3 +145,87 @@ export function flowView(root,nodes,icon) {
     destroy(){observer.disconnect();document.removeEventListener('keydown',keys)}
   }
 }
+
+// Una salida no puede volver al origen, ni siquiera por otra rama.
+export function createsCycle(nodes,source,destination) {
+  const byId=new Map(nodes.map(n=>[n.id,n]))
+  const seen=new Set(),pending=[destination]
+  while (pending.length) {
+    const id=pending.pop()
+    if (id===source) return true
+    if (seen.has(id)) continue
+    seen.add(id)
+    const n=byId.get(id)
+    if (n) pending.push(n.success,n.error)
+  }
+  return false
+}
+
+export function connectionPath(n,route,end) {
+  const x=n.x+226,y=n.y+(route==='success'?111:139)
+  const d=Math.max(40,Math.abs(end.x-x)*.45)
+  return `M${x} ${y} C${x+d} ${y} ${end.x-d} ${end.y} ${end.x} ${end.y}`
+}
+
+// La captura mantiene el arrastre aunque el puntero ya esté fuera del botón.
+export function dragConnection(port,source,{point,target,valid,finish}) {
+  const route=port.dataset.route
+  port.onpointerdown=e=>{
+    if (e.button!==0 || !e.isPrimary) return
+    const canvas=port.closest('#wfCanvas')
+    const svg=canvas.querySelector('#wfLines')
+    let line,hover
+    const controller=new AbortController()
+    const options={signal:controller.signal}
+    port.setPointerCapture(e.pointerId)
+    const destination=event=>{
+      const card=document.elementFromPoint(event.clientX,event.clientY)?.closest('.wfNode')
+      return card && canvas.contains(card)?card:null
+    }
+    function move(event) {
+      if (event.pointerId!==e.pointerId) return
+      if (!line) {
+        if (Math.hypot(event.clientX-e.clientX,event.clientY-e.clientY)<4) return
+        line=document.createElementNS('http://www.w3.org/2000/svg','path')
+        line.setAttribute('class',route+' wfPreviewLine')
+        line.setAttribute('marker-end','url(#wf-'+route+')')
+        svg.append(line)
+        port.classList.add('wiring')
+        canvas.classList.add('wiring')
+      }
+      const card=destination(event)
+      if (hover!==card) {
+        hover?.classList.remove('wfTarget','wfBlocked',route+'Target')
+        hover=card
+        if (hover) {
+          if (valid(hover.dataset.node)) hover.classList.add('wfTarget',route+'Target')
+          else hover.classList.add('wfBlocked')
+        }
+      }
+      const dest=hover?.classList.contains('wfTarget') && target(hover.dataset.node)
+      line.setAttribute('d',connectionPath(source,route,dest?{x:dest.x-4,y:dest.y+78}:point(event)))
+    }
+    function end(event) {
+      if (event && event.pointerId!==e.pointerId) return
+      controller.abort()
+      if (event?.type==='pointerup') move(event)
+      if (!line) return
+      const id=event?.type==='pointerup'?destination(event)?.dataset.node:null
+      line.remove()
+      port.classList.remove('wiring')
+      canvas.classList.remove('wiring')
+      hover?.classList.remove('wfTarget','wfBlocked',route+'Target')
+      finish(id)
+    }
+    port.addEventListener('pointermove',move,options)
+    for (const event of ['pointerup','pointercancel','lostpointercapture']) port.addEventListener(event,end,options)
+    document.addEventListener('keydown',event=>{
+      if (event.key==='Escape' && line) {
+        event.preventDefault()
+        event.stopImmediatePropagation()
+        end()
+      }
+    },{capture:true,signal:controller.signal})
+    window.addEventListener('blur',()=>end(),options)
+  }
+}

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {fitView,zoomAt} from '../public/flow-view.js'
+import {fitView,zoomAt,createsCycle,connectionPath} from '../public/flow-view.js'
 
 test('el zoom conserva el punto bajo el cursor incluso después de desplazar el canvas',()=>{
   const view={x:115,y:-42,z:1.5}
@@ -33,4 +33,21 @@ test('un único nodo se centra y mantiene un tamaño legible',()=>{
   assert.equal(view.z,1.5)
   assert.equal(view.x+(300+116)*view.z,800)
   assert.equal(view.y+(500+80)*view.z,450)
+})
+
+test('las conexiones bloquean ciclos por cualquiera de las dos salidas y permiten destinos compartidos',()=>{
+  const nodes=[{id:'a',success:'b',error:'c'},{id:'b',error:'d'},{id:'c',success:'d'},{id:'d'}]
+  assert.equal(createsCycle(nodes,'a','a'),true)
+  assert.equal(createsCycle(nodes,'d','a'),true)
+  assert.equal(createsCycle(nodes,'d','b'),true)
+  assert.equal(createsCycle(nodes,'c','a'),true)
+  assert.equal(createsCycle(nodes,'b','c'),false)
+  assert.equal(createsCycle(nodes,'b','d'),false)
+  assert.equal(createsCycle(nodes,'a','d'),false)
+})
+
+test('la vista previa y la ruta definitiva salen del punto que se arrastró',()=>{
+  const node={x:32,y:50}, end={x:500,y:150}
+  assert.match(connectionPath(node,'success',end),/^M258 161 C.+ 500 150$/)
+  assert.match(connectionPath(node,'error',end),/^M258 189 C.+ 500 150$/)
 })

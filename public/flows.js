@@ -1,4 +1,4 @@
-import {flowView} from './flow-view.js'
+import {flowView,createsCycle,connectionPath,dragConnection} from './flow-view.js'
 import {retryEditor} from './retry-editor.js'
 import {uid,methods} from './model.js'
 import {dependencies,pathLabel,loopField,listLabel,defaultLoopLimit,loopConcurrency,retryPolicy} from './flow-vars.js'
@@ -255,15 +255,26 @@ export function setupFlows({db,dialog,notify,esc,icon,environment,unpack}) {
     current.nodes.forEach(n=>place(n,0))
     mark();draw();viewport.fit()
   }
+  function connect(source,route,id) {
+    link=null
+    if (id && createsCycle(current.nodes,source.id,id)) {
+      notify('Esta conexión formaría un ciclo. Elige otro paso.')
+    } else if (id && source[route]!==id) {
+      source[route]=id
+      mark()
+    }
+    selected=source.id
+    draw()
+    inspector()
+  }
   function edges() {
     const svg=$('#wfLines')
     const paths=[]
     for (const n of current.nodes) for (const route of ['success','error']) {
       const dest=node(n[route])
       if (!dest) continue
-      const x=n.x+226,y=n.y+(route==='success'?111:139),a=dest.x-4,b=dest.y+78
-      const d=Math.max(40,Math.abs(a-x)*.45)
-      paths.push(`<path class="${route}" d="M${x} ${y} C${x+d} ${y} ${a-d} ${b} ${a} ${b}" marker-end="url(#wf-${route})"/>`)
+      const path=connectionPath(n,route,{x:dest.x-4,y:dest.y+78})
+      paths.push(`<path class="${route}" d="${path}" marker-end="url(#wf-${route})"/>`)
     }
     svg.innerHTML=`<defs>${['success','error'].map(s=>`<marker id="wf-${s}" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto"><path class="${s}" d="M0 0L6 3L0 6Z"/></marker>`).join('')}</defs>`+paths.join('')
   }
@@ -273,7 +284,7 @@ export function setupFlows({db,dialog,notify,esc,icon,environment,unpack}) {
     canvas.style.width=Math.max(900,...current.nodes.map(n=>n.x+480))+'px'
     canvas.style.height=Math.max(530,...current.nodes.map(n=>n.y+345))+'px'
     $('#wfHint').classList.toggle('linking',!!link)
-    $('#wfHint').textContent=link?'Elige el destino o pulsa la misma salida para cancelar':'Arrastra los pasos y conecta sus salidas'
+    $('#wfHint').textContent=link?'Elige el destino o pulsa la misma salida para cancelar':'Arrastra el punto verde o rojo hasta otro paso'
     canvas.innerHTML='<svg id="wfLines" width="100%" height="100%"></svg>'
     for (const n of current.nodes) {
       const el=document.createElement('article')
@@ -295,17 +306,26 @@ export function setupFlows({db,dialog,notify,esc,icon,environment,unpack}) {
         n.forEach?'↻ '+modeLabel(n.forEach.concurrency)+' · '+listLabel(n.forEach.path)+'[*]'+(needs.length?' · '+needs.map(i=>i.key).join(', '):''):
           needs.length?'↳ '+needs.map(i=>i.key).join(', '):'Sin variables'
       hint.title=needs.map(i=>i.key+' · '+i.fields.join(', ')+' · '+(i.ready?i.origin:'Falta asignar')).join('\n')
-      el.querySelectorAll('.wfPort').forEach(b=>b.onclick=()=>{
+      el.querySelectorAll('.wfPort').forEach(b=>{
         const route=b.dataset.route
-        link=link?.id===n.id && link.route===route?null:{id:n.id,route}
-        selected=n.id
-        draw();inspector()
+        b.title='Arrastra hasta el paso de destino o haz clic para elegirlo'
+        b.setAttribute('aria-pressed',String(link?.id===n.id && link.route===route))
+        dragConnection(b,n,{
+          point:viewport.point,target:node,
+          valid:id=>!createsCycle(current.nodes,n.id,id),
+          finish:id=>connect(n,route,id)
+        })
+        b.onclick=()=>{
+          link=link?.id===n.id && link.route===route?null:{id:n.id,route}
+          selected=n.id
+          draw();inspector()
+        }
       })
       el.onpointerdown=e=>{
         if (e.target.closest('button') || e.button!==0) return
         if (link) {
-          if (n.id!==link.id) {node(link.id)[link.route]=n.id;mark()}
-          link=null; draw();inspector();return
+          connect(node(link.id),link.route,n.id)
+          return
         }
         selected=n.id
         $('#wfCanvas .selected')?.classList.remove('selected')
@@ -521,6 +541,10 @@ export function setupFlows({db,dialog,notify,esc,icon,environment,unpack}) {
       <p>Los pasos se guardan en esta Mac. Evita incluir secretos en comandos, direcciones o cabeceras.</p>`
     edit.querySelectorAll('[data-prop]').forEach(input=>input.oninput=()=>{
       const prop=input.dataset.prop
+      if (['success','error'].includes(prop) && input.value && createsCycle(current.nodes,n.id,input.value)) {
+        input.value=n[prop]
+        return notify('Esta conexión formaría un ciclo. Elige otro paso.')
+      }
       if (['method','url','headers','body'].includes(prop)) samples.delete(n.id)
       n[prop]=input.type==='checkbox'?input.checked:input.type==='number'?Number(input.value):input.value
       mark()
