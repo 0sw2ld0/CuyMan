@@ -45,5 +45,5 @@ codesign --verify --strict "$work/CuyMan.dmg"
 spctl --assess --type open --context context:primary-signature -vv "$work/CuyMan.dmg"
 hdiutil verify "$work/CuyMan.dmg"
 mv "$work/CuyMan.dmg" "$dmg"
-cd "$out"
-shasum -a 256 CuyMan.dmg | tee CuyMan.dmg.sha256
+(cd "$out" && shasum -a 256 CuyMan.dmg | tee CuyMan.dmg.sha256)
+bash macos/appcast.sh

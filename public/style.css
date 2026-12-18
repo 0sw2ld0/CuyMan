@@ -282,3 +282,5 @@ details summary { cursor:pointer; color:var(--purple) }
   .brand { font-size:16px }
   header>button { padding-inline:6px }
 }
+.content .updateChoice { display:flex;align-items:center;gap:8px;cursor:pointer }
+.content .updateChoice input { width:16px;height:16px;accent-color:var(--accent);margin:0 }

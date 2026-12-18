@@ -8,9 +8,15 @@ Cliente HTTP local en español para probar APIs, subir archivos e intercambiar c
 
 [**Descargar CuyMan.dmg**](https://github.com/0sw2ld0/CuyMan/releases/latest/download/CuyMan.dmg) · [SHA-256](https://github.com/0sw2ld0/CuyMan/releases/latest/download/CuyMan.dmg.sha256) · [Versiones](https://github.com/0sw2ld0/CuyMan/releases)
 
-La app universal para macOS 13 o posterior incluye Node.js y la extensión de VS Code. Está firmada con Developer ID y notarizada por Apple. Abre el DMG, arrastra **CuyMan** a **Aplicaciones** y abre la copia instalada. Para actualizar, sal de la versión anterior antes de reemplazarla.
+La app universal para macOS 13 o posterior incluye Node.js y la extensión de VS Code. Está firmada con Developer ID y notarizada por Apple. Abre el DMG, arrastra **CuyMan** a **Aplicaciones** y abre la copia instalada. Si vienes de la versión 0.13.0 o anterior, guarda tu trabajo y sal de CuyMan antes de copiar esta versión por primera vez.
 
-Desde la versión 0.13.0 puedes usar **CuyMan → Buscar actualizaciones…** en el menú de macOS o **Preferencias → Buscar actualizaciones** en CuyMan. Al pulsarlo, la aplicación consulta la última versión estable publicada en GitHub. Si hay una versión posterior con DMG, verás el enlace de descarga. La instalación es manual.
+### Actualizaciones desde la app
+
+A partir de la versión 0.14.0, la app de Mac busca actualizaciones al abrirse y periódicamente mientras esté en uso. Si hay una versión nueva, puedes instalarla o posponerla. CuyMan descarga la actualización, comprueba la firma, instala y vuelve a abrir la aplicación. Antes de reiniciar, termina las tareas locales y guarda tu trabajo. Las colecciones se conservan, pero los archivos adjuntos se tienen que volver a seleccionar.
+
+Para cambiar la búsqueda automática, abre **Preferencias**, ajusta **Buscar actualizaciones al abrir CuyMan** y pulsa **Guardar**. Puedes consultar manualmente desde **CuyMan → Buscar actualizaciones…** o **Preferencias → Buscar actualizaciones**. Ejecuta la copia instalada en Aplicaciones, fuera del DMG.
+
+Las comprobaciones usan el catálogo firmado de GitHub y se realizan sin enviar colecciones ni solicitudes. En el navegador y en VS Code se mantiene la consulta manual con enlace al DMG. La actualización de la app de Mac cubre su contenido integrado. Si usas la extensión de VS Code o el agente de cron instalados por separado, actualízalos desde la versión nueva.
 
 La ventana de la app usa el puerto local 4177. Cierra cualquier servidor que esté usando ese puerto antes de abrirla. Las colecciones y los entornos se guardan en el almacenamiento de la app, separado del navegador. Usa **Exportar** e **Importar** para trasladarlos. Los flujos del puerto 4177 se comparten con la versión web local.
 

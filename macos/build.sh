@@ -34,9 +34,16 @@ for size in 16 32 128 256 512; do
   sips -z "$((2*size))" "$((2*size))" public/icon.png --out "$base@2x.png" >/dev/null
 done
 iconutil -c icns "$work/CuyMan.iconset" -o "$resources/CuyMan.icns"
+source macos/sparkle.sh
+framework="$contents/Frameworks/Sparkle.framework"
+mkdir -p "$contents/Frameworks"
+# La app no usa App Sandbox. Solo necesita los ayudantes incluidos en el framework.
+tar -xf "$sparkle_dir/$sparkle_archive" -C "$contents/Frameworks" --exclude '*/XPCServices' --exclude '*/Headers' --exclude '*/PrivateHeaders' --exclude '*/Modules' Sparkle.framework
+cp "$sparkle_dir/LICENSE" "$resources/Sparkle-LICENSE.txt"
 for arch in arm64 x86_64; do
   xcrun swiftc -swift-version 6 -O -target "$arch-apple-macos13.0" -module-cache-path "$PWD/.build/modules" \
-    macos/main.swift -o "$work/CuyMan-$arch"
+    -F "$sparkle_dir" -framework Sparkle -Xlinker -rpath -Xlinker '@executable_path/../Frameworks' \
+    macos/main.swift macos/Updates.swift -o "$work/CuyMan-$arch"
 done
 lipo -create "$work/CuyMan-arm64" "$work/CuyMan-x86_64" -output "$bin/CuyMan"
 npm run vsix
@@ -52,6 +59,9 @@ xattr -cr "$app"
 sign=(--force --options runtime --sign "${SIGN_IDENTITY:--}")
 if [[ -n "${SIGN_IDENTITY:-}" ]]; then sign+=(--timestamp); fi
 codesign "${sign[@]}" --identifier com.cuycoders.cuyman.node --entitlements macos/node.entitlements "$bin/node"
+codesign "${sign[@]}" "$framework/Versions/B/Autoupdate"
+codesign "${sign[@]}" "$framework/Versions/B/Updater.app"
+codesign "${sign[@]}" "$framework"
 codesign "${sign[@]}" "$app"
 codesign --verify --deep --strict --verbose=2 "$app"
 "$bin/node" "$client/cli.js" --help >/dev/null

@@ -6,6 +6,13 @@
   <key>CFBundleName</key><string>CuyMan</string>
   <key>CFBundleDisplayName</key><string>CuyMan</string>
   <key>CFBundleIconFile</key><string>CuyMan.icns</string>
+  <key>SUFeedURL</key><string>https://github.com/0sw2ld0/CuyMan/releases/latest/download/appcast.xml</string>
+  <key>SUPublicEDKey</key><string>x/tw8vgd90BUw9cLgODTOBbZmjn1BMeKTvxTDgsWObE=</string>
+  <key>SURequireSignedFeed</key><true/>
+  <key>SUVerifyUpdateBeforeExtraction</key><true/>
+  <key>SUEnableAutomaticChecks</key><true/>
+  <key>SUAllowsAutomaticUpdates</key><false/>
+  <key>SUShowReleaseNotes</key><false/>
   <key>CFBundleDevelopmentRegion</key><string>es</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>

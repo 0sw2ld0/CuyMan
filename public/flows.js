@@ -810,4 +810,11 @@ export function setupFlows({db,dialog,notify,esc,icon,environment,unpack}) {
     }
     timings()
   }
+  return ()=>{
+    const warnings=[]
+    if (testing || !status.background && status.running.length) warnings.push('Se interrumpirá la ejecución local.')
+    if (dirty && !stored) warnings.push('Hay un borrador de flujo sin guardar.')
+    if (!status.background && status.pending?.some(g=>g.volatile)) warnings.push('Hay fallidos que solo están en memoria.')
+    return warnings.join(' ')
+  }
 }

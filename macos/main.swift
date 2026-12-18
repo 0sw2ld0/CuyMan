@@ -5,6 +5,7 @@ import WebKit
 final class Desktop: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDelegate, WKDownloadDelegate {
     private let origin = URL(string: "http://127.0.0.1:4177/")!
     private let server = Process()
+    private let updates = Updates()
     private let control = Pipe()
     private let output = Pipe()
     private var window: NSWindow!
@@ -22,7 +23,9 @@ final class Desktop: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigation
         window.isReleasedWhenClosed = false
         window.center()
         window.setFrameAutosaveName("CuyMan")
-        web = WKWebView(frame: size)
+        let config = WKWebViewConfiguration()
+        config.userContentController.addScriptMessageHandler(updates, contentWorld: .page, name: "cuymanUpdates")
+        web = WKWebView(frame: size, configuration: config)
         web.uiDelegate = self
         web.navigationDelegate = self
         window.contentView = web
@@ -57,6 +60,7 @@ final class Desktop: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigation
             DispatchQueue.main.async { [weak self] in
                 guard let self, !self.quitting, self.server.isRunning, signal == Data("READY\n".utf8) else { return }
                 self.ready = true
+                self.updates.start()
                 self.web.load(URLRequest(url: self.origin))
             }
         }
@@ -82,8 +86,23 @@ final class Desktop: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigation
         try? control.fileHandleForWriting.close()
     }
 
-    @objc private func checkUpdates() {
-        web.evaluateJavaScript("window.dispatchEvent(new Event('cuyman-updates'))")
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard updates.restarting, !quitting else { return .terminateNow }
+        web.evaluateJavaScript("window.cuymanRestartWarning?.() ?? ''") { [weak self] value, _ in
+            guard let self, let warning = value as? String, !warning.isEmpty else {
+                sender.reply(toApplicationShouldTerminate: true)
+                return
+            }
+            let alert = NSAlert()
+            alert.messageText = "¿Reiniciar CuyMan ahora?"
+            alert.informativeText = warning
+            alert.addButton(withTitle: "Volver a CuyMan")
+            alert.addButton(withTitle: "Reiniciar")
+            alert.beginSheetModal(for: self.window) { choice in
+                sender.reply(toApplicationShouldTerminate: choice == .alertSecondButtonReturn)
+            }
+        }
+        return .terminateLater
     }
 
     @objc private func editHistory(_ sender: NSMenuItem) {
@@ -114,7 +133,7 @@ final class Desktop: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigation
         }
         let app = submenu("CuyMan")
         app.addItem(withTitle: "Acerca de CuyMan", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
-        app.addItem(withTitle: "Buscar actualizaciones…", action: #selector(checkUpdates), keyEquivalent: "").target = self
+        app.addItem(withTitle: "Buscar actualizaciones…", action: #selector(Updates.check(_:)), keyEquivalent: "").target = updates
         app.addItem(.separator())
         app.addItem(withTitle: "Ocultar CuyMan", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
         app.addItem(withTitle: "Salir de CuyMan", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")

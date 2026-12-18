@@ -28,6 +28,17 @@ bash macos/smoke.sh
 bash macos/notarize.sh
 ```
 
-El segundo script envía la app a Apple, espera su aceptación, adjunta el ticket y verifica Gatekeeper. Después empaqueta la app con un acceso a Aplicaciones, firma el DMG y repite la notarización y las verificaciones. Si la app tiene el ticket válido, se puede repetir solo el segundo paso con `bash macos/notarize.sh dmg`.
+El script de notarización envía la app a Apple, espera su aceptación, adjunta el ticket y verifica Gatekeeper. Después empaqueta la app con un acceso a Aplicaciones, firma el DMG y repite la notarización y las verificaciones. Si la app tiene el ticket válido, se puede repetir solo el segundo paso con `bash macos/notarize.sh dmg`.
 
-Los archivos finales se guardan en `dist/macos/<versión>/`. Publica `CuyMan.dmg` y `CuyMan.dmg.sha256` como adjuntos de la misma versión en GitHub Releases. Comprueba la descarga con `shasum -a 256 -c CuyMan.dmg.sha256` desde la carpeta que contiene ambos archivos. Las compilaciones temporales y los informes del servicio se guardan en `.build/macos/` y quedan excluidos de Git.
+Los archivos finales se guardan en `dist/macos/<versión>/`. Publica `CuyMan.dmg`, `CuyMan.dmg.sha256` y `appcast.xml` como adjuntos de la misma versión en GitHub Releases. Comprueba la descarga con `shasum -a 256 -c CuyMan.dmg.sha256` desde la carpeta que contiene ambos archivos. Las compilaciones temporales y los informes del servicio se guardan en `.build/macos/` y quedan excluidos de Git.
+
+## Publicar actualizaciones firmadas
+
+CuyMan incluye [Sparkle](https://sparkle-project.org/documentation/) y su licencia. `macos/sparkle.sh` descarga la versión fijada, comprueba su SHA-256 y prepara las herramientas. La clave pública de verificación está en `macos/Info.plist`. La clave privada de distribución de CuyMan se conserva en el llavero de la cuenta de publicación con el nombre `com.cuycoders.cuyman`. Conserva una copia segura de esa clave fuera del repositorio. Una bifurcación que se distribuya de forma independiente necesita su propio identificador, clave y URL del catálogo.
+
+1. Incrementa la versión de la app. Compila y notariza con los comandos anteriores. El último paso de `macos/notarize.sh` ejecuta `bash macos/appcast.sh`, que se puede repetir si solo falta firmar el catálogo. Comprueba que la clave del llavero coincida con la de la app, firma el DMG final y firma el XML que contiene su URL de versión y firma EdDSA.
+2. Con el puerto 4177 libre, ejecuta `bash macos/update-smoke.sh`. Usa una app temporal con preferencias independientes y una copia local del catálogo para probar la consulta al abrir, la desactivación y el rechazo de cambios sin firmar.
+3. Publica juntos `appcast.xml`, `CuyMan.dmg` y `CuyMan.dmg.sha256` en la misma versión estable `vX.Y.Z` de GitHub. Mantén la versión anterior como última hasta que los tres adjuntos estén disponibles. No modifiques el XML ni el DMG una vez firmados.
+4. Ejecuta `bash macos/update-smoke.sh github` para verificar el catálogo público desde Sparkle. Los clientes usan `https://github.com/0sw2ld0/CuyMan/releases/latest/download/appcast.xml`.
+
+El actualizador funciona en el proceso nativo. La interfaz web local solo puede consultar o modificar la preferencia y solicitar la comprobación. La ubicación de descarga la determina el catálogo firmado.

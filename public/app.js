@@ -29,7 +29,7 @@ function saveDraft(tab) {
     h.value=''
     h.enabled=false
   }
-  requests.put(r.id,{r,group:tab.group,field:tab.field})
+  tab.draftFailed=!requests.put(r.id,{r,group:tab.group,field:tab.field})
 }
 function pasteCurl(initial='') {
   curlDialog({dialog,initial,accept(r){
@@ -38,6 +38,15 @@ function pasteCurl(initial='') {
     changed()
   }})
 }
+const nativeUpdates=window.webkit?.messageHandlers?.cuymanUpdates
+async function loadUpdatePreference() {
+  const toggle=$('#autoUpdates')
+  if (!toggle) return
+  try {
+    toggle.checked=await nativeUpdates.postMessage('status')
+    toggle.disabled=false
+  } catch { $('#updateResult').textContent='No se pudo consultar la preferencia de macOS.' }
+}
 async function checkUpdates() {
   const result=$('#updateResult')
   if (!result) return
@@ -45,6 +54,11 @@ async function checkUpdates() {
   button.disabled=true
   result.textContent='Consultando la última versión en GitHub…'
   try {
+    if (nativeUpdates) {
+      await nativeUpdates.postMessage('check')
+      result.textContent=''
+      return
+    }
     const res=await fetch('/updates',{method:'POST',headers:{'Content-Type':'application/json','X-CuyMan':$('meta[name=cuyman]').content},body:'{}'})
     const data=await res.json()
     if (!res.ok) throw new Error(data.error)
@@ -580,12 +594,20 @@ const actions = {
   responseTab: id => { responseView = id; renderResponse() },
   keys: () => dialog('Atajos de teclado', `<p>Usa ⌘ en Mac o Ctrl en Windows y Linux.</p>${[['Enviar o cancelar','Enter'],['Guardar solicitud','S'],['Buscar solicitudes','K'],['Nueva solicitud','O']].map(([name, k]) =>
     `<div class="shortcut">${name}<kbd>⌘ + ${k}</kbd></div>`).join('')}`),
-  settings: () => dialog('Preferencias', `<label>Tiempo de espera en segundos<input id="timeout" type="number" min="1" max="120" required value="${db.timeout}"></label>
+  settings: () => {
+    dialog('Preferencias', `<label>Tiempo de espera en segundos<input id="timeout" type="number" min="1" max="120" required value="${db.timeout}"></label>
+    ${nativeUpdates?`<label class="updateChoice"><input type="checkbox" id="autoUpdates" disabled>Buscar actualizaciones al abrir CuyMan</label>
+    <p>Cuando haya una versión nueva, podrás instalarla y reiniciar desde aquí.</p>`:''}
     <button type="button" class="outline" data-act="updates">Buscar actualizaciones</button><p id="updateResult" role="status"></p>
-    <p>CuyMan 0.13.0 · Código abierto bajo licencia MIT. Las colecciones y entornos se guardan en este navegador. El historial se borra al recargar.</p>`, 'Guardar', () => {
-    db.timeout = $('#timeout').valueAsNumber
-    persist()
-  })
+    <p>CuyMan 0.14.0 · Código abierto bajo licencia MIT. Las colecciones y entornos se guardan en este navegador. El historial se borra al recargar.</p>`, 'Guardar', () => {
+      db.timeout = $('#timeout').valueAsNumber
+      const toggle=$('#autoUpdates')
+      if (toggle && !toggle.disabled) nativeUpdates.postMessage(toggle.checked?'enable':'disable')
+        .catch(()=>notify('No se guardó la preferencia de actualizaciones.'))
+      persist()
+    })
+    loadUpdatePreference()
+  }
 }
 document.addEventListener('click', event => {
   const b = event.target.closest('button[data-act]')
@@ -650,7 +672,15 @@ if (recovered.length) {
   render()
   notify('Borradores recuperados. Revisa las credenciales, archivos y scripts antes de enviar.')
 }
-setupFlows({db, dialog, notify, esc, icon, variables, environment, unpack})
+const flowRestartWarning=setupFlows({db, dialog, notify, esc, icon, variables, environment, unpack})
+window.cuymanRestartWarning=()=>{
+  const warnings=[flowRestartWarning()]
+  if (tabs.some(t=>t.controller)) warnings.push('Se interrumpirán las solicitudes en curso.')
+  if (tabs.some(t=>t.dirty && t.draftFailed)) warnings.push('Hay solicitudes sin guardar.')
+  if (tabs.some(t=>t.r.parts?.some(p=>p.files?.length))) warnings.push('Tendrás que volver a seleccionar los archivos.')
+  if (modal.open && !$('#updateResult')) warnings.push('Se cerrará el diálogo abierto y se perderán sus cambios pendientes.')
+  return warnings.filter(Boolean).join(' ')
+}
 const editorMode = new URLSearchParams(location.search).has('editor')
 if (editorMode) $('[data-act=vscode]').hidden = true
 const selection = new URLSearchParams(location.hash.slice(1)).get('url')
