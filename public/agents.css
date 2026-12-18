@@ -1,0 +1,32 @@
+#modal:has(#agentHub) {width:min(960px,95vw)}
+.agentNav {display:flex;gap:6px;flex-wrap:wrap;border-bottom:1px solid var(--line);padding-bottom:12px}
+.agentNav .chosen {background:var(--tint);color:var(--purple)}
+#agentHub .agSelect {flex:2.6}
+#agentHub .toolLine {align-items:end}
+.agGraph {background:radial-gradient(var(--border) 1px,transparent 1px) 0 0/18px 18px,var(--side);border-radius:12px;border:1px solid var(--line);
+  display:grid;grid-template-columns:minmax(0,1fr) minmax(0,.88fr) minmax(0,1fr);align-items:center;gap:32px;padding:20px;min-height:230px}
+.agBranch,.agFocus,.agSkills>div {display:grid;gap:9px;overflow-wrap:anywhere;min-width:0}
+.agBranch {max-height:38dvh;overflow:auto;grid-template-columns:minmax(0,1fr);font-size:12px;color:var(--mid)}
+.agBranch button,.agSkills>div {text-align:left;display:grid;grid-template-columns:minmax(0,1fr);gap:4px;white-space:normal;
+  border:1px solid var(--border);background:var(--bg);border-radius:9px;color:var(--ink)}
+.agBranch button:hover {background:var(--tint);border-color:var(--accent)}
+.agBranch span,.agFocus,.agSkills b {color:var(--purple);font-size:12px}
+.agFocus {position:relative;padding:15px;background:var(--bg);border-radius:10px;border:1px solid var(--accent);box-shadow:0 0 0 3px var(--tint)}
+.agFocus strong {color:var(--ink);font-size:15px}
+.agFocus:before,.agFocus:after {content:'→';position:absolute;top:calc(50% - 15px);font:22px var(--mono)}
+.agFocus:before {left:-24px}
+.agFocus:after {right:-24px}
+.agPair,.agSkills {display:grid;gap:14px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.agPair textarea {height:145px;resize:vertical;font-weight:400}
+.agSkills {grid-template-columns:repeat(3,minmax(0,1fr))}
+.agSkills>div {padding:16px;align-content:start}
+#agReport {max-height:30dvh;overflow:auto}
+#agReport strong {display:block;font-size:13px;padding:9px 0;color:var(--purple)}
+@media(max-width:1180px){header>button span{display:none}}
+@media(max-width:650px){
+  .agGraph,.agSkills,.agPair {grid-template-columns:minmax(0,1fr)}
+  .agFocus:before,.agFocus:after {content:'↓';left:50%;top:-30px}
+  .agFocus:after {top:100%}
+  .agBranch {max-height:22dvh}
+  #agentHub .toolLine {display:grid;grid-template-columns:minmax(0,1fr)}
+}

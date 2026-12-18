@@ -8,7 +8,7 @@ xcrun swiftc -swift-version 6 -module-cache-path "$PWD/.build/modules" macos/Smo
 cd "$contents/Resources/app"
 "$contents/MacOS/node" --input-type=module -e '
 import {createServer} from "./server.js"
-const server=createServer({workflowOptions:{dir:process.argv[1]}})
+const server=createServer({agentHome:process.argv[1],workflowOptions:{dir:process.argv[1]}})
 server.listen(0,"127.0.0.1",()=>console.log("http://127.0.0.1:"+server.address().port))
 ' "$tmp" > "$tmp/origin" &
 child=$!

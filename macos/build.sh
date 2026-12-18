@@ -48,7 +48,8 @@ done
 lipo -create "$work/CuyMan-arm64" "$work/CuyMan-x86_64" -output "$bin/CuyMan"
 npm run vsix
 cp dist/CuyMan.vsix "$client/dist/"
-cp LICENSE package.json package-lock.json macos/desktop.mjs background.js cli.js client.js demo.js http.js mcp.js \
+cp -R skills "$client/"
+cp agent-tools.js agent-access.js LICENSE package.json package-lock.json macos/desktop.mjs background.js cli.js client.js demo.js http.js mcp.js \
    retry-queue.js scheduler.js script-http.js script-worker.js scripts.js server.js openapi.js vault.js mock.js debug.js flow-share.js flow-client.js updates.js vscode.js flow-control.js workflows.js "$client/"
 mkdir "$client/public" "$client/ejemplos"
 cp public/*.js public/*.css public/index.html public/icon.png "$client/public/"

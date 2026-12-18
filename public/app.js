@@ -1,3 +1,4 @@
+import {agentsDialog} from './agents.js'
 import {authorize,vaultDialog,compareDialog,mockDialog,toolRequest} from './tools.js'
 import { activeScripts, scriptInput, applyScript, assign } from './runner.js'
 import {curlDialog} from './curl-import.js'
@@ -601,6 +602,16 @@ function detach(ids) {
   render()
 }
 const actions = {
+  agents:()=>agentsDialog({db,dialog,esc,notify,flows,active,accept(c){
+    db.collections.push(c)
+    if (!persist()) {db.collections.pop();return}
+    modal.close()
+    $('#showHttp').click()
+    side='Colecciones'
+    $('#filter').value=''
+    openTab(c.items[0],c.id)
+    notify('Colección creada. Revisa los parámetros antes de enviar.')
+  }}),
   openapi:()=>actions.postman(),
   mock:()=>mockDialog({dialog,notify,copy,unpack,openFlow:flows.mockFlow,use:r=>{$('#showHttp').click();openTab(r)}}).catch(e=>notify(e.message)),
   compare:compareActive,
@@ -681,7 +692,7 @@ const actions = {
     ${nativeUpdates?`<label class="updateChoice"><input type="checkbox" id="autoUpdates" disabled>Buscar actualizaciones al abrir CuyMan</label>
     <p>Cuando haya una versión nueva, podrás instalarla y reiniciar desde aquí.</p>`:''}
     <button type="button" class="outline" data-act="updates">Buscar actualizaciones</button><p id="updateResult" role="status"></p>
-    <p>CuyMan 0.23.0 · Código abierto bajo licencia MIT. Las colecciones y entornos se guardan en este navegador. El historial se borra al recargar.</p>`, 'Guardar', () => {
+    <p>CuyMan 0.24.0 · Código abierto bajo licencia MIT. Las colecciones y entornos se guardan en este navegador. El historial se borra al recargar.</p>`, 'Guardar', () => {
       db.timeout = $('#timeout').valueAsNumber
       const toggle=$('#autoUpdates')
       if (toggle && !toggle.disabled) nativeUpdates.postMessage(toggle.checked?'enable':'disable')

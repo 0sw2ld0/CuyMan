@@ -1218,5 +1218,10 @@ export function setupFlows({db,dialog,notify,esc,icon,environment,unpack,downloa
       }
     } catch(e) {notify(e.message)}
   }
-  return {restartWarning,share,importFlow,reviewFlow,mockFlow}
+  async function catalog() {
+    const data=await api('list')
+    saved=data.flows
+    return choices()
+  }
+  return {restartWarning,share,importFlow,reviewFlow,mockFlow,catalog}
 }

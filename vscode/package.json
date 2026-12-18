@@ -3,7 +3,7 @@
   "displayName": "CuyMan",
   "icon": "app/public/icon.png",
   "publisher": "cuycoders",
-  "version": "0.23.0",
+  "version": "0.24.0",
   "description": "Cliente HTTP local con scripts, colecciones Postman y formularios multipart.",
   "license": "MIT",
   "repository": { "type": "git", "url": "https://github.com/0sw2ld0/CuyMan.git" },

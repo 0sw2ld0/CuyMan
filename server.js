@@ -1,3 +1,4 @@
+import {agentTools} from './agent-tools.js'
 import http from 'node:http'
 import {debuggerSession} from './debug.js'
 import {mockServer} from './mock.js'
@@ -17,6 +18,7 @@ export { send } from './http.js'
 
 const MiB = 1024 * 1024
 const assets = new Map(Object.entries({
+  'agents.js':'text/javascript','discovery.js':'text/javascript','context.js':'text/javascript','agents.css':'text/css',
    'tools.js':'text/javascript','tools.css':'text/css','diff.js':'text/javascript',
   'index.html': 'text/html', 'app.js': 'text/javascript', 'model.js': 'text/javascript',
   'icons.js': 'text/javascript', 'style.css': 'text/css', 'icon.png': 'image/png',
@@ -25,7 +27,7 @@ const assets = new Map(Object.entries({
   'retry-editor.js':'text/javascript', 'retry-bulk.js':'text/javascript'
 }))
 
-export function createServer({ embedKey, workflowOptions, vault, syncVSCode=false, extensions=extensionManager() } = {}) {
+export function createServer({ embedKey, agentHome, workflowOptions, vault, syncVSCode=false, extensions=extensionManager() } = {}) {
   const debug=debuggerSession(), mock=mockServer()
   let extensionUpdate
   const token = randomBytes(32).toString('hex')
@@ -47,10 +49,15 @@ export function createServer({ embedKey, workflowOptions, vault, syncVSCode=fals
         return reply(403, { error: 'Origen inválido' })
       }
       const url = new URL(req.url, origin)
-      if (['/mock','/debug','/openapi','/send','/scripts','/install-vscode','/vscode-status','/flows','/updates'].includes(url.pathname) && req.method === 'POST') {
+      if (['/agents','/mock','/debug','/openapi','/send','/scripts','/install-vscode','/vscode-status','/flows','/updates'].includes(url.pathname) && req.method === 'POST') {
         const binary = url.pathname === '/send' && req.headers['content-type'] === 'application/octet-stream'
         if (req.headers.origin !== origin || req.headers['x-cuyman'] !== token || (!binary && req.headers['content-type'] !== 'application/json')) {
           return reply(403, { error: 'Sesión inválida. Recarga CuyMan.' })
+        }
+        if (url.pathname==='/agents') {
+          if (req.headers['sec-fetch-site']!=='same-origin') return reply(403,{error:'Abre Agentes desde CuyMan.'})
+          const cmd=JSON.parse(await readBody(req,8192))
+          return reply(200,await agentTools(cmd,agentHome))
         }
         if (url.pathname==='/openapi') {
           const {text}=JSON.parse(await readBody(req,12*MiB))

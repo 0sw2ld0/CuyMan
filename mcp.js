@@ -1,3 +1,5 @@
+import { agentSession } from './agent-access.js'
+import { contextGraph,impact,shape } from './public/context.js'
 import { describeFlow,flowSuffix,getFlow,listFlows,prepareFlow,runFlow } from './flow-client.js'
 import { activeScripts } from './public/runner.js'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
@@ -59,14 +61,15 @@ async function loadFile(dir,name) {
   } finally { await handle.close() }
 }
 
-export async function startMcp(directory = defaultDir,allowScripts = false,{port,allowBash=false}={}) {
+export async function startMcp(directory = defaultDir,allowScripts = false,{port,allowBash=false,agent='default',required=false}={}) {
   const dir = await realpath(directory)
   const server = new McpServer({name:'cuyman',version:pkg.version})
+  const guarded=(tool,options,executable,work)=>agentSession({agent,required,environment:options.environment,tool,executable},work)
   async function run(collection,options,signal,scripts) {
     const env = options.environment && await loadFile(dir,options.environment)
     const results = []
     let remaining = 128 * 1024
-    const ok = await runCollection(collection,{
+    const ok = await guarded(options.collection?'run':'request',options,!!scripts,()=>runCollection(collection,{
       vars:options.variables,env,signal,scripts,timeout:options.timeout,failFast:options.failFast
     }, report=>{
       const item = asJSON(report)
@@ -76,7 +79,7 @@ export async function startMcp(directory = defaultDir,allowScripts = false,{port
         remaining -= item.body.length
       }
       results.push(item)
-    })
+    }))
     return result({ok,results},!ok)
   }
 
@@ -111,8 +114,28 @@ export async function startMcp(directory = defaultDir,allowScripts = false,{port
     if (flow.nodes.some(n=>n.type==='bash') && (!allowBash || !options.bash)) {
       throw new Error('Para flujos con Bash se requiere --allow-bash en el servidor y bash=true en la llamada.')
     }
-    const report=await runFlow(flow,{allowBash:allowBash && options.bash,includeOutput:options.includeOutput,signal})
+    const report=await guarded('run_flow',options,flow.nodes.some(n=>n.type==='bash'),()=>
+      runFlow(flow,{allowBash:allowBash && options.bash,includeOutput:options.includeOutput,signal}))
     return result(report,!report.ok)
+  })
+  const graphInput={collection:collectionName.optional(),flow:z.string().optional()}
+  async function graph(options) {
+    if (!options.collection && !options.flow) throw Error('Elige una colección o un flujo del catálogo.')
+    const collections=options.collection?[select(await loadFile(dir,options.collection)).collection]:[]
+    const flows=options.flow?[await getFlow(options.flow,port,file=>loadFile(dir,file))]:[]
+    return contextGraph(collections,flows)
+  }
+  server.registerTool('cuyman_context',{
+    description:'Relaciona solicitudes, variables, dependencias JSON y pasos de una colección o flujo. No ejecuta código ni devuelve valores de variables.',
+    inputSchema:graphInput,annotations:readOnly
+  },async options=>result(await graph(options)))
+  server.registerTool('cuyman_impact',{
+    description:'Compara dos muestras JSON en texto y busca posibles consumidores afectados. Usa el ID del nodo de cuyman_context y el mismo catálogo.',
+    inputSchema:{...graphInput,source:z.string(),before:z.string().max(500000),after:z.string().max(500000)},annotations:readOnly
+  },async options=>{
+    const data=await graph(options)
+    const parse=text=>{try{return shape(JSON.parse(text))}catch{throw Error('Revisa las muestras JSON.')}}
+    return result(impact(data,options.source,parse(options.before),parse(options.after)))
   })
   server.registerTool('cuyman_describe',{
     description:'Lista nombres, métodos y número de scripts de una colección. No ejecuta solicitudes.',

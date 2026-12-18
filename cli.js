@@ -19,7 +19,8 @@ const usage = `CuyMan · Cliente HTTP, flujos y colecciones Postman
   cuyman export [MÉTODO] URL [opciones] > colección.postman_collection.json
   cuyman serve [--port 4177] [--open]
   cuyman background install|status|uninstall
-  cuyman mcp [--dir directorio] [--allow-scripts] [--saved-flows] [--allow-bash]
+  cuyman discover carpeta [--base-url URL] > colección.postman_collection.json
+  cuyman mcp [--agent nombre] [--require-policy] [--dir directorio] [--allow-scripts] [--saved-flows] [--allow-bash]
 
   -X, --method MÉTODO      Método HTTP
   -H, --header "K: V"      Cabecera, se puede repetir
@@ -49,7 +50,7 @@ const options = {
   method:{...str,short:'X'},header:{...many,short:'H'}, data:{...str,short:'d'}, form:{...many,short:'F'},
   env:{...str,short:'e'},var:many,request:{...str,short:'r'}, pre:str,test:str,scripts:bool,
   'skip-scripts':bool,timeout:str,'fail-fast':bool,include:{...bool,short:'i'},json:bool,
-  port:str,open:bool,help:{...bool,short:'h'},version:{...bool,short:'v'},dir:str,'allow-scripts':bool,
+  'base-url':str,agent:str,'require-policy':bool,port:str,open:bool,help:{...bool,short:'h'},version:{...bool,short:'v'},dir:str,'allow-scripts':bool,
   'allow-bash':bool,'saved-flows':bool,outputs:bool
 }
 const clean = value => stripVTControlCharacters(String(value)).replace(/[\x00-\x1f\x7f]/g,' ')
@@ -158,6 +159,14 @@ async function main() {
   const {values:v,positionals:args} = parseArgs({options,allowPositionals:true})
   if (v.version) return console.log((await load(new URL('package.json',import.meta.url))).version)
   if (v.help || !args.length || args[0] === 'help') return console.log(usage)
+  if (args[0]!=='mcp' && (v.agent!==undefined || v['require-policy'])) throw Error('Las opciones de agente requieren el comando mcp.')
+  if (args[0]==='discover') {
+    if (args.length!==2) throw Error('Uso: cuyman discover carpeta [--base-url URL]')
+    const {scanProject}=await import('./agent-tools.js')
+    const {collection,warnings}=await scanProject(args[1],v['base-url']??'http://127.0.0.1:8080')
+    for (const warning of warnings) console.error(stripVTControlCharacters(warning))
+    return json(collection)
+  }
   const command = ['serve','mcp','list','run','export','request','background','flow'].includes(args[0]) ? args.shift() : 'request'
   if (command==='flow') return flowCommand(args,v)
   if (['list','run'].includes(command) && args[0]?.endsWith(flowSuffix)) {
@@ -173,6 +182,7 @@ async function main() {
     const {startMcp} = await import('./mcp.js')
     if (v.port && !v['saved-flows']) throw new Error('Para elegir el puerto de flujos usa --saved-flows.')
     return startMcp(v.dir,!!v['allow-scripts'],{
+      agent:v.agent,required:!!v['require-policy'],
       port:v['saved-flows']?flowPort(v.port):undefined, allowBash:!!v['allow-bash']
     })
   }

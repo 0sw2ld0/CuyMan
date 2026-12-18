@@ -16,7 +16,10 @@ entries = {}
 for name in ['extension.cjs', 'package.json', 'README.md']:
     entries['extension/' + name] = root / 'vscode' / name
 entries['extension/LICENSE.txt'] = root / 'LICENSE'
-for name in ['package.json', 'server.js', 'openapi.js', 'mock.js', 'debug.js', 'public/tools.js', 'public/tools.css','public/diff.js','flow-share.js', 'updates.js', 'public/curl-import.js', 'public/flow-edit.js', 'http.js', 'script-http.js', 'demo.js', 'scripts.js', 'script-worker.js', 'vscode.js',
+for skill in (root / 'skills').glob('cuyman-*/SKILL.md'):
+    entries['extension/app/' + skill.relative_to(root).as_posix()] = skill
+for name in ['agent-access.js','agent-tools.js','public/agents.js','public/context.js','public/discovery.js','public/agents.css',
+             'package.json', 'server.js', 'openapi.js', 'mock.js', 'debug.js', 'public/tools.js', 'public/tools.css','public/diff.js','flow-share.js', 'updates.js', 'public/curl-import.js', 'public/flow-edit.js', 'http.js', 'script-http.js', 'demo.js', 'scripts.js', 'script-worker.js', 'vscode.js',
              'workflows.js', 'flow-control.js', 'retry-queue.js', 'scheduler.js', 'client.js', 'public/flow-guides.js', 'public/flows.js', 'public/flows.css', 'public/flow-vars.js', 'public/flow-json.js', 'public/flow-view.js',
              'public/retry-editor.js', 'public/retry-bulk.js',
              'public/app.js', 'public/runner.js', 'public/transport.js', 'public/model.js', 'public/icons.js',

@@ -1,3 +1,4 @@
+import {agentSend} from './agent-access.js'
 import http from 'node:http'
 import https from 'node:https'
 import { methods } from './public/model.js'
@@ -17,7 +18,11 @@ export async function readBody(stream, limit) {
 }
 
 // Una sola petición. No reenviar credenciales ni cuerpos a una redirección.
-export async function send({ method, url, headers, body, timeout, vault }, signal, limit = 8 * MiB) {
+export async function send(payload,signal,limit) {
+  return agentSend(payload,p=>sendHttp(p,signal,limit))
+}
+
+async function sendHttp({ method, url, headers, body, timeout, vault }, signal, limit = 8 * MiB) {
   if (vault) throw Error('Usa el Llavero desde la app de CuyMan para Mac.')
   const target = new URL(url)
   if (!['http:', 'https:'].includes(target.protocol) || target.username || target.password) {

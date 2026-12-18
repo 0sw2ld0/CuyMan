@@ -407,6 +407,50 @@ Para un flujo guardado, usa su ID o su nombre exacto si es único. Por ejemplo, 
 - `--json` incluye estado, tiempos y resultados por paso. Si hay más de 500 registros conserva los 250 primeros y los 250 últimos. `--outputs` agrega cuerpos HTTP y salida estándar de Bash cuando el paso permite registrarlos. Puede incluir datos sensibles y se limita a 131 072 caracteres en total.
 - Si alguna rama contiene Bash, revisa los comandos en el archivo o en el editor antes de añadir `--allow-bash`. La opción `--scripts` para Postman es independiente.
 
+## Agentes y servicios
+
+Abre **Agentes** en la barra superior. Las cinco herramientas funcionan localmente con código propio y sin paquetes de Postman. No es necesario tener un modelo de IA para usar el mapa, el análisis ni el generador.
+
+### Mapa e impacto
+
+1. En **Mapa**, selecciona una colección, una variable o un paso. Las tarjetas de la izquierda muestran entradas y las de la derecha, consumidores y salidas. Pulsa una tarjeta para recorrer el mapa. Se incluyen solicitudes guardadas y flujos locales con los borradores del canvas.
+2. Selecciona una solicitud HTTP y pulsa **Ver impacto**. Pega una muestra anterior, por ejemplo `{"usuario":{"id":1}}`, y una nueva como `{"usuario":{"id":"1"}}`. Pulsa **Analizar impacto**. Si tienes la respuesta abierta en la pestaña de la solicitud guardada, puedes aprovecharla como muestra.
+3. **Guardar estructura** conserva las rutas y los tipos solo durante la sesión. Vuelve a enviar la petición y compara la nueva respuesta con la estructura guardada. **Olvidar estructura** la elimina.
+
+El análisis estima efectos posibles. Usa conexiones, condiciones JSON, recorridos de listas, referencias a variables y lecturas sencillas en scripts como `pm.response.json().usuario.id`. Informa de ausencias y cambios de tipo y separa las referencias directas de los pasos posteriores. Agrupa las claves de todas las filas de un array. Una lista vacía puede sugerir ausencias y una clave ausente en una sola fila puede pasar inadvertida. Las coincidencias por nombre de variable o método y URL sin parámetros son aproximadas. El análisis estático no puede seguir todas las expresiones JavaScript ni verificar un contrato completo.
+
+### Crear una colección desde código
+
+En **Desde código** elige una carpeta o archivos. Revisa la lista con archivo y línea, desmarca lo que quieras excluir y configura la URL base. **Crear colección** guarda las solicitudes sin enviarlas. También puedes generar un JSON importable desde la terminal.
+
+```sh
+cuyman discover ./src --base-url http://127.0.0.1:8080 > servicios.postman_collection.json
+```
+
+Se buscan rutas literales de controladores Spring Boot (Java y Kotlin), NestJS, Express y FastAPI. Por ejemplo, `@GetMapping("/usuarios/{id}")` genera `GET {{servicioUrl}}/usuarios/:id` y un parámetro de ruta con valor de ejemplo `{{ruta_id}}`. Comprueba prefijos globales, montajes entre archivos, rutas calculadas, cuerpos y autenticación. Las variables de entorno tienen prioridad sobre las de la colección. El analizador no ejecuta el proyecto. El límite es de 1000 archivos, 512 KB por archivo y 10 MB en total.
+
+### Instalar habilidades
+
+**Skills** instala [cuyman-discover](skills/cuyman-discover/SKILL.md), [cuyman-impact](skills/cuyman-impact/SKILL.md) y [cuyman-verify](skills/cuyman-verify/SKILL.md) en `~/.codex/skills`, `~/.claude/skills` o `~/.agents/skills` según tu elección. Se conservan los archivos existentes que difieran. Abre una sesión nueva del agente. La instalación no modifica su configuración de MCP ni instala la CLI.
+
+### Permisos MCP
+
+Conecta cada cliente a su propio proceso y elige su nombre al iniciarlo. El argumento `--require-policy` bloquea los envíos incluso si todavía no existe un archivo de permisos.
+
+```sh
+cuyman mcp --agent qa --require-policy --dir ./ejemplos
+```
+
+1. Abre **Permisos MCP**. Para probar la API local, indica el agente `qa`, método `GET`, URL `http://127.0.0.1:4177/api/usuarios/1`, entorno vacío y 15 minutos. Pulsa **Activar y conceder**.
+2. En ese cliente usa `cuyman_request` con `{"url":"http://127.0.0.1:4177/api/usuarios/1"}`. Comprueba la auditoría y pulsa **Revocar**. La próxima petición quedará bloqueada. Si usas un archivo de entorno, indica su nombre exacto en el permiso y en la llamada.
+3. **Bloquear todo** revoca todos los permisos tras la confirmación. Los cambios se aplican a nuevos envíos, incluidos pasos y reintentos. No cancelan operaciones ya enviadas.
+
+Los servidores sin `--require-policy` conservan el comportamiento anterior hasta que concedas el primer permiso o bloquees todo. Desde ese momento el modo protegido se aplica a los servidores MCP de esta versión del mismo usuario. Reinicia los procesos de versiones anteriores. El modo protegido bloquea scripts y Bash, exige una coincidencia de agente, archivo de entorno, método y URL exacta sin parámetros de consulta ni fragmentos, y permite de 1 a 1440 minutos. Solo acepta HTTPS o HTTP de bucle local y cabeceras de entrada `Accept`, `Accept-Language` y `Content-Type`. Las operaciones de lectura del catálogo siguen disponibles.
+
+Para usar una credencial Bearer, configura por separado la variable de proceso `CUYMAN_AGENT_TOKEN_LECTURA` en el servidor MCP y escribe solo el alias `LECTURA` al conceder acceso a un servicio de confianza. El servidor inyecta el token al enviar. Por precaución, en ese modo descarta el cuerpo y las cabeceras de respuesta, incluso para los pasos posteriores. Usa credenciales de alcance mínimo y evita compartir el entorno del servidor con otros procesos.
+
+La política y la auditoría residen en `~/.cuyman/agents`. El registro contiene fechas, identificadores, decisiones, origen, método, estado y tiempos, sin cuerpos ni tokens. La interfaz muestra hasta 60 eventos recientes. El nombre del agente identifica la configuración del proceso. No autentica a usuarios del sistema operativo. La política se limita al transporte MCP y no restringe la app interactiva, el cron, la CLI directa ni otras herramientas con acceso a la máquina.
+
 ## MCP para Codex y otros clientes
 
 `cuyman mcp` inicia un servidor local por entrada y salida estándar. Lee los JSON de `ejemplos` por defecto. Para registrar solo el catálogo de ejemplos en Codex, desde la raíz del proyecto y tras revisar sus scripts, ejecuta lo siguiente.
@@ -421,6 +465,8 @@ Para otros clientes usa el ejecutable `node` y los argumentos `["/ruta/CuyMan/cl
 | Herramienta | Función |
 | --- | --- |
 | `cuyman_list` | Lista colecciones, entornos y archivos de flujo disponibles |
+| `cuyman_context` | Devuelve nodos y relaciones de una colección, un flujo o ambos sin ejecutarlos |
+| `cuyman_impact` | Recibe las mismas fuentes, un ID `source` del mapa y muestras de texto JSON `before` y `after` |
 | `cuyman_describe` | Muestra nombres, métodos y número de scripts |
 | `cuyman_request` | Envía una petición con cabeceras, variables y cuerpo o formulario |
 | `cuyman_run` | Ejecuta una solicitud por nombre o la colección en orden |
