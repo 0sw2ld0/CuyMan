@@ -74,7 +74,7 @@ export function describeFlow(flow) {
     name:flow.name,entry:flow.entry,timeout:flow.timeout,hasBash:flow.nodes.some(n=>n.type==='bash'),
     missing:[...new Set([...plan.values()].flatMap(p=>p.missing.map(m=>m.key)))],
     steps:flow.nodes.map(n=>({
-      id:n.id,name:n.name,type:n.type,method:n.method,success:n.success||null,error:n.error||null,
+      id:n.id,name:n.name,type:n.type,method:n.method,mode:n.mode,rule:n.rule,join:n.join,policy:n.policy,success:n.success||null,error:n.error||null,
       variables:plan.get(n.id).needs.map(v=>({key:v.key,from:v.binding?.from,automatic:v.automatic,ready:v.ready})),
       loop:n.forEach?{from:n.forEach.from,concurrency:n.forEach.concurrency??1,retries:n.forEach.retries??0}:undefined
     }))
@@ -84,6 +84,8 @@ export function describeFlow(flow) {
 function reason(state,info,node) {
   if (state==='skipped') return 'Lista vacía'
   if (!['error','retrying'].includes(state)) return
+  if (node.type==='condition') return info.details?.error
+  if (node.type==='join') return 'No se cumplió el criterio de unión'
   if (info.slow && node.slowAsError) return 'Umbral de tiempo superado'
   if (info.output==='Tiempo de espera agotado.') return info.output
   if (info.status===-1) return info.details?.error?.startsWith('No se pudo leer')?info.details.error:'Error de conexión o de ejecución'
@@ -95,7 +97,7 @@ export async function runFlow(flow,{allowBash=false,includeOutput=false,signal=n
     throw new Error('El flujo contiene Bash. Revisa todas las ramas y habilita --allow-bash para ejecutarlo.')
   }
   const start=performance.now(), results=[]
-  const counts={success:0,error:0,retrying:0,skipped:0,cancelled:0}
+  const counts={success:0,recovered:0,error:0,retrying:0,skipped:0,cancelled:0}
   let remaining=128*1024,omitted=0
   function emit(state,n,info) {
     if (state==='start') return

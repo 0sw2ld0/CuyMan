@@ -130,7 +130,23 @@ Task { @MainActor in
         $('#modal .primary').click()
         check($('#wfPick').options.length===2 && !$('#wfDirty').hidden,'Falta el borrador independiente')
         check($('#wfInfo').textContent.includes('Ejecución manual'),'Se activó el horario')
-        return 'WebKit · mock, comparación, OpenAPI, depuración · HTTP 200 · zoom, borradores, cURL, arrastre negativo, conexiones y flujo manual compartido'
+        $('#wfCondition').click()
+        $('[data-condition=refresh]').click()
+        check($('[data-prop=tokenPath]').value==='access_token' && $('#wfCopy'),'No se puede configurar la renovación')
+        $('#wfUndo').click()
+        $('#wfParallel').click()
+        check($('.wfNode[data-kind=join]') && $('#wfLines > path.parallel'),'No se insertó el bloque paralelo')
+        $('#wfUndo').click()
+        for (const id of ['condition','parallel','refresh','combined']) {
+          $('#wfGuides').click()
+          $('[data-guide='+id+']').click()
+          check($('#wfInfo').textContent.includes('manual'),'Ejemplo programado por error')
+          $('#wfRun').click()
+          await until(()=>$('#wfEvents button strong.success') && $('#wfRun').textContent.includes('Ejecutar'),'No terminó '+id+' '+$('#wfEvents').textContent)
+          check(!$('#wfEvents strong.error'),'Falló el ejemplo '+id)
+          if (['refresh','combined'].includes(id)) check($('#wfEvents strong.recovered'),'Falta Recuperado')
+        }
+        return 'WebKit · cuatro guías, paralelo, 401, mock, comparación, OpenAPI, depuración · HTTP 200 · zoom, borradores, cURL, arrastre negativo, conexiones y flujo manual compartido'
         """, arguments: [:], in: nil, contentWorld: .page)
         print(result as? String ?? "OK")
         exit(0)

@@ -110,6 +110,33 @@ Los borradores se guardan sin cifrar en el almacenamiento local del cliente. Evi
 
 Abre **Flujos** para ver el ejemplo **Monitor de API**. Consulta el servicio local de UUID y conecta el resultado con dos tareas Bash. El ejemplo se abre sin programación activa. Usa **Nuevo** para empezar con un solo comando Bash.
 
+### Condiciones, recuperación y ramas paralelas
+
+Abre **Flujos → Ejemplos**. Cada guía crea una copia editable, sin cron ni notificaciones de macOS. Pulsa **Ejecutar** para probarla con la API local de la app. Elige **Depurar** para avanzar paso a paso.
+
+| Guía | Qué observar |
+| --- | --- |
+| Decidir con un campo JSON | Cambia la comparación de `activo` de `true` a `false` para probar la otra salida. |
+| Recuperar una petición con 401 | El historial muestra el 401, la renovación y la petición original como **Recuperado**. |
+| Consultar dos servicios a la vez | Abre el JSON de Eco para ver los campos de las dos respuestas. |
+| Combinar paralelo, 401 y condición | La rama A renueva su sesión. La unión espera a B y después una condición evalúa `A.ok`. |
+
+Para añadir una decisión, selecciona un paso y pulsa **+ Condición**. Elige **Decidir por código o JSON** para insertar la condición en la salida verde. También puedes arrastrar una salida a un espacio libre y elegir **Condición**. Puedes comparar un código HTTP, un intervalo inclusivo como `500-599`, un tiempo de espera agotado o el valor de una ruta JSON como `datos.0.activo`. Si falta el campo se sigue **No**. Una decisión por sí sola conserva los fallos que ya ocurrieron.
+
+Para recuperar una sesión, selecciona el servicio protegido y pulsa **+ Condición → Renovar token en 401**. Configura el servicio de renovación, sus cabeceras y cuerpo, por ejemplo `{"refresh_token":"{{refreshToken}}"}`. Vincula la variable y escribe el campo que devuelve el token, como `access_token` o `data.access_token`. Usa HTTPS para credenciales reales y revisa los destinos de ambos servicios.
+
+- Solo el 401 activa esa renovación. Tras una respuesta 2xx con token, se repite la solicitud original una vez con `Authorization: Bearer …`. El token recibido se usa en memoria para ese intento. La renovación no guarda su cuerpo en el historial ni modifica el entorno.
+- Si el reintento funciona, los siguientes pasos reciben el resultado actualizado de la solicitud original. Si falla, la renovación no devuelve un token válido o el error era otro, se sigue **Otro / fallo**. La recuperación no borra errores de otros pasos.
+- **Reintentar tras un error** permite de uno a cinco reintentos cuando se cumple la regla. La espera se duplica hasta un minuto. Antes de habilitar reintentos, asegúrate de que repetir la operación no duplique pagos u otros cambios.
+
+**+ Paralelo** inserta dos servicios y su **Unión** después del paso seleccionado. Edita A y B y conecta sus rutas a la misma unión. Esta espera a ambas ramas y continúa una sola vez. Elige si deben funcionar las dos o basta una. Los fallos individuales siguen visibles en el historial. Una condición posterior puede evaluar `A.ok`, `B.ok`, `A.status` o `B.status`. El siguiente servicio también puede vincular campos de los servicios iniciales de las dos ramas. Cada bloque admite dos ramas sin anidar otros bloques paralelos. Puedes encadenar bloques después de la unión.
+
+Para la CLI o MCP usa [el ejemplo combinado](ejemplos/Renovar-401.cuyman.flow.json) con el entorno Local y la API de CuyMan 0.19.0 abierta. Si usas un agente de cron anterior, actualízalo con `cuyman background install` antes de guardar estos flujos. Los servicios de ejemplo necesitan que la API local esté disponible.
+
+```sh
+cuyman flow run ejemplos/Renovar-401.cuyman.flow.json --env ejemplos/Local.postman_environment.json --outputs
+```
+
 ### Ejecución manual y flujos compartidos
 
 Puedes ejecutar un flujo bajo demanda sin definir horarios ni instalar el agente de cron. En **Flujos** pulsa **Ejecutar** para guardar y ejecutar una vez desde el inicio. Si contiene Bash, CuyMan pide revisar los comandos. **Ejecutar desde aquí** permite iniciar una rama del borrador. **Programar** es opcional.

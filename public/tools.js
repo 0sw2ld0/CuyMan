@@ -220,7 +220,7 @@ export function debugDialog({dialog,flow,points,redraw}) {
       <div id="debugTrace"></div></div></div></div>`)
   const root=$('#debugBox')
   let session,timer,closed=false,busy=false
-  const labels={running:'Ejecutando',paused:'En pausa',success:'Finalizado',error:'Error',cancelled:'Detenido',skipped:'Omitido',retrying:'Reintentando'}
+  const labels={running:'Ejecutando',paused:'En pausa',success:'Finalizado',error:'Error',cancelled:'Detenido',skipped:'Omitido',recovered:'Recuperado',retrying:'Reintentando'}
   const call=(action,data)=>toolRequest('debug',{action,id:session?.id,pause:session?.pause,points:[...points],...data})
   nodes.forEach((n,i)=>{
     const el=$('#break'+i)

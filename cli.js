@@ -126,7 +126,7 @@ async function flowCommand(args,v) {
     const info=describeFlow(flow)
     if (v.json) return json(info)
     console.log(clean(info.name+' · Inicio '+info.entry))
-    for (const step of info.steps) console.log(clean(`${step.id}  ${step.method || 'Bash'}  ${step.name} · Éxito → ${step.success || 'Fin'} · Error → ${step.error || 'Fin'}`))
+    for (const step of info.steps) console.log(clean(`${step.id}  ${({bash:'Bash',http:step.method,parallel:'Paralelo',join:'Unión',condition:'Condición'})[step.type]}  ${step.name} · ${step.type==='parallel'?'A':step.mode==='route'?'Sí':'Éxito'} → ${step.success || 'Fin'} · ${step.type==='parallel'?'B':step.mode==='route'?'No':'Error'} → ${step.error || 'Fin'}`))
     if (info.missing.length) console.log(clean('Faltan variables · '+info.missing.join(', ')))
     return
   }
@@ -138,7 +138,7 @@ async function flowCommand(args,v) {
     if (v.json) json(report)
     else {
       for (const row of report.results) {
-        console.log(clean([row.state,row.method||'Bash',row.name,row.iteration && row.iteration+'/'+row.total,
+        console.log(clean([row.state,row.type==='http'?row.method:({bash:'Bash',parallel:'Paralelo',join:'Unión',condition:'Condición'})[row.type],row.name,row.iteration && row.iteration+'/'+row.total,
           row.status,row.ms+' ms',row.error].filter(v=>v!==undefined && v!==null).join('  ')))
         if (row.output!==undefined) json(row.output)
       }

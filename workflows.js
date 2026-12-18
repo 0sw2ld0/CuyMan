@@ -6,13 +6,15 @@ import { join } from 'node:path'
 import { Cron } from 'croner'
 import { setTimeout as wait } from 'node:timers/promises'
 import { retryQueue, redact } from './retry-queue.js'
-import { methods } from './public/model.js'
+import { recovery, validateControls, matches, field } from './flow-control.js'
+import { send } from './http.js'
+import { methods, prepare } from './public/model.js'
 import { downstream, dependencies, resolveInputs, readList, defaultLoopLimit, loopConcurrency, retryPolicy, loopField, sensitive } from './public/flow-vars.js'
-import { single, runCollection } from './client.js'
+import { single } from './client.js'
 
 const preview = value => String(value ?? '').slice(0,8192)
 const validId = id => typeof id === 'string' && /^[a-zA-Z0-9_-]{1,80}$/.test(id)
-const states = {start:'Inicio',success:'Finalizado',error:'Finalizado con error',cancelled:'Cancelado',skipped:'Omitido',slow:'Servicio lento'}
+const states = {recovered:'Recuperado',start:'Inicio',success:'Finalizado',error:'Finalizado con error',cancelled:'Cancelado',skipped:'Omitido',slow:'Servicio lento'}
 function bodyLog(value) {
   if (!value) return ''
   try { return redact(JSON.parse(value)) }
@@ -73,7 +75,7 @@ export function validateFlow(flow,{partial=false}={}) {
     if (n.type === 'bash') {
       if (typeof n.command !== 'string' || !n.command.trim() || n.command.length>64000) throw new Error('Revisa el comando de ' + n.name)
       if (n.cwd && (typeof n.cwd !== 'string' || !n.cwd.startsWith('/'))) throw new Error('El directorio de trabajo debe ser una ruta absoluta.')
-    } else if (n.type === 'http') {
+    } else if (n.type === 'http' || n.type==='condition' && n.mode==='refresh') {
       if (n.threshold != null && (!Number.isInteger(n.threshold) || n.threshold<0 || n.threshold>3600000)) {
         throw new Error('El umbral debe ser un número entero de milisegundos. Usa 0 para desactivarlo.')
       }
@@ -81,7 +83,7 @@ export function validateFlow(flow,{partial=false}={}) {
           typeof n.body !== 'string' || typeof n.headers !== 'string') throw new Error('Revisa la solicitud de ' + n.name)
       const h = JSON.parse(n.headers || '{}')
       if (!h || Array.isArray(h) || typeof h !== 'object' || Object.values(h).some(v=>typeof v !== 'string')) throw new Error('Usa un objeto JSON de cabeceras con valores de texto.')
-    } else throw new Error('Tipo de paso desconocido.')
+    } else if (!['condition','parallel','join'].includes(n.type)) throw new Error('Tipo de paso desconocido.')
     nodes.set(n.id,n)
   }
   const visiting = new Set(), visited = new Set()
@@ -100,6 +102,7 @@ export function validateFlow(flow,{partial=false}={}) {
   // El borrador puede tener ramas sueltas. También comprobamos sus referencias y ciclos.
   if (partial) for (const id of nodes.keys()) visit(id)
   if (visited.size !== nodes.size) throw new Error('Conecta todos los pasos con el inicio o elimina los que no uses.')
+  validateControls(flow,nodes)
   const plan=dependencies(flow)
   for (const n of flow.nodes) {
     const loop=n.forEach
@@ -153,17 +156,20 @@ function bash(node, previous, signal, vars) {
   })
 }
 
-async function httpStep(n,vars,timeout,signal) {
+async function httpStep(n,vars,timeout,signal,bearer) {
   const body = ['GET','HEAD'].includes(n.method) ? undefined : n.body
   const c = single({method:n.method,url:n.url,headers:JSON.parse(n.headers || '{}'),body})
-  let result
-  await runCollection(c,{vars,timeout:Math.min(timeout,120),signal},r=>{
-    const text = r.error ?? Buffer.from(r.data,'base64').toString('utf8')
-    result={ok:r.ok,status:r.status ?? -1,ms:r.ms,output:preview(text),jsonText:text,details:{
-      response:{status:r.status,reason:r.reason,bytes:r.size,headers:r.headers?.map(([k,v])=>[k,sensitive.test(k)?'***':v]),
-        body:n.recordBody === false ? undefined : bodyLog(text),error:r.error}}}
-  })
-  return result
+  const payload=prepare(c.items[0],{vars:Object.entries(vars).map(([key,value])=>({key,value,enabled:true}))},Math.min(timeout,120))
+  if (bearer) {
+    payload.headers=payload.headers.filter(([k])=>k.toLowerCase()!=='authorization')
+    payload.headers.push(['Authorization','Bearer '+bearer])
+  }
+  const r=await send(payload,signal)
+  const clean=s=>bearer?s.replaceAll(bearer,'***'):s
+  const text=clean(Buffer.from(r.data,'base64').toString('utf8'))
+  return {ok:r.status<400,status:r.status,ms:r.ms,output:preview(text),jsonText:text,details:{
+    response:{status:r.status,reason:clean(r.reason),bytes:r.size,headers:r.headers.map(([k,v])=>[clean(k),sensitive.test(k)?'***':clean(v)]),
+      body:n.recordBody===false?undefined:bodyLog(text)}}}
 }
 
 export async function executeFlow(flow,signal,emit,{replay,onItem,resume,beforeNode}={}) {
@@ -171,10 +177,16 @@ export async function executeFlow(flow,signal,emit,{replay,onItem,resume,beforeN
   const plan=checkInputs(flow,resume?.reachable), results=resume?.results ?? new Map()
   const jsonSources=new Set([...plan.values()].flatMap(p=>p.needs.filter(i=>i.binding?.field==='json').map(i=>i.binding.from)))
   for (const n of flow.nodes) if (n.forEach) jsonSources.add(n.forEach.from)
-  let jsonBytes=0, next=replay?.node ?? resume?.start ?? flow.entry, failed=false
-  let previous=replay?.previous ?? resume?.previous ?? {status:'',output:''}
+  let jsonBytes=0
+  // En depuración hay una sola ventana de inspección, incluso con dos ramas activas.
+  let pause
+  function inspect(n,get) {
+    const show=()=>!signal.aborted && beforeNode(n,get)
+    pause=pause?pause.then(show):show()
+    return pause
+  }
 
-  async function runStep(n,batch,index,iteration,row) {
+  async function runStep(n,batch,index,iteration,row,previous,bearer) {
     const started=Date.now(), clock=performance.now()
     let request,result
     emit('start',n,iteration)
@@ -187,9 +199,10 @@ export async function executeFlow(flow,signal,emit,{replay,onItem,resume,beforeN
         request={method:n.method,url:publicUrl(replace(n.url)),
           headers:redact(Object.fromEntries(Object.entries(JSON.parse(n.headers || '{}')).map(([k,v])=>[replace(k),replace(v)]))),
           body:n.recordBody === false || ['GET','HEAD'].includes(n.method) ? undefined : bodyLog(replace(n.body))}
-        result=await httpStep(n,vars,flow.timeout,step)
+        if (bearer) request.headers.Authorization='***'
+        result=await httpStep(n,vars,flow.timeout,step,bearer)
       } else result=await bash(n,previous,step,vars)
-    } catch (e) { result={ok:false,status:-1,output:preview(e.message),details:{error:preview(e.message)}} }
+    } catch (e) { result={ok:false,status:-1,output:preview(e.message),details:{error:preview(e.message),response:n.type==='http'?{error:preview(e.message)}:undefined}} }
     if (deadline.aborted) result = {...result,ok:false,status:-1,output:'Tiempo de espera agotado.'}
     result.started=started
     result.ms ??= Math.max(1,Math.round(performance.now()-clock))
@@ -203,106 +216,188 @@ export async function executeFlow(flow,signal,emit,{replay,onItem,resume,beforeN
     return Object.assign(result,iteration)
   }
 
-  while (next && !signal.aborted) {
-    const n=nodes.get(next)
-    let batch
-    if (beforeNode) {
-      // La pausa precede al temporizador. Un paso de lista conserva su concurrencia.
-      await beforeNode(n,()=>{
-        const list=n.forEach?readList(n.forEach,results):undefined
-        const count=list?.items.length ?? 1
-        return {count,vars:Array.from({length:Math.min(count,10)},(_,i)=>
-          resolveInputs(plan.get(n.id).needs,results,previous,list,i))}
-      })
-      if (signal.aborted) return 'cancelled'
-    }
-    if (n.forEach) {
-      try { batch=replay?{items:replay.rows}:readList(n.forEach,results) }
-      catch (e) {
-        previous={ok:false,status:-1,output:e.message,ms:0,started:Date.now()}
-        results.set(n.id,previous)
-        failed=true
-        emit('error',n,{...previous,next:n.error,details:{error:e.message}})
-        next=n.error
-        continue
-      }
-      if (!batch.items.length) {
-        emit('skipped',n,{total:0,ms:0,details:{reason:'Lista vacía'}})
+  async function recover(c,n,initial,batch,index,iteration,row,previous) {
+    let result=initial
+    const refresh=c.mode==='refresh', limit=refresh?1:c.attempts
+    for (let attempt=1;attempt<=limit && !signal.aborted && matches(c,result);attempt++) {
+      const delay=refresh?0:Math.min(c.delay*2**(attempt-1),60000)
+      const info={...iteration,attempt,maxAttempts:limit,retryDelayMs:delay}
+      const {jsonText,...failure}=result
+      emit('retrying',n,{...failure,...info,next:c.id})
+      const source=new Map(results).set(n.id,result)
+      const inputs=()=>resolveInputs(plan.get(c.id).needs,source,result,batch,index)
+      if (beforeNode && !batch) await inspect(c,()=>({count:1,vars:[inputs()]}))
+      if (signal.aborted) break
+      const started=Date.now()
+      emit('start',c,info)
+      let bearer,status
+      try {
+        if (refresh) {
+          const step=AbortSignal.any([signal,AbortSignal.timeout(flow.timeout*1000)])
+          const response=await httpStep({...c,recordBody:false},inputs(),flow.timeout,step)
+          status=response.status
+          if (status>=200 && status<300) bearer=field(response.jsonText,c.tokenPath)
+          if (typeof bearer!=='string' || !/^[\x21-\x7e]+$/.test(bearer)) throw Error()
+        } else await wait(delay,undefined,{signal})
+      } catch {
+        emit(signal.aborted?'cancelled':'error',c,{...info,started,status,ms:Date.now()-started,next:c.error,
+          details:{error:'No se pudo renovar la sesión. Revisa el servicio y la ruta JSON del token.'}})
         break
       }
+      if (signal.aborted) break
+      emit('success',c,{...info,started,status,ms:Date.now()-started,next:n.id,
+        details:{action:refresh?'Token renovado para el reintento':'Espera completada',recordBody:false}})
+      result=await runStep(n,batch,index,iteration,row,previous,bearer)
+      if (result.ok) return {...result,recovered:true}
     }
-    // Cada trabajador toma el siguiente índice libre al terminar su solicitud.
-    const count=batch?.items.length ?? 1
-    const concurrency=loopConcurrency(n.forEach)
-    const {retries,retryDelayMs}=retryPolicy(n.forEach ?? undefined)
-    let cursor=0,completed=0,active=0,errors=0,slow=0
-    let firstFailure,last
-    const counters=()=>({completed,active,errors,slowCount:slow})
-    async function worker() {
-      while (cursor<count && !signal.aborted) {
-        const index=cursor++
-        active++
-        const row=replay?.rows[index] ?? {position:index+1}
-        let result
-        for (let attempt=1;attempt<=retries+1;attempt++) {
-          const iteration=batch?{iteration:index+1,total:count,concurrency,attempt,maxAttempts:retries+1,retryDelayMs,
-            originalPosition:replay?row.position:undefined,originalTotal:replay?.total,...counters()}:undefined
-          result=await runStep(n,batch,index,iteration,row)
-          if (signal.aborted || result.ok || !row.vars || attempt>retries) break
-          const {jsonText,...intermediate}=result
-          emit('retrying',n,{...intermediate,...counters(),next:n.id})
-          try { await wait(retryDelayMs,undefined,{signal}) }
-          catch (e) { if (!signal.aborted) throw e }
-          if (signal.aborted) break
-        }
-        active--
-        const {jsonText,...detail}=result
-        if (signal.aborted) {
-          emit('cancelled',n,batch?{...detail,...counters()}:detail)
-          return
-        }
-        completed++
-        if (batch && onItem) {
-          if (!result.ok && !replay) {
-            row.item=batch.items[index]
-            if (!row.vars) {
-              // Un campo ausente del elemento puede corregirse con los datos externos originales.
-              try {
-                const fixed=plan.get(n.id).needs.filter(i=>!loopField(i.binding,batch.loop))
-                row.vars=resolveInputs(fixed,results,previous,batch,index)
-                row.incomplete=true
-              } catch { /* Falta una entrada externa al elemento. */ }
-            }
-          }
-          onItem(n,row,previous,count,detail)
-        }
-        // La respuesta para el paso posterior depende del orden de la lista.
-        if (index===count-1) last=result
-        if (!result.ok) {
-          if (!firstFailure || index+1<firstFailure.iteration) firstFailure=result
-          errors++
-        }
-        if (result.slow) slow++
-        if (batch) Object.assign(detail,counters())
-        detail.next=completed<count?n.id:replay?undefined:firstFailure?n.error:n.success
-        emit(result.ok?'success':'error',n,detail)
-      }
-    }
-    await Promise.all(Array.from({length:Math.min(count,concurrency)},worker))
-    if (signal.aborted) return 'cancelled'
-    if (replay) return firstFailure?'error':'success'
-    next=firstFailure?n.error:n.success
-    if (firstFailure) failed=true
-    const outcome=firstFailure ?? last
-    previous={status:outcome.status,output:outcome.output}
-    const saved={...previous}
-    if (jsonSources.has(n.id) && outcome.jsonText!=null) {
-      jsonBytes+=Buffer.byteLength(outcome.jsonText)
-      if (jsonBytes>24*1024*1024) throw new Error('Se superaron 24 MiB de respuestas enlazadas.')
-      saved.jsonText=outcome.jsonText
-    }
-    results.set(n.id,saved)
+    return result
   }
+
+  async function walk(next,previous,stop) {
+    let failed=false
+    while (next && next!==stop && !signal.aborted) {
+      const n=nodes.get(next)
+      let batch
+      if (beforeNode) {
+        // La pausa precede al temporizador. Un paso de lista conserva su concurrencia.
+        await inspect(n,()=>{
+          const list=n.forEach?readList(n.forEach,results):undefined
+          const count=list?.items.length ?? 1
+          return {count,vars:Array.from({length:Math.min(count,10)},(_,i)=>
+            resolveInputs(plan.get(n.id).needs,results,previous,list,i))}
+        })
+        if (signal.aborted) break
+      }
+      if (n.type==='parallel') {
+        results.set(n.id,previous)
+        const join=nodes.get(n.join),started=Date.now()
+        emit('start',n,{})
+        emit('success',n,{ms:0,details:{branches:[n.success,n.error]}})
+        const branches=await Promise.allSettled([walk(n.success,previous,n.join),walk(n.error,previous,n.join)])
+        if (signal.aborted) break
+        const rejected=branches.find(b=>b.status==='rejected')
+        if (rejected) throw rejected.reason
+        const [A,B]=branches.map(({value})=>({ok:!value.failed,status:value.previous.status}))
+        if (beforeNode) await inspect(join,()=>({count:1,vars:[{A,B}]}))
+        if (signal.aborted) break
+        emit('start',join,{})
+        const ok=join.policy==='any'?A.ok || B.ok:A.ok && B.ok
+        const body={A,B,ok}
+        previous={status:ok?200:500,output:JSON.stringify(body)}
+        results.set(join.id,previous)
+        next=ok?join.success:join.error
+        if (!ok) failed=true
+        emit(ok?'success':'error',join,{started,ms:Date.now()-started,status:previous.status,next,details:{response:{body},policy:join.policy}})
+        continue
+      }
+      if (n.type==='condition') {
+        if (recovery(n)) throw Error('Ejecuta la recuperación desde el servicio original.')
+        const yes=matches(n,previous)
+        emit('start',n,{})
+        next=yes?n.success:n.error
+        results.set(n.id,previous)
+        emit('success',n,{status:previous.status,ms:0,next,details:{matched:yes,route:yes?'Sí':'No'}})
+        continue
+      }
+      const c=recovery(nodes.get(n.error))?nodes.get(n.error):null
+      let recovered=false
+      const destination=()=>firstFailure?(c?c.error:n.error):(recovered && c.success || n.success)
+      if (n.forEach) {
+        try { batch=replay?{items:replay.rows}:readList(n.forEach,results) }
+        catch (e) {
+          previous={ok:false,status:-1,output:e.message,ms:0,started:Date.now()}
+          results.set(n.id,previous)
+          failed=true
+          emit('error',n,{...previous,next:c?c.error:n.error,details:{error:e.message}})
+          next=c?c.error:n.error
+          continue
+        }
+        if (!batch.items.length) {
+          emit('skipped',n,{total:0,ms:0,details:{reason:'Lista vacía'}})
+          break
+        }
+      }
+      // Cada trabajador toma el siguiente índice libre al terminar su solicitud.
+      const count=batch?.items.length ?? 1
+      const concurrency=loopConcurrency(n.forEach)
+      const {retries,retryDelayMs}=retryPolicy(n.forEach ?? undefined)
+      let cursor=0,completed=0,active=0,errors=0,slow=0
+      let firstFailure,last
+      const counters=()=>({completed,active,errors,slowCount:slow})
+      async function worker() {
+        while (cursor<count && !signal.aborted) {
+          const index=cursor++
+          active++
+          const row=replay?.rows[index] ?? {position:index+1}
+          let result
+          for (let attempt=1;attempt<=retries+1;attempt++) {
+            const iteration=batch?{iteration:index+1,total:count,concurrency,attempt,maxAttempts:retries+1,retryDelayMs,
+              originalPosition:replay?row.position:undefined,originalTotal:replay?.total,...counters()}:undefined
+            result=await runStep(n,batch,index,iteration,row,previous)
+            if (c && !signal.aborted && !result.ok && row.vars && matches(c,result)) {
+              result=await recover(c,n,result,batch,index,iteration,row,previous)
+              recovered ||= !!result.recovered
+              break
+            }
+            if (signal.aborted || result.ok || !row.vars || attempt>retries) break
+            const {jsonText,...intermediate}=result
+            emit('retrying',n,{...intermediate,...counters(),next:n.id})
+            try { await wait(retryDelayMs,undefined,{signal}) }
+            catch (e) { if (!signal.aborted) throw e }
+            if (signal.aborted) break
+          }
+          active--
+          const {jsonText,...detail}=result
+          if (signal.aborted) {
+            emit('cancelled',n,batch?{...detail,...counters()}:detail)
+            return
+          }
+          completed++
+          if (batch && onItem) {
+            if (!result.ok && !replay) {
+              row.item=batch.items[index]
+              if (!row.vars) {
+                // Un campo ausente del elemento puede corregirse con los datos externos originales.
+                try {
+                  const fixed=plan.get(n.id).needs.filter(i=>!loopField(i.binding,batch.loop))
+                  row.vars=resolveInputs(fixed,results,previous,batch,index)
+                  row.incomplete=true
+                } catch { /* Falta una entrada externa al elemento. */ }
+              }
+            }
+            onItem(n,row,previous,count,detail)
+          }
+          // La respuesta para el paso posterior depende del orden de la lista.
+          if (index===count-1) last=result
+          if (!result.ok) {
+            if (!firstFailure || index+1<firstFailure.iteration) firstFailure=result
+            errors++
+          }
+          if (result.slow) slow++
+          if (batch) Object.assign(detail,counters())
+          detail.next=completed<count?n.id:replay?undefined:destination()
+          emit(result.recovered?'recovered':result.ok?'success':'error',n,detail)
+        }
+      }
+      await Promise.all(Array.from({length:Math.min(count,concurrency)},worker))
+      if (signal.aborted) break
+      if (replay) return {failed:!!firstFailure,previous}
+      next=destination()
+      if (firstFailure) failed=true
+      const outcome=firstFailure ?? last
+      previous={status:outcome.status,output:outcome.output}
+      const saved={...previous}
+      if (jsonSources.has(n.id) && outcome.jsonText!=null) {
+        jsonBytes+=Buffer.byteLength(outcome.jsonText)
+        if (jsonBytes>24*1024*1024) throw new Error('Se superaron 24 MiB de respuestas enlazadas.')
+        saved.jsonText=outcome.jsonText
+      }
+      results.set(n.id,saved)
+      if (nodes.get(next)?.type==='condition' && outcome.jsonText!=null) previous.jsonText=outcome.jsonText
+    }
+    return {failed,previous}
+  }
+  const {failed}=await walk(replay?.node ?? resume?.start ?? flow.entry,replay?.previous ?? resume?.previous ?? {status:'',output:''})
   return signal.aborted ? 'cancelled' : failed ? 'error' : 'success'
 }
 
@@ -458,6 +553,9 @@ function signature(n) {
   return createHash('sha256').update(JSON.stringify({type,method,url,body,headers,command,cwd,bindings,forEach})).digest('hex')
 }
 function resumeInputs(flow,start,samples,events,details) {
+  if (validateControls(flow,new Map(flow.nodes.map(n=>[n.id,n]))).has(start) || flow.nodes.find(n=>n.id===start)?.type==='condition') {
+    throw Error('Ejecuta desde el servicio anterior o desde el inicio del bloque paralelo.')
+  }
   const reachable=downstream(flow,start)
   const plan=checkInputs(flow,reachable)
   const results=new Map(), sources=[]
@@ -475,9 +573,9 @@ function resumeInputs(flow,start,samples,events,details) {
     if (sample && n.type==='http' && typeof sample.jsonText==='string' && Number.isInteger(sample.status)) {
       return {time:sample.time,output:preview(sample.jsonText),jsonText:sample.jsonText,status:sample.status,test:true}
     }
-    const event=events.find(e=>e.flow===flow.id && e.node===n.id && e.source!=='retry' && ['success','error'].includes(e.state) && e.signature===signature(n))
+    const event=events.find(e=>e.flow===flow.id && e.node===n.id && e.source!=='retry' && ['success','recovered','error'].includes(e.state) && e.signature===signature(n))
     if (!event) return
-    const attempts=event.iteration?events.filter(e=>e.run===event.run && e.node===n.id && ['success','error'].includes(e.state)):[event]
+    const attempts=event.iteration?events.filter(e=>e.run===event.run && e.node===n.id && ['success','recovered','error'].includes(e.state)):[event]
     const last=attempts.filter(e=>e.state==='error').sort((a,b)=>a.iteration-b.iteration)[0] ||
       attempts.find(e=>!e.iteration || e.iteration===e.total)
     if (!last) return

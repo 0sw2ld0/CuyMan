@@ -305,3 +305,20 @@ dialog:has(#retryEditor) {width:min(900px,95vw)}
   .wfBar #wfName {width:150px}
   #wfPick {width:142px}
 }
+
+.wfTools {flex-wrap:wrap;gap:6px}
+.wfTools button {white-space:nowrap}
+@container (max-width:1060px) {
+  .wfTools button {padding-inline:7px}
+  #wfHint:not(.linking) {display:none}
+}
+#wfGuides,.wfKind.condition {color:var(--purple)}
+#flows .recovered,.wfNode[data-state=recovered] .wfTiming {color:var(--green)}
+#flows .wfNode[data-kind=parallel] .wfPort,#flows .wfKind.parallel,#flows .wfKind.join,
+#flows #wfLines .parallel {color:var(--blue)}
+#flows .wfNode[data-kind=condition] .wfPort span {max-width:96px}
+.wfGuideList {display:grid;gap:9px;padding:4px 0 10px}
+.wfGuideList button {display:grid;gap:5px;text-align:left;justify-content:stretch;padding:13px 15px;border-radius:10px;border:1px solid var(--line);white-space:normal}
+.wfGuideList button:hover,.wfGuideList button:focus-visible {border-color:var(--purple);background:var(--tint)}
+.wfGuideList b {color:var(--purple)}
+.wfGuideList span {color:var(--mid);font-size:13px;font-weight:400;line-height:1.4}

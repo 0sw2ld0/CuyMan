@@ -11,11 +11,18 @@ const validPath=p=>Array.isArray(p) && p.every(k=>typeof k==='string')
 // históricos, respuestas y lotes pendientes que nunca se deben incluir aquí.
 function portableNode(source,ids) {
   const n=pick(source,['id','type','x','y','name','success','error'])
+  if (source.type==='parallel') n.join=source.join
+  if (source.type==='join') n.policy=source.policy
+  if (source.type==='condition') {
+    n.mode=source.mode
+    if (n.mode==='refresh') n.tokenPath=source.tokenPath
+    else Object.assign(n,pick(source,['rule','codes','path','equals','attempts','delay']))
+  }
   if (source.type==='bash') {
     n.command=source.command
     n.cwd=source.cwd ?? ''
     if (typeof n.cwd!=='string') throw new Error('Directorio de trabajo inválido.')
-  } else {
+  } else if (n.type==='http' || n.type==='condition' && n.mode==='refresh') {
     Object.assign(n,pick(source,['method','url','headers','body','threshold','slowAsError','recordBody']))
     if (typeof n.slowAsError!=='boolean') n.slowAsError=false
     if (typeof n.recordBody!=='boolean') n.recordBody=true
@@ -97,7 +104,7 @@ export function shareFlow({action,flow,document}) {
   const draft={...copy,id:randomUUID(),enabled:false,mac:false,cron:schedule?.cron ?? '*/15 * * * *',
     zone:schedule?.zone ?? Intl.DateTimeFormat().resolvedOptions().timeZone}
   validateFlow(draft,{partial:true})
-  for (const n of copy.nodes) if (n.type==='http') redactRequest(n)
+  for (const n of copy.nodes) if (n.type==='http' || n.type==='condition' && n.mode==='refresh') redactRequest(n)
   const result={format,version:1,flow:copy}
   if (schedule) result.schedule=pick(schedule,['cron','zone'])
   if (Buffer.byteLength(JSON.stringify(result))>2*1024*1024-1024) throw new Error('El flujo supera 2 MiB.')

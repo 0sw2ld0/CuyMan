@@ -1,0 +1,121 @@
+{
+  "format": "cuyman.flow",
+  "version": 1,
+  "flow": {
+    "name": "Combinar paralelo, 401 y condición",
+    "entry": "paso1",
+    "timeout": 15,
+    "nodes": [
+      {
+        "id": "paso1",
+        "type": "parallel",
+        "x": 40,
+        "y": 185,
+        "name": "En paralelo",
+        "success": "paso2",
+        "error": "paso3",
+        "join": "paso4"
+      },
+      {
+        "id": "paso2",
+        "type": "http",
+        "x": 355,
+        "y": 35,
+        "name": "Servicio privado",
+        "success": "paso4",
+        "error": "paso5",
+        "method": "GET",
+        "url": "{{baseUrl}}/guia/privado",
+        "headers": "{}",
+        "body": "",
+        "slowAsError": false,
+        "recordBody": true
+      },
+      {
+        "id": "paso3",
+        "type": "http",
+        "x": 355,
+        "y": 440,
+        "name": "B · Generar identificador",
+        "success": "paso4",
+        "error": "",
+        "method": "GET",
+        "url": "{{baseUrl}}/uuid",
+        "headers": "{}",
+        "body": "",
+        "slowAsError": false,
+        "recordBody": true
+      },
+      {
+        "id": "paso4",
+        "type": "join",
+        "x": 975,
+        "y": 112,
+        "name": "Unir resultados",
+        "success": "paso6",
+        "error": "",
+        "policy": "all"
+      },
+      {
+        "id": "paso5",
+        "type": "condition",
+        "x": 655,
+        "y": 225,
+        "name": "Renovar sesión",
+        "success": "paso4",
+        "error": "",
+        "mode": "refresh",
+        "tokenPath": "access_token",
+        "method": "POST",
+        "url": "{{baseUrl}}/guia/renovar",
+        "headers": "{}",
+        "body": "",
+        "recordBody": false,
+        "slowAsError": false
+      },
+      {
+        "id": "paso7",
+        "type": "http",
+        "x": 1575,
+        "y": 12,
+        "name": "Confirmar",
+        "success": "",
+        "error": "",
+        "method": "GET",
+        "url": "{{baseUrl}}/eco?resultado=si",
+        "headers": "{}",
+        "body": "",
+        "slowAsError": false,
+        "recordBody": true
+      },
+      {
+        "id": "paso8",
+        "type": "http",
+        "x": 1575,
+        "y": 212,
+        "name": "Revisar",
+        "success": "",
+        "error": "",
+        "method": "GET",
+        "url": "{{baseUrl}}/eco?resultado=no",
+        "headers": "{}",
+        "body": "",
+        "slowAsError": false,
+        "recordBody": true
+      },
+      {
+        "id": "paso6",
+        "type": "condition",
+        "x": 1275,
+        "y": 112,
+        "name": "¿A.ok es verdadero?",
+        "success": "paso7",
+        "error": "paso8",
+        "mode": "route",
+        "rule": "json",
+        "path": "A.ok",
+        "equals": "true"
+      }
+    ]
+  }
+}

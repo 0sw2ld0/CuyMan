@@ -41,6 +41,9 @@ export function connectScheduler(port,dir=dataDir) {
         const req=http.request({socketPath:socketPath(dir),method:'POST',path:'/'+port,agent:false},async res=>{
           try {
             const data=JSON.parse(await readBody(res,64*1024*1024))
+            if (data.error==='Tipo de paso desconocido.' && command.flow?.nodes?.some(n=>['condition','parallel','join'].includes(n.type))) {
+              throw Error('Actualiza el agente de cron con cuyman background install para ejecutar estos nodos.')
+            }
             if (data.error) throw new Error(data.error)
             freeCanvas=data.freeCanvas===true
             data.flows?.forEach(restoreCanvas)

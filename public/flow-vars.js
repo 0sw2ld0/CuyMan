@@ -2,6 +2,7 @@ export const sensitive=/authorization|cookie|token|secret|password|passwd|clave|
 
 // El editor y el ejecutor comparten las mismas reglas de dependencias.
 export function requirements(n) {
+  if (!['http','bash'].includes(n.type) && !(n.type==='condition' && n.mode==='refresh')) return []
   const keys=new Map()
   function add(key,field) {
     if (!keys.has(key)) keys.set(key,new Set())
@@ -35,12 +36,14 @@ export function dependencies(flow) {
     memo.set(n.id,[])
     if (n.id===flow.entry) return []
     const paths=parents.get(n.id).map(p=>[p,...upstream(p)])
-    const shared=(paths[0]??[]).filter(p=>p!==n && paths.every(path=>path.includes(p)))
+    // La barrera espera siempre las dos entradas, incluso con el criterio «una».
+    const fork=n.type==='join' && flow.nodes.find(p=>p.type==='parallel' && p.join===n.id)
+    const shared=fork ? [nodes.get(fork.success),nodes.get(fork.error),fork,...upstream(fork)].filter(Boolean) : (paths[0]??[]).filter(p=>p!==n && paths.every(path=>path.includes(p)))
     memo.set(n.id,shared)
     return shared
   }
   return new Map(flow.nodes.map(n=>{
-    const sources=upstream(n)
+    const sources=upstream(n).filter(p=>!['parallel','condition'].includes(p.type))
     const needs=requirements(n).map(item=>{
       const {key,automatic}=item
       const binding=Object.hasOwn(n.bindings??{},key)?n.bindings[key]:undefined

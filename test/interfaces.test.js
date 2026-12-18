@@ -159,3 +159,18 @@ test('los flujos guardados se leen por nombre o ID sin sobrescribir cron, estado
   await writeFile(file,JSON.stringify({flows:[flow,{...flow,id:'repetido'}]}))
   await assert.rejects(local('run',flow.name),e=>e.code===2 && e.stdout.includes('ambiguo'))
 })
+
+test('CLI y MCP ejecutan el ejemplo paralelo con 401, unión y condición sin divulgar el token',async t=>{
+  const flow='Renovar-401.cuyman.flow.json'
+  const call=await connect(t,'--dir','ejemplos')
+  const fromMcp=value(await call('run_flow',{flow,variables:{baseUrl},includeOutput:true}))
+  const fromCli=JSON.parse((await run('flow','run','ejemplos/'+flow,'--json','--outputs','--var','baseUrl='+baseUrl)).stdout)
+  for (const report of [fromMcp,fromCli]) {
+    assert.equal(report.ok,true)
+    assert.equal(report.counts.recovered,1)
+    assert.equal(report.counts.error,0)
+    assert.equal(report.results.filter(r=>r.type==='join').length,1)
+    assert.equal(report.results.at(-1).name,'Confirmar')
+    assert.doesNotMatch(JSON.stringify(report),/cuyman-demo/)
+  }
+})

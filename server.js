@@ -21,7 +21,7 @@ const assets = new Map(Object.entries({
   'index.html': 'text/html', 'app.js': 'text/javascript', 'model.js': 'text/javascript',
   'icons.js': 'text/javascript', 'style.css': 'text/css', 'icon.png': 'image/png',
   'transport.js': 'text/javascript', 'runner.js': 'text/javascript',
-  'flows.js':'text/javascript', 'flows.css':'text/css', 'flow-vars.js':'text/javascript', 'flow-json.js':'text/javascript', 'flow-view.js':'text/javascript', 'flow-edit.js':'text/javascript', 'curl-import.js':'text/javascript',
+  'flow-guides.js':'text/javascript', 'flows.js':'text/javascript', 'flows.css':'text/css', 'flow-vars.js':'text/javascript', 'flow-json.js':'text/javascript', 'flow-view.js':'text/javascript', 'flow-edit.js':'text/javascript', 'curl-import.js':'text/javascript',
   'retry-editor.js':'text/javascript', 'retry-bulk.js':'text/javascript'
 }))
 

@@ -16,6 +16,11 @@ export function createDemo() {
     if (pathname === '/api/eco') {
       return reply(200, { metodo: method, parametros: [...searchParams], cabeceras: req.headers, cuerpo: body })
     }
+    if (pathname==='/api/guia/privado') {
+      if (req.headers.authorization!=='Bearer cuyman-demo') return reply(401,{error:'Sesión de ejemplo vencida'})
+      return reply(200,{autorizado:true,usuario:'Cuyturo'})
+    }
+    if (pathname==='/api/guia/renovar' && method==='POST') return reply(200,{access_token:'cuyman-demo'})
     if (pathname === '/api/uuid') return reply(200, { uuid: randomUUID() })
     const match = pathname.match(/^\/api\/usuarios(?:\/(\d+))?\/?$/)
     const missing = () => reply(404, { error: 'Recurso no encontrado' })

@@ -110,7 +110,7 @@ export function bindFields(source,target,items) {
 
 export function openResponse({flow,source,sample,targetId,preferred,dialog,esc,icon,apply}) {
   const plan=dependencies(flow)
-  const targets=flow.nodes.filter(t=>plan.get(t.id).sources.includes(source))
+  const targets=flow.nodes.filter(t=>['http','bash'].includes(t.type) && plan.get(t.id).sources.includes(source))
     .sort((a,b)=>rank(a)-rank(b))
   function rank(t) {return t.id===targetId?-1:t.id===source.success?0:t.id===source.error?1:2}
   let target=targets[0]
@@ -151,7 +151,7 @@ export function openResponse({flow,source,sample,targetId,preferred,dialog,esc,i
   }
   function options() { return plan.get(target.id).needs.filter(i=>!i.automatic) }
   function addLoopButton(row,path,array) {
-    if (!canBind) return
+    if (!canBind || source.type==='join') return
     const button=document.createElement('button')
     button.type='button'
     button.className='jsonRepeat'
