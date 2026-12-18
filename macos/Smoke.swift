@@ -49,7 +49,37 @@ Task { @MainActor in
         $('#curlText').value='curl -X PUT --json {} https://example.test/uno'
         $('#modal .primary').click()
         check($('[data-prop=url]').value==='https://example.test/uno','Falló cURL')
-        return 'WebKit · HTTP 200 · zoom, encuadre, borrador, deshacer, rehacer y cURL correctos'
+        // WebKit no concede captura física a un evento sintético.
+        $('#wfExpand').click()
+        $('#wfPercent').click()
+        const first=$('.wfNode'), box=first.getBoundingClientRect()
+        first.setPointerCapture=()=>{}
+        const start={pointerId:1,button:0,isPrimary:true,clientX:box.x+45,clientY:box.y+26}
+        first.dispatchEvent(new PointerEvent('pointerdown',start))
+        first.dispatchEvent(new PointerEvent('pointermove',{...start,clientX:start.clientX-180,clientY:start.clientY-210}))
+        first.dispatchEvent(new PointerEvent('lostpointercapture',start))
+        const moved=$('.wfNode').getBoundingClientRect()
+        check(Math.abs(moved.x-box.x+180)<1 && Math.abs(moved.y-box.y+210)<1,'Se bloqueó el arrastre sobre el origen')
+        const key=Object.keys(localStorage).find(k=>k.startsWith('cuyman.drafts.flow.'))
+        const origin=JSON.parse(localStorage.getItem(key)).flow.nodes[0]
+        check(origin.x<0 && origin.y<0,'Faltan coordenadas negativas')
+        const line=$('#wfLines > path.success')
+        const port=line.getPointAtLength(0).matrixTransform(line.getScreenCTM())
+        check(Math.abs(port.x-moved.right)<1 && Math.abs(port.y-moved.y-111)<1,'Se desplazó la conexión')
+        $('#wfShare').click()
+        for (let i=0;i<100 && !$('#wfCopyFlow');i++) await new Promise(r=>setTimeout(r,30))
+        check($('#wfCopyFlow'),'No se abrió Compartir flujo')
+        const pkg=JSON.parse($('#preview').value)
+        check(pkg.format==='cuyman.flow' && !pkg.schedule && pkg.flow.nodes[0].x<0,'Exportación incorrecta')
+        $('#modal [data-act=importFlow]').click()
+        $('#wfPaste').value=JSON.stringify(pkg)
+        $('#modal .primary').click()
+        for (let i=0;i<100 && !$('.sharedCommands');i++) await new Promise(r=>setTimeout(r,30))
+        check($('.sharedCommands'),'Falta la revisión de comandos')
+        $('#modal .primary').click()
+        check($('#wfPick').options.length===2 && !$('#wfDirty').hidden,'Falta el borrador independiente')
+        check($('#wfInfo').textContent.includes('Ejecución manual'),'Se activó el horario')
+        return 'WebKit · HTTP 200 · zoom, borradores, cURL, arrastre negativo, conexiones y flujo manual compartido'
         """, arguments: [:], in: nil, contentWorld: .page)
         print(result as? String ?? "OK")
         exit(0)

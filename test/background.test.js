@@ -25,7 +25,7 @@ test('el agente conserva tareas sin interfaz, separa los dos puertos y recupera 
   assert.equal((await stat(join(dir,'cron.sock'))).mode & 0o777,0o600)
   const app=connectScheduler(4177,dir), editor=connectScheduler(4178,dir)
   const flow={id:'ejemplo',name:'Cron',entry:'a',timeout:3,zone:'America/Lima',cron:'0 9 * * 1-5',enabled:true,mac:false,
-    nodes:[{id:'a',x:1,y:1,name:'Prueba',type:'bash',command:'sleep 0.1; printf "ok"'}]}
+    nodes:[{id:'a',x:-24682,y:91782,name:'Prueba',type:'bash',command:'sleep 0.1; printf "ok"'}]}
   await app.handle({action:'save',flow})
   await app.handle({action:'run',id:flow.id})
   app.close()
@@ -38,6 +38,7 @@ test('el agente conserva tareas sin interfaz, separa los dos puertos y recupera 
   server=startAgent(dir)
   await once(server,'listening')
   const history=await client.handle({action:'list'})
+  assert.deepEqual(history.flows,[flow])
   assert.equal(history.background,true)
   assert.ok(history.next.ejemplo)
   assert.equal(history.events[0].state,'success')

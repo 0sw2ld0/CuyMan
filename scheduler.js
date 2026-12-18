@@ -4,7 +4,7 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { readBody } from './http.js'
-import { workflows } from './workflows.js'
+import { workflows, restoreCanvas } from './workflows.js'
 
 export const label='com.cuycoders.cuyman.cron'
 export const plist=join(homedir(),'Library','LaunchAgents',label+'.plist')
@@ -20,7 +20,20 @@ export async function readFlowCommand(req) {
   return command
 }
 
+// El agente de launchd se actualiza por separado. Versiones anteriores solo validan
+// coordenadas de 0 a 8000, pero conservan los campos de presentación adicionales.
+function legacyCommand(command) {
+  if (!Array.isArray(command.flow?.nodes)) return command
+  const nodes=command.flow.nodes.map(n=>{
+    const coords=[n?.x,n?.y]
+    if (!coords.every(Number.isFinite) || coords.every(v=>v>=0 && v<=8000)) return n
+    return {...n,x:0,y:0,canvasPosition:coords}
+  })
+  return {...command,flow:{...command.flow,nodes}}
+}
+
 export function connectScheduler(port,dir=dataDir) {
+  let freeCanvas=false
   return {
     close() {}, // Cerrar una interfaz no debe detener los trabajos de launchd.
     handle(command) {
@@ -29,12 +42,14 @@ export function connectScheduler(port,dir=dataDir) {
           try {
             const data=JSON.parse(await readBody(res,64*1024*1024))
             if (data.error) throw new Error(data.error)
+            freeCanvas=data.freeCanvas===true
+            data.flows?.forEach(restoreCanvas)
             resolve(data)
           } catch (error) { reject(error) }
         })
         req.setTimeout(10000,()=>req.destroy(new Error('Sin respuesta del agente.')))
         req.on('error',()=>reject(new Error('Agente sin conexión. Revisa cuyman background status.')))
-        req.end(JSON.stringify(command))
+        req.end(JSON.stringify(freeCanvas?command:legacyCommand(command)))
       })
     }
   }
@@ -55,7 +70,8 @@ export function startAgent(dir=dataDir) {
       const port=Number(req.url.slice(1))
       if (req.method!=='POST' || !ports.includes(port)) throw new Error('Canal desconocido.')
       const command=await readFlowCommand(req)
-      res.end(JSON.stringify({...schedulers.get(port).handle(command),background:true}))
+      if (Array.isArray(command.flow?.nodes)) restoreCanvas(command.flow)
+      res.end(JSON.stringify({...schedulers.get(port).handle(command),background:true,freeCanvas:true}))
     } catch(error) { res.end(JSON.stringify({error:error.message})) }
   })
   // launchd mantiene una sola instancia y puede dejar el socket tras una caída.

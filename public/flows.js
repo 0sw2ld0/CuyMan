@@ -1,6 +1,6 @@
 import {journal,draftStore} from './flow-edit.js'
 import {curlDialog} from './curl-import.js'
-import {flowView,createsCycle,connectionPath,dragConnection} from './flow-view.js'
+import {flowView,createsCycle,dragConnection} from './flow-view.js'
 import {retryEditor} from './retry-editor.js'
 import {uid,methods} from './model.js'
 import {dependencies,downstream,sensitive,pathLabel,loopField,listLabel,defaultLoopLimit,loopConcurrency,retryPolicy} from './flow-vars.js'
@@ -14,7 +14,7 @@ const title = n=>n.type==='http' ? n.method : 'Bash'
 const progress=e=>e?.iteration?(e.originalPosition ?? e.iteration)+'/'+(e.originalTotal ?? e.total):e?.total===0?'Lista vacía':''
 const modeLabel=value=>value>1?'Paralelo ×'+value:'Secuencial'
 
-export function setupFlows({db,dialog,notify,esc,icon,environment,unpack}) {
+export function setupFlows({db,dialog,notify,esc,icon,environment,unpack,download}) {
   const root=$('#flows')
   const samples=new Map()
   let testing,viewport
@@ -166,14 +166,17 @@ export function setupFlows({db,dialog,notify,esc,icon,environment,unpack}) {
     if (dirty && !stored) dialog('Descartar cambios','<p>No se pudo guardar el borrador. Se perderán los cambios.</p>','Descartar',()=>load(flow))
     else load(flow)
   }
+  function activate() {
+    $('#work').hidden=true
+    root.hidden=false
+    document.body.classList.add('flowMode')
+    $('#showFlows').classList.add('chosen')
+    $('#showHttp').classList.remove('chosen')
+  }
   async function open() {
     try {
       apply(await api('list'),true)
-      $('#work').hidden=true
-      root.hidden=false
-      document.body.classList.add('flowMode')
-      $('#showFlows').classList.add('chosen')
-      $('#showHttp').classList.remove('chosen')
+      activate()
       if (!current) load(drafts.list()[0]?.flow ?? saved[0] ?? create(true))
       else refresh()
     } catch(e) {notify(e.message)}
@@ -186,6 +189,83 @@ export function setupFlows({db,dialog,notify,esc,icon,environment,unpack}) {
     $('#showFlows').classList.remove('chosen')
     $('#showHttp').classList.add('chosen')
   }
+  function summary(flow,missing) {
+    const bash=flow.nodes.filter(n=>n.type==='bash')
+    return `<div class="flowSummary"><strong>${esc(flow.name)}</strong>
+      <p>${flow.nodes.length-bash.length} HTTP · ${bash.length} Bash · Ejecución manual</p></div>
+      ${missing.length?`<p>Variables por completar · ${esc(missing.join(', '))}</p>`:''}
+      ${bash.length?`<details class="sharedCommands" open><summary>Revisa los comandos Bash antes de ejecutar</summary>
+        ${bash.map(n=>`<pre class="wfPreview">${esc(n.name)}${n.cwd?' · '+esc(n.cwd):''}\n${esc(n.command)}</pre>`).join('')}</details>`:''}`
+  }
+  async function share() {
+    try {
+      const {document:pkg,missing}=await api('exportFlow',{flow:current})
+      const {flow}=pkg
+      const {schedule,...manual}=pkg
+      let text
+      dialog('Compartir flujo',summary(flow,missing)+`
+        <p>Se omiten respuestas, historial y valores fijos. Revisa el JSON antes de compartirlo. Las URL, los cuerpos y los comandos pueden contener datos privados.</p>
+        ${schedule?`<label class="updateChoice"><input type="checkbox" id="wfShareSchedule">Incluir horario inactivo · ${esc(schedule.cron)} · ${esc(schedule.zone)}</label>`:''}
+        <label>Vista previa del archivo<textarea id="preview" readonly spellcheck="false"></textarea></label>
+        <div class="menu"><button type="button" class="outline" id="wfCopyFlow">${icon('copy')}Copiar JSON</button>
+        <button type="button" data-act="importFlow">${icon('download')}Importar flujo</button></div>`,
+        'Descargar JSON',()=>download(flow.name+'.cuyman.flow.json',text))
+      const copy=$('#wfCopyFlow')
+      const toggle=$('#wfShareSchedule')
+      function preview() {
+        const data=toggle?.checked?pkg:manual
+        const pretty=JSON.stringify(data,null,2)
+        text=new Blob([pretty]).size>2*1024*1024?JSON.stringify(data):pretty
+        $('#preview').value=text
+        copy.innerHTML=icon('copy')+'Copiar JSON'
+      }
+      if (toggle) toggle.onchange=preview
+      preview()
+      copy.onclick=async()=>{
+        try { await navigator.clipboard.writeText(text);copy.textContent='JSON copiado' }
+        catch { $('#preview').select();copy.textContent='Usa ⌘C o Ctrl+C' }
+      }
+    } catch(e) { notify(e.message) }
+  }
+  function importFlow() {
+    dialog('Importar flujo',`<p>Elige un archivo .cuyman.flow.json o pega el JSON que te compartieron.</p>
+      <button type="button" class="outline" id="wfFile">${icon('folder')}Elegir archivo JSON</button>
+      <label>JSON del flujo<textarea id="wfPaste" rows="7" spellcheck="false"></textarea></label>`,'Revisar flujo',()=>{
+      let pkg
+      try { pkg=JSON.parse($('#wfPaste').value.trim()) }
+      catch { throw new Error('Pega un JSON de flujo válido o elige un archivo.') }
+      reviewFlow(pkg)
+      return false
+    })
+    $('#wfFile').onclick=()=>$('#file').click()
+  }
+  async function reviewFlow(pkg) {
+    try {
+      const {draft,missing,hasSchedule}=await api('importFlow',{document:pkg})
+      const data=await api('list')
+      apply(data,true)
+      const names=new Set(choices().map(f=>f.name))
+      const original=draft.name
+      for(let i=2;names.has(draft.name);i++) draft.name=original.slice(0,88)+' ('+i+')'
+      dialog('Revisar flujo',summary(draft,missing)+`
+        <p>Se abrirá una copia como borrador. Revisa los destinos y comandos antes de pulsar Ejecutar.</p>
+        ${hasSchedule?`<p>Horario incluido · ${esc(draft.cron)} · ${esc(draft.zone)}. Solo se activará si lo eliges en Programar y guardas.</p>`:''}
+        <details><summary>Configuración de los pasos</summary>
+        <textarea readonly id="preview" aria-label="Configuración del flujo"></textarea></details>`,
+        'Abrir como borrador',()=>{
+          if (dirty && !stored) throw new Error('Guarda primero el flujo actual. No hay espacio para su borrador.')
+          if (!drafts.put(draft.id,{flow:draft,selected:draft.entry})) return false
+          activate()
+          load(draft,false)
+          base=null
+          dirty=true
+          syncControls()
+          viewport.fit()
+          setTimeout(()=>notify('Borrador importado para ejecución manual.'),0)
+        })
+      $('#preview').value=JSON.stringify(draft.nodes,null,2)
+    } catch(e) {notify(e.message)}
+  }
   function render() {
     viewport?.destroy()
     root.innerHTML=`<div class="wfBar">
@@ -195,7 +275,7 @@ export function setupFlows({db,dialog,notify,esc,icon,environment,unpack}) {
       <button id="wfDiscard" hidden title="Descartar borrador" aria-label="Descartar borrador">${icon('close',14)}</button>
       <div class="wfUndo"><button id="wfUndo" title="Deshacer (⌘Z)" aria-label="Deshacer">${icon('undo')}</button>
       <button id="wfRedo" title="Rehacer (⇧⌘Z)" aria-label="Rehacer">${icon('redo')}</button></div>
-      <span class="grow"></span>${button('wfDelete','trash','','square')}${button('wfCron','clock','Programar')}
+      <span class="grow"></span>${button('wfDelete','trash','','square')}<button id="wfShare" class="outline" title="Compartir flujo" aria-label="Compartir flujo">${icon('share')}<span>Compartir</span></button>${button('wfCron','clock','Programar')}
       ${button('wfSave','save','Guardar')}${button('wfRun','send','Ejecutar','primary')}</div>
       <div id="wfInfo"></div>
       <div class="wfMain">
@@ -221,6 +301,7 @@ export function setupFlows({db,dialog,notify,esc,icon,environment,unpack}) {
     $('#wfDiscard').onclick=()=>dialog('Descartar borrador','<p>Se descartarán los cambios locales de este flujo.</p>','Descartar',discard)
     $('#wfNew').onclick=()=>switchTo(create(false))
     $('#wfName').oninput=e=>{current.name=e.target.value;mark(e.target)}
+    $('#wfShare').onclick=share
     $('#wfSave').onclick=()=>save(false)
     $('#wfRetry').onclick=()=>retryDialog()
     $('#wfRun').onclick=()=>status.running.includes(current.id)?command('stop'):save(true)
@@ -310,9 +391,8 @@ export function setupFlows({db,dialog,notify,esc,icon,environment,unpack}) {
     for (const type of ['http','bash']) {
       $(type==='http'?'#wfDropHttp':'#wfDropBash').onclick=()=>{
         $('#modal').close()
-        const coord=v=>Math.max(12,Math.min(8000,Math.round(v)))
-        const n=make(type,coord(point.x),coord(point.y-78))
-        while (n.y<7800 && current.nodes.some(t=>Math.abs(t.x-n.x)<230 && Math.abs(t.y-n.y)<164)) n.y+=178
+        const n=make(type,Math.round(point.x),Math.round(point.y-78))
+        avoidOverlap(n)
         source[route]=n.id
         current.nodes.push(n)
         selected=n.id
@@ -355,12 +435,16 @@ export function setupFlows({db,dialog,notify,esc,icon,environment,unpack}) {
       })
     document.querySelectorAll('[data-cron]').forEach(b=>b.onclick=()=>{$('#cronExpr').value=b.dataset.cron;$('#cronOn').checked=true})
   }
+  function avoidOverlap(n) {
+    const column=current.nodes.filter(t=>Math.abs(t.x-n.x)<230).sort((a,b)=>a.y-b.y)
+    for (const t of column) if (Math.abs(t.y-n.y)<164) n.y=t.y+178
+  }
   function add(type) {
     const from=node(selected)
-    const n=make(type,Math.min(7900,from.x+300),from.y)
+    const n=make(type,from.x+300,from.y)
     if (!from.success) from.success=n.id
-    else if (!from.error) {from.error=n.id;n.y=Math.min(7900,n.y+170)}
-    while (current.nodes.some(p=>p.x===n.x && p.y===n.y) && n.y<7800) n.y+=166
+    else if (!from.error) {from.error=n.id;n.y+=170}
+    avoidOverlap(n)
     current.nodes.push(n)
     selected=n.id
     link=null
@@ -373,8 +457,8 @@ export function setupFlows({db,dialog,notify,esc,icon,environment,unpack}) {
     function place(n,depth) {
       if (!n || seen.has(n.id)) return
       seen.add(n.id)
-      n.x=Math.min(7950,40+depth*305)
-      n.y=Math.min(7950,40+row*184)
+      n.x=40+depth*305
+      n.y=40+row*184
       if (n.success || n.error) {
         place(node(n.success),depth+1)
         place(node(n.error),depth+1)
@@ -396,31 +480,34 @@ export function setupFlows({db,dialog,notify,esc,icon,environment,unpack}) {
     draw()
     inspector()
   }
-  function edges() {
+  function createEdges() {
     const svg=$('#wfLines')
     const paths=[]
     for (const n of current.nodes) for (const route of ['success','error']) {
       const dest=node(n[route])
       if (!dest) continue
-      const path=connectionPath(n,route,{x:dest.x-4,y:dest.y+78})
-      paths.push(`<path class="${route}" d="${path}" marker-end="url(#wf-${route})"/>`)
+      paths.push({n,route,dest})
     }
-    svg.innerHTML=`<defs>${['success','error'].map(s=>`<marker id="wf-${s}" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto"><path class="${s}" d="M0 0L6 3L0 6Z"/></marker>`).join('')}</defs>`+paths.join('')
+    svg.innerHTML=`<defs>${['success','error'].map(s=>`<marker id="wf-${s}" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto"><path class="${s}" d="M0 0L6 3L0 6Z"/></marker>`).join('')}</defs>`+paths.map(({route})=>`<path class="${route}" marker-end="url(#wf-${route})"/>`).join('')
+    const lines=svg.querySelectorAll(':scope > path')
+    return ()=>paths.forEach(({n,route,dest},i)=>{
+      lines[i].setAttribute('d',viewport.path(n,route,{x:dest.x-4,y:dest.y+78}))
+    })
   }
   function draw() {
     const plan=dependencies(current)
     const canvas=$('#wfCanvas')
-    canvas.style.width=Math.max(900,...current.nodes.map(n=>n.x+480))+'px'
-    canvas.style.height=Math.max(530,...current.nodes.map(n=>n.y+345))+'px'
+    const positions=[]
     $('#wfHint').classList.toggle('linking',!!link)
     $('#wfHint').textContent=link?'Elige el destino o pulsa la misma salida para cancelar':'Arrastra el punto verde o rojo hasta otro paso'
     canvas.innerHTML='<svg id="wfLines" width="100%" height="100%"></svg>'
+    const edges=createEdges()
     for (const n of current.nodes) {
       const el=document.createElement('article')
       el.className='wfNode'+(n.id===selected?' selected':'')
       el.dataset.node=n.id
-      const position=()=>{el.style.left=n.x+'px';el.style.top=n.y+'px'}
-      position()
+      const position=()=>viewport.position(el,n)
+      positions.push(position)
       el.innerHTML=`<div class="wfHandle"><span class="wfKind ${n.type}">${icon(n.type==='bash'?'terminal':'code',16)} ${esc(title(n))}</span>
       ${current.entry===n.id?'<small>Inicio</small>':''}<span class="grow"></span><b class="wfTiming"></b>
       <button hidden class="wfJson" title="Ver respuesta JSON" aria-label="Ver JSON de ${esc(n.name)}">${icon('braces',14)}</button></div>
@@ -440,7 +527,7 @@ export function setupFlows({db,dialog,notify,esc,icon,environment,unpack}) {
         b.title='Arrastra hasta el paso de destino o haz clic para elegirlo'
         b.setAttribute('aria-pressed',String(link?.id===n.id && link.route===route))
         dragConnection(b,n,{
-          point:viewport.point,target:node,
+          point:viewport.point,path:viewport.path,target:node,
           valid:id=>!createsCycle(current.nodes,n.id,id),
           finish:(id,empty)=>empty?dropStep(n,route,empty):connect(n,route,id)
         })
@@ -451,7 +538,8 @@ export function setupFlows({db,dialog,notify,esc,icon,environment,unpack}) {
         }
       })
       el.onpointerdown=e=>{
-        if (e.target.closest('button') || e.button!==0) return
+        if (e.target.closest('button') || e.button!==0 || !e.isPrimary) return
+        e.preventDefault()
         if (link) {
           connect(node(link.id),link.route,n.id)
           return
@@ -464,22 +552,31 @@ export function setupFlows({db,dialog,notify,esc,icon,environment,unpack}) {
         const ox=start.x-n.x,oy=start.y-n.y
         let moved=false
         el.setPointerCapture(e.pointerId)
-        el.onpointermove=event=>{
-          const point=viewport.point(event)
-          const x=Math.round(Math.min(8000,Math.max(12,point.x-ox)))
-          const y=Math.round(Math.min(8000,Math.max(12,point.y-oy)))
+        const move=point=>{
+          const x=Math.round(point.x-ox)
+          const y=Math.round(point.y-oy)
           if (x===n.x && y===n.y) return
           moved=true
           n.x=x
           n.y=y
           position();edges()
         }
-        el.onlostpointercapture=()=>{el.onpointermove=null;if (moved) {mark();draw()}}
+        el.onpointermove=event=>{
+          if (event.pointerId!==e.pointerId) return
+          move(viewport.point(event))
+          if (moved) viewport.follow(event,move)
+        }
+        el.onlostpointercapture=()=>{
+          viewport.stopFollowing()
+          el.onpointermove=null
+          if (moved) {mark();draw()}
+        }
       }
       el.ondblclick=e=>{if(!e.target.closest('button')) viewport.showPanel()}
       canvas.append(el)
     }
-    edges();timings()
+    viewport.scene(()=>{for (const position of positions) position();edges()})
+    timings()
   }
 
   const lastResult=n=>events.find(e=>e.flow===current.id && e.node===n.id && e.state!=='start')
@@ -763,7 +860,7 @@ export function setupFlows({db,dialog,notify,esc,icon,environment,unpack}) {
     const next=status.next[current.id]
     $('#wfInfo').textContent=status.warning || (current.enabled?'Cron · '+current.cron+' · '+current.zone+
       (next?' · Siguiente inicio '+time(next):' · Guarda para activar'):'Ejecución manual')+
-      '   ·   Avisos en CuyMan'+(current.mac?' y macOS':'')+(status.background?'   ·   Segundo plano activo':'   ·   Cron local')
+      '   ·   Avisos en CuyMan'+(current.mac?' y macOS':'')+(status.background?'   ·   Segundo plano activo':current.enabled?'   ·   Cron local':'')
     const history=events.filter(e=>e.flow===current.id)
     const count=new Set(history.map(e=>e.run)).size
     $('#wfCount').textContent=count+(count===1?' ejecución':' ejecuciones')
@@ -810,11 +907,12 @@ export function setupFlows({db,dialog,notify,esc,icon,environment,unpack}) {
     }
     timings()
   }
-  return ()=>{
+  function restartWarning(){
     const warnings=[]
     if (testing || !status.background && status.running.length) warnings.push('Se interrumpirá la ejecución local.')
     if (dirty && !stored) warnings.push('Hay un borrador de flujo sin guardar.')
     if (!status.background && status.pending?.some(g=>g.volatile)) warnings.push('Hay fallidos que solo están en memoria.')
     return warnings.join(' ')
   }
+  return {restartWarning,share,importFlow,reviewFlow}
 }

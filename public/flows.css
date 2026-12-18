@@ -17,9 +17,11 @@
 .wfTools button { padding-block:5px }
 #wfHint { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; margin-left:6px; font-size:12px; color:var(--muted) }
 #wfScroll { min-height:0; position:relative; flex:1; overflow:clip; overscroll-behavior:none; touch-action:none; user-select:none; cursor:grab; background:radial-gradient(circle,var(--border) 1.1px,transparent 1.2px) 0 0/19px 19px var(--side) }
-#wfCanvas { position:absolute; top:0; left:0; transform-origin:0 0 }
+#wfCanvas { position:absolute; inset:0 }
+#wfScroll,#wfScroll * { -webkit-user-select:none; user-select:none }
+#wfCanvas .wfNode { top:0; left:0; transform-origin:0 0 }
 #wfLines { position:absolute; inset:0; pointer-events:none }
-#wfLines>path { stroke:currentColor; fill:none; stroke-width:2 }
+#wfLines>path { stroke:currentColor; fill:none; stroke-width:calc(2px * var(--wfZoom)) }
 #wfLines marker path { fill:currentColor }
 #flows .success { color:var(--green) }
 #flows .slow { color:var(--gold) }
@@ -292,4 +294,14 @@ dialog:has(#retryEditor) {width:min(900px,95vw)}
   .wfBar {flex-wrap:wrap;gap:4px;padding:6px 10px}
   .wfBar #wfName {width:135px}
   #wfPick {width:130px}
+}
+.flowSummary {border-left:3px solid var(--accent);background:var(--tint);padding:11px 14px;border-radius:6px;overflow-wrap:anywhere}
+.flowSummary p {margin:4px 0 0}
+.sharedCommands {font-size:13px}
+.sharedCommands .wfPreview {max-height:160px;overflow:auto}
+#wfPaste {font:12px/1.55 var(--mono)}
+@media(max-width:1340px) {
+  .wfBar {flex-wrap:wrap;gap:6px}
+  .wfBar #wfName {width:150px}
+  #wfPick {width:142px}
 }

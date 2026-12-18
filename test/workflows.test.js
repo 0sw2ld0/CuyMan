@@ -127,3 +127,11 @@ test('el canvas detecta las ubicaciones de las variables y omite el cuerpo de GE
   const first=shell('a','printf "%s" "$CUYMAN_PREVIOUS_STATUS"')
   assert.equal(dependencies(flow([first])).get('a').missing[0].key,'previousStatus')
 })
+
+test('las posiciones pueden ser negativas o distantes pero deben ser números finitos',()=>{
+  const step={...shell('a','printf ok'),x:-1e9,y:100000}
+  validateFlow(flow([step]))
+  for (const invalid of [null,'-12',NaN,Infinity,-Infinity]) {
+    assert.throws(()=>validateFlow(flow([{...step,y:invalid}])),/Paso inválido/)
+  }
+})

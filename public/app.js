@@ -510,6 +510,7 @@ $('#file').onchange = async e => {
   try {
     if (file.size > 5 * 1024 * 1024) throw new Error('El archivo supera 5 MiB.')
     const doc = JSON.parse((await file.text()).replace(/^\uFEFF/, ''))
+    if (doc?.format==='cuyman.flow' || modal.open && $('#wfPaste')) return flows.reviewFlow(doc)
     const env = Array.isArray(doc?.values) ? importEnv(doc) : null
     const { collection: c, warnings } = env ? {} : importCollection(doc)
     const message = env ? `Entorno «${env.name}» con ${env.vars.length} variables. Se añadirá sin activarlo.` :
@@ -543,9 +544,10 @@ const actions = {
   sidebar: () => $('#work').classList.toggle('toggle'),
   pasteCurl: () => pasteCurl(),
   updates: checkUpdates,
-  import: () => dialog('Importar',`<div class="menu"><button type="button" class="outline" data-act="postman">Archivo Postman JSON</button><button type="button" class="outline" data-act="pasteCurl">Pegar cURL</button></div>`),
+  import: () => dialog('Importar',`<div class="menu"><button type="button" class="outline" data-act="postman">Archivo Postman JSON</button><button type="button" class="outline" data-act="pasteCurl">Pegar cURL</button><button type="button" class="outline" data-act="importFlow">Flujo de CuyMan</button></div>`),
+  importFlow: () => flows.importFlow(),
   postman: () => {modal.close();$('#file').click()},
-  export: exporter,
+  export: id => !id && !$('#flows').hidden ? flows.share() : exporter(id),
   env: editEnv,
   side: id => { side = id; renderTree() },
   clear: () => { history.length = 0; renderTree() },
@@ -599,7 +601,7 @@ const actions = {
     ${nativeUpdates?`<label class="updateChoice"><input type="checkbox" id="autoUpdates" disabled>Buscar actualizaciones al abrir CuyMan</label>
     <p>Cuando haya una versión nueva, podrás instalarla y reiniciar desde aquí.</p>`:''}
     <button type="button" class="outline" data-act="updates">Buscar actualizaciones</button><p id="updateResult" role="status"></p>
-    <p>CuyMan 0.14.0 · Código abierto bajo licencia MIT. Las colecciones y entornos se guardan en este navegador. El historial se borra al recargar.</p>`, 'Guardar', () => {
+    <p>CuyMan 0.15.0 · Código abierto bajo licencia MIT. Las colecciones y entornos se guardan en este navegador. El historial se borra al recargar.</p>`, 'Guardar', () => {
       db.timeout = $('#timeout').valueAsNumber
       const toggle=$('#autoUpdates')
       if (toggle && !toggle.disabled) nativeUpdates.postMessage(toggle.checked?'enable':'disable')
@@ -672,9 +674,9 @@ if (recovered.length) {
   render()
   notify('Borradores recuperados. Revisa las credenciales, archivos y scripts antes de enviar.')
 }
-const flowRestartWarning=setupFlows({db, dialog, notify, esc, icon, variables, environment, unpack})
+const flows=setupFlows({db, dialog, notify, esc, icon, variables, environment, unpack, download})
 window.cuymanRestartWarning=()=>{
-  const warnings=[flowRestartWarning()]
+  const warnings=[flows.restartWarning()]
   if (tabs.some(t=>t.controller)) warnings.push('Se interrumpirán las solicitudes en curso.')
   if (tabs.some(t=>t.dirty && t.draftFailed)) warnings.push('Hay solicitudes sin guardar.')
   if (tabs.some(t=>t.r.parts?.some(p=>p.files?.length))) warnings.push('Tendrás que volver a seleccionar los archivos.')

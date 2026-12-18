@@ -49,6 +49,18 @@ function schedule(flow, trigger) {
   } catch { throw new Error('Revisa la expresión cron y la zona horaria.') }
 }
 
+// Un agente anterior a 0.15.0 guarda las posiciones fuera de su cuadrícula en un campo adicional.
+export function restoreCanvas(flow) {
+  for (const n of flow.nodes) {
+    if (Array.isArray(n.canvasPosition) && n.canvasPosition.length===2 && n.canvasPosition.every(Number.isFinite)) {
+      n.x=n.canvasPosition[0]
+      n.y=n.canvasPosition[1]
+      delete n.canvasPosition
+    }
+  }
+  return flow
+}
+
 export function validateFlow(flow,{partial=false}={}) {
   if (!validId(flow?.id) || typeof flow.name !== 'string' || !flow.name.trim() || flow.name.length>100) throw new Error('Indica el nombre del flujo.')
   if (!Array.isArray(flow.nodes) || !flow.nodes.length || flow.nodes.length>60) throw new Error('Cada flujo admite entre 1 y 60 pasos.')
@@ -57,7 +69,7 @@ export function validateFlow(flow,{partial=false}={}) {
   const nodes = new Map()
   for (const n of flow.nodes) {
     if (!validId(n.id) || nodes.has(n.id) || typeof n.name !== 'string' || !n.name.trim() || n.name.length>100 ||
-      ![n.x,n.y].every(v=>Number.isFinite(v) && v>=0 && v<=8000)) throw new Error('Paso inválido o duplicado.')
+      ![n.x,n.y].every(Number.isFinite)) throw new Error('Paso inválido o duplicado.')
     if (n.type === 'bash') {
       if (typeof n.command !== 'string' || !n.command.trim() || n.command.length>64000) throw new Error('Revisa el comando de ' + n.name)
       if (n.cwd && (typeof n.cwd !== 'string' || !n.cwd.startsWith('/'))) throw new Error('El directorio de trabajo debe ser una ruta absoluta.')
@@ -365,7 +377,7 @@ export function workflows({dir=join(homedir(),'.cuyman'),port,notify=macNotifica
   if (existsSync(file)) {
     try {
       const stored = JSON.parse(readFileSync(file,'utf8'))
-      for (const flow of stored.flows) { validateFlow(flow); flows.set(flow.id,flow) }
+      for (const flow of stored.flows) { validateFlow(restoreCanvas(flow)); flows.set(flow.id,flow) }
       events = stored.events ?? []
       queue.restore(stored.pending)
       for (const [key,value] of stored.details ?? []) remember(key,value)

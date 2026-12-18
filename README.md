@@ -73,7 +73,24 @@ Los borradores se guardan sin cifrar en el almacenamiento local del cliente. Evi
 
 Abre **Flujos** para ver el ejemplo **Monitor de API**. Consulta el servicio local de UUID y conecta el resultado con dos tareas Bash. El ejemplo se abre sin programación activa. Usa **Nuevo** para empezar con un solo comando Bash.
 
+### Ejecución manual y flujos compartidos
+
+Puedes ejecutar un flujo bajo demanda sin definir horarios ni instalar el agente de cron. En **Flujos** pulsa **Ejecutar** para guardar y ejecutar una vez desde el inicio. Si contiene Bash, CuyMan pide revisar los comandos. **Ejecutar desde aquí** permite iniciar una rama del borrador. **Programar** es opcional.
+
+1. Abre el flujo o borrador y pulsa **Compartir**. En la vista de flujos también puedes usar **Exportar**.
+2. Revisa los pasos y la vista previa. Pulsa **Descargar JSON** para obtener un archivo `.cuyman.flow.json` o **Copiar JSON** para compartir el texto por el medio que elijas.
+3. En el otro equipo abre **Importar → Flujo de CuyMan**. Elige el archivo o pega el JSON y pulsa **Revisar flujo**.
+4. Comprueba las URL, los comandos Bash y las variables que falten. Pulsa **Abrir como borrador** para crear una copia independiente. Completa los valores locales, revisa las rutas de archivos y ejecuta cuando corresponda.
+
+Prueba el [flujo de ejemplo UUID y eco local](docs/UUID.cuyman.flow.json) en la app de Mac. Importa el archivo y pulsa **Ejecutar**. El primer paso obtiene un UUID y el segundo lo envía como parámetro `referencia` al servicio de eco. Ambos servicios de prueba se ejecutan en el puerto local 4177.
+
+La copia incluye las posiciones, conexiones, asignaciones entre pasos, listas, concurrencia, reintentos y umbrales. Por defecto se comparte para ejecución manual. Si el original tiene cron activo, puedes incluir su horario como referencia. Al importar, la programación siempre queda desactivada.
+
+El formato es propio de CuyMan. No incluye colecciones, historial, respuestas, lotes pendientes ni valores fijos de variables. La aplicación sustituye credenciales reconocidas en cabeceras, parámetros y campos JSON por variables para completar. **Revisa el JSON antes de enviarlo.** Los comandos, directorios, URL y cuerpos pueden contener otros datos privados. Importar una copia no ejecuta los pasos ni sobrescribe otro flujo.
+
 ### Ampliar y navegar por el canvas
+
+El canvas admite coordenadas positivas y negativas en ambos ejes. Puedes arrastrar una tarjeta en cualquier dirección y mantener el puntero cerca del borde para desplazar la vista sin soltarla. Si pierdes de vista los pasos, pulsa **1** fuera de los campos de texto para encuadrar todo el flujo.
 
 Pulsa **Ampliar** para ocupar la ventana y **Restaurar** o **Esc** para volver. Puedes mantener el canvas ampliado y abrir el editor con el icono de panel o con doble clic en un servicio.
 
@@ -264,7 +281,7 @@ El [plugin](vscode/README.md) incluye su propio servidor en el puerto local 4178
 
 ## Importar y exportar en formato Postman
 
-- **Importar** abre una colección Postman JSON v2 o un entorno. Se añade una copia. Activa el entorno desde el selector superior.
+- **Importar → Archivo Postman JSON** abre una colección Postman JSON v2 o un entorno. Se añade una copia. Activa el entorno desde el selector superior.
 - **Guardar → Exportar** permite elegir una colección guardada o un entorno, revisar el JSON y descargarlo. Para abrirlo en Postman importa el `.postman_collection.json` y, si corresponde, el `.postman_environment.json`. Activa el entorno.
 - Para descargar únicamente los bytes de una respuesta, usa el icono de descarga de **Respuesta**.
 

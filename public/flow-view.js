@@ -1,16 +1,28 @@
 const clamp=(n,lo,hi)=>Math.max(lo,Math.min(hi,n))
 
+// Proyectar solo al dibujar evita crear una superficie del tamaño de todo el flujo.
+export const project=(view,p)=>({x:view.x+p.x*view.z,y:view.y+p.y*view.z})
+export const unproject=(view,p)=>({x:(p.x-view.x)/view.z,y:(p.y-view.y)/view.z})
+
+export function edgeSpeed(position,size) {
+  const margin=Math.min(36,size/4)
+  if (!margin) return 0
+  const strength=clamp((margin-Math.min(position,size-position))/margin,0,1)
+  if (!strength) return 0
+  return (position<size/2?1:-1)*strength*strength*720
+}
+
 // Las posiciones de los servicios siempre se guardan en unidades del diagrama.
 export function zoomAt(view,scale,x,y) {
-  const z=clamp(scale,.02,3)
+  const z=clamp(scale,Math.min(view.z,.02),3)
   return {z,x:x-(x-view.x)*z/view.z,y:y-(y-view.y)*z/view.z}
 }
 
 export function fitView(nodes,width,height,maxZoom=1.5) {
   const left=Math.min(...nodes.map(n=>n.x)), top=Math.min(...nodes.map(n=>n.y))
   const right=Math.max(...nodes.map(n=>n.x))+232, bottom=Math.max(...nodes.map(n=>n.y))+160
-  const z=clamp(Math.min((width-52)/(right-left),(height-52)/(bottom-top)),.02,maxZoom)
-  return {z,x:(width-(left+right)*z)/2,y:(height-(top+bottom)*z)/2}
+  const z=Math.min(Math.max(1,width-52)/(right-left),Math.max(1,height-52)/(bottom-top),maxZoom)
+  return {z,x:width/2-(left/2+right/2)*z,y:height/2-(top/2+bottom/2)*z}
 }
 
 export function flowView(root,nodes,icon) {
@@ -25,16 +37,18 @@ export function flowView(root,nodes,icon) {
     ${control('wfPanel','panel','Mostrar u ocultar el editor del servicio')}
     ${control('wfExpand','expand','Ampliar canvas')}`
   let view={x:0,y:0,z:1}, fitting=false,drag,gesture
+  let renderScene,followFrame,tracking
   const wide=()=>root.classList.contains('wfWide')
   const expand=$('#wfExpand'),panel=$('#wfPanel')
   function paint(next) {
     view=next
-    canvas.style.transform=`translate(${view.x}px,${view.y}px) scale(${view.z})`
+    canvas.style.setProperty('--wfZoom',view.z)
+    renderScene?.()
     const spacing=19*view.z
     const dots=spacing<9?spacing*Math.ceil(9/spacing):spacing
     pane.style.backgroundSize=dots+'px '+dots+'px'
-    pane.style.backgroundPosition=view.x+'px '+view.y+'px'
-    $('#wfPercent').textContent=Math.round(view.z*100)+'%'
+    pane.style.backgroundPosition=(view.x%dots)+'px '+(view.y%dots)+'px'
+    $('#wfPercent').textContent=view.z<.01?'<1%':Math.round(view.z*100)+'%'
     $('#wfIn').disabled=view.z>=3
     $('#wfOut').disabled=view.z<=.02
   }
@@ -54,6 +68,37 @@ export function flowView(root,nodes,icon) {
       paint({...view,x:pane.clientWidth/2-(node.x+116)*view.z,y:pane.clientHeight/2-(node.y+80)*view.z})
     }
   }
+  function point(e) {
+    const rect=pane.getBoundingClientRect()
+    return unproject(view,{x:e.clientX-rect.left,y:e.clientY-rect.top})
+  }
+  // La velocidad se mide en píxeles de pantalla por segundo, incluso con zoom.
+  function follow(event,move) {
+    tracking={event,move}
+    if (followFrame!=null) return
+    let last=performance.now()
+    function step(now) {
+      followFrame=null
+      const {event,move}=tracking
+      const rect=pane.getBoundingClientRect()
+      const vx=edgeSpeed(event.clientX-rect.left,rect.width)
+      const vy=edgeSpeed(event.clientY-rect.top,rect.height)
+      if ((!vx && !vy) || !pane.isConnected || root.hidden || !event.target.isConnected) return
+      const dt=clamp(now-last,0,50)/1000
+      last=now
+      fitting=false
+      paint({...view,x:view.x+vx*dt,y:view.y+vy*dt})
+      move(point(event))
+      followFrame=requestAnimationFrame(step)
+    }
+    followFrame=requestAnimationFrame(step)
+  }
+  function stopFollowing() {
+    cancelAnimationFrame(followFrame)
+    followFrame=null
+    tracking=null
+  }
+  window.addEventListener('blur',stopFollowing)
   function layout() {
     const active=wide()
     expand.innerHTML=icon(active?'shrink':'expand',16)+'<span>'+(active?'Restaurar':'Ampliar')+'</span>'
@@ -100,6 +145,7 @@ export function flowView(root,nodes,icon) {
   pane.addEventListener('gestureend',e=>{e.preventDefault();gesture=null})
   pane.onpointerdown=e=>{
     if (e.button!==0 || e.target.closest('.wfNode') || !e.isPrimary) return
+    e.preventDefault()
     drag={x:e.clientX-view.x,y:e.clientY-view.y}
     pane.setPointerCapture(e.pointerId)
     pane.classList.add('panning')
@@ -136,13 +182,20 @@ export function flowView(root,nodes,icon) {
   const initial=fitView(nodes(),width,height,1)
   paint(initial)
   return {
-    focus,fit,
+    focus,fit,point,follow,stopFollowing,
     showPanel(){if (root.classList.contains('wfNoPanel')) panel.click()},
-    point(e) {
-      const rect=canvas.getBoundingClientRect()
-      return {x:(e.clientX-rect.left)/view.z,y:(e.clientY-rect.top)/view.z}
+    scene(render){stopFollowing();renderScene=render;render()},
+    position(el,n) {
+      const {x,y}=project(view,n)
+      el.style.transform=`translate(${x}px,${y}px) scale(${view.z})`
     },
-    destroy(){observer.disconnect();document.removeEventListener('keydown',keys)}
+    path:(source,route,end)=>connectionPath(source,route,end,view),
+    destroy(){
+      stopFollowing()
+      observer.disconnect()
+      window.removeEventListener('blur',stopFollowing)
+      document.removeEventListener('keydown',keys)
+    }
   }
 }
 
@@ -161,14 +214,15 @@ export function createsCycle(nodes,source,destination) {
   return false
 }
 
-export function connectionPath(n,route,end) {
-  const x=n.x+226,y=n.y+(route==='success'?111:139)
-  const d=Math.max(40,Math.abs(end.x-x)*.45)
+export function connectionPath(n,route,end,view={x:0,y:0,z:1}) {
+  const {x,y}=project(view,{x:n.x+226,y:n.y+(route==='success'?111:139)})
+  end=project(view,end)
+  const d=Math.max(40*view.z,Math.abs(end.x-x)*.45)
   return `M${x} ${y} C${x+d} ${y} ${end.x-d} ${end.y} ${end.x} ${end.y}`
 }
 
 // La captura mantiene el arrastre aunque el puntero ya esté fuera del botón.
-export function dragConnection(port,source,{point,target,valid,finish}) {
+export function dragConnection(port,source,{point,path,target,valid,finish}) {
   const route=port.dataset.route
   port.onpointerdown=e=>{
     if (e.button!==0 || !e.isPrimary) return
@@ -203,7 +257,7 @@ export function dragConnection(port,source,{point,target,valid,finish}) {
         }
       }
       const dest=hover?.classList.contains('wfTarget') && target(hover.dataset.node)
-      line.setAttribute('d',connectionPath(source,route,dest?{x:dest.x-4,y:dest.y+78}:point(event)))
+      line.setAttribute('d',path(source,route,dest?{x:dest.x-4,y:dest.y+78}:point(event)))
     }
     function end(event) {
       if (event && event.pointerId!==e.pointerId) return

@@ -1,4 +1,5 @@
 import http from 'node:http'
+import {shareFlow} from './flow-share.js'
 import {checkUpdates} from './updates.js'
 import { randomBytes } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
@@ -49,6 +50,7 @@ export function createServer({ embedKey, workflowOptions } = {}) {
         if (url.pathname === '/flows') {
           if (req.headers['sec-fetch-site'] !== 'same-origin') return reply(403,{error:'Abre Flujos desde CuyMan.'})
           const command = await readFlowCommand(req)
+          if (['exportFlow','importFlow'].includes(command.action)) return reply(200,shareFlow(command))
           return reply(200,await scheduler.handle(command))
         }
         if (url.pathname === '/install-vscode') {
