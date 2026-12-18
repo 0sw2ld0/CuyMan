@@ -16,3 +16,17 @@
   .loadInputs,.loadTiles {grid-template-columns:repeat(2,minmax(0,1fr))}
   #qaPanel .toolEnd button {white-space:normal}
 }
+
+.loadServices,.loadAttempts {overflow:auto;min-width:0}
+.loadServices table {border-collapse:collapse;width:100%;font:12px/1.5 var(--mono);white-space:nowrap}
+.loadServices th,.loadServices td {text-align:right;border-bottom:1px solid var(--line);padding:9px 6px;vertical-align:top}
+.loadServices th {font-family:inherit;color:var(--mid);background:var(--side)}
+.loadServices th:first-child {text-align:left}
+.loadServices th[scope] {min-width:150px;max-width:245px;font:600 13px/1.45 system-ui;white-space:normal;overflow-wrap:anywhere;background:transparent}
+.loadServices button[data-attempts] {padding:0;text-align:left;color:var(--purple);font-weight:600;white-space:normal;overflow-wrap:anywhere}
+.loadServices button[data-attempts]::before {content:'▸ ';white-space:pre}
+.loadServices button[aria-expanded=true]::before {content:'▾ '}
+.loadServices small {font:11px/1.5 system-ui}
+.loadAttempts {max-height:25dvh;border:1px solid var(--line);border-radius:8px}
+.loadAttempts th {position:sticky;top:0}
+.loadAttempts th:first-child {text-align:right}

@@ -59,7 +59,7 @@ export function createServer({ embedKey, agentHome, workflowOptions, vault, sync
         }
         if (url.pathname==='/load') {
           if (req.headers['sec-fetch-site']!=='same-origin') return reply(403,{error:'Abre la prueba desde CuyMan.'})
-          const command=JSON.parse(await readBody(req,512*1024))
+          const command=JSON.parse(await readBody(req,2*MiB))
           return await handleLoad(command,res)
         }
         if (url.pathname==='/agents') {

@@ -1,3 +1,7 @@
+import {maxRequests} from './public/load-plan.js'
+import {resolve} from 'node:path'
+import {flowPort,getFlow,prepareFlow} from './flow-client.js'
+import {runFlowLoad,validateFlowLoad} from './flow-load.js'
 import {parseArgs} from 'node:util'
 import {readFile,stat} from 'node:fs/promises'
 import {openApi} from './openapi.js'
@@ -31,33 +35,50 @@ export async function generateCommand(args) {
   console.log(JSON.stringify(exportCollection(collection),null,2))
 }
 
-export async function loadCommand(args) {
-  const {file,values:v}=parse(args,{
-    request:{...str,short:'r'},env:{...str,short:'e'},var:{...str,multiple:true,default:[]},
-    confirm:{type:'boolean'},users:str,iterations:str,'pause-ms':str,'p95-ms':str,timeout:str
-  })
+async function loadRequest(file,v,env,variables,input) {
   if (!v.request) throw Error('Selecciona una solicitud con -r.')
   const {collection,warnings}=select(JSON.parse(await document(file)),v.request)
   if (warnings.length) throw Error('Revisa la colección antes de medirla.')
-  const vars=[...collection.vars]
-  if (v.env) vars.push(...importEnv(JSON.parse(await document(v.env))).vars)
-  for (const entry of v.var) {
-    const i=entry.indexOf('=')
-    if (i<1) throw Error('Usa --var NOMBRE=VALOR.')
-    vars.push(pair(entry.slice(0,i),entry.slice(i+1)))
-  }
+  const vars=[...collection.vars,...(env?importEnv(env).vars:[]),...variables.map(([k,val])=>pair(k,val))]
   const payload=prepare(collection.items[0],{vars},Number(v.timeout??30))
-  const number=value=>value===undefined?undefined:Number(value)
-  const plan=validateLoad(payload,{users:number(v.users),iterations:number(v.iterations),
-    pauseMs:number(v['pause-ms']),thresholdMs:number(v['p95-ms'])})
+  const plan=validateLoad(payload,input)
   const address=new URL(payload.url)
   console.error(payload.method,address.origin+address.pathname,'·',plan.total,'envíos sin scripts')
-  if (!v.confirm) throw Error('Vista previa sin envíos. Usa --confirm solo con autorización para probar este servicio.')
+  return signal=>runLoad(payload,plan,{signal})
+}
+
+async function loadCanvas(file,v,env,variables,input) {
+  const source=await getFlow(file,flowPort(v.port),async path=>JSON.parse(await document(resolve(v.dir ?? '.',path))))
+  const flow=prepareFlow(source,{env,variables:Object.fromEntries(variables),timeout:v.timeout===undefined?undefined:Number(v.timeout)})
+  const allowBash=v['allow-bash']===true
+  if (!allowBash && flow.nodes.some(n=>n.type==='bash')) throw Error('Revisa todos los comandos Bash antes de autorizar su repetición con --allow-bash.')
+  const plan=validateFlowLoad(flow,input,{allowBash})
+  console.error(plan.total,'ejecuciones de',flow.nodes.length,'pasos · máximo de',maxRequests,'intentos en total')
+  return signal=>runFlowLoad(flow,plan,{signal,allowBash})
+}
+
+export async function loadCommand(args,{flowLoad=false}={}) {
+  const {file,values:v}=parse(args,{
+    ...(flowLoad?{port:str,dir:str,'allow-bash':{type:'boolean'}}:{request:{...str,short:'r'}}),
+    env:{...str,short:'e'},var:{...str,multiple:true,default:[]},
+    confirm:{type:'boolean'},users:str,iterations:str,'pause-ms':str,'p95-ms':str,timeout:str
+  })
+  const env=v.env?JSON.parse(await document(v.env)):undefined
+  const variables=v.var.map(entry=>{
+    const i=entry.indexOf('=')
+    if (i<1) throw Error('Usa --var NOMBRE=VALOR.')
+    return [entry.slice(0,i),entry.slice(i+1)]
+  })
+  const number=value=>value===undefined?undefined:Number(value)
+  const prepareLoad=flowLoad?loadCanvas:loadRequest
+  const run=await prepareLoad(file,v,env,variables,{users:number(v.users),iterations:number(v.iterations),
+    pauseMs:number(v['pause-ms']),thresholdMs:number(v['p95-ms'])})
+  if (!v.confirm) throw Error('Vista previa sin envíos. Usa --confirm solo con autorización para realizar la prueba.')
   const controller=new AbortController()
   const stop=()=>controller.abort()
   process.once('SIGINT',stop)
   try {
-    const report=await runLoad(payload,plan,{signal:controller.signal})
+    const report=await run(controller.signal)
     console.log(JSON.stringify(report,null,2))
     process.exitCode=report.state==='cancelled'?130:report.ok?0:1
   } finally {process.removeListener('SIGINT',stop)}

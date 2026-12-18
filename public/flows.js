@@ -1,4 +1,5 @@
 import {guides,guideFlow,parallelBlock,branchSteps,addBranch,nestBranch} from './flow-guides.js'
+import {flowLoadDialog} from './testing.js'
 import {debugDialog} from './tools.js'
 import {journal,draftStore} from './flow-edit.js'
 import {curlDialog} from './curl-import.js'
@@ -297,7 +298,7 @@ export function setupFlows({db,dialog,notify,esc,icon,environment,unpack,downloa
       <div class="wfMain">
         <div class="wfPane">
           <div class="wfTools">${button('wfHttp','plus','HTTP')}${button('wfBash','plus','Bash')}${button('wfCondition','plus','Condición')}${button('wfParallel','plus','Paralelo')}
-            ${button('wfGuides','layers','Ejemplos','')}${button('wfDebug','code','Depurar')}
+            ${button('wfGuides','layers','Ejemplos','')}${button('wfDebug','code','Depurar')}${button('wfLoad','sliders','Carga')}
             <span id="wfHint"></span><span class="grow"></span>${button('wfArrange','layers','Ordenar','')}
             <div id="wfView" role="group" aria-label="Vista del canvas"></div></div>
           <div id="wfScroll"><div id="wfCanvas"></div></div>
@@ -323,6 +324,10 @@ export function setupFlows({db,dialog,notify,esc,icon,environment,unpack,downloa
     $('#wfRetry').onclick=()=>retryDialog()
     $('#wfRetryBranches').onclick=()=>retryBranches()
     $('#wfRun').onclick=()=>status.running.includes(current.id)?command('stop'):save(true)
+    $('#wfLoad').onclick=()=>{
+      const flow=structuredClone(current)
+      if (validateSteps(flow,true)) flowLoadDialog({dialog,flow,esc,download})
+    }
     $('#wfDebug').onclick=()=>{
       if (status.running.includes(current.id)) return notify('Espera a que finalice la ejecución en curso.')
       debugDialog({dialog,flow:structuredClone(current),points:points(),redraw:draw})
@@ -388,9 +393,9 @@ export function setupFlows({db,dialog,notify,esc,icon,environment,unpack,downloa
       else notify(current.enabled?'Programación guardada':'Flujo guardado')
     } catch (e) {notify(e.message)}
   }
-  function save(run) {
-    const plan=dependencies(current)
-    for (const n of current.nodes) {
+  function validateSteps(flow,requireInputs) {
+    const plan=dependencies(flow)
+    for (const n of flow.nodes) {
       try {
         loopConcurrency(n.forEach)
         retryPolicy(n.forEach ?? undefined)
@@ -407,7 +412,7 @@ export function setupFlows({db,dialog,notify,esc,icon,environment,unpack,downloa
       }
       const {needs,missing}=plan.get(n.id)
       if (n.bindings) n.bindings=Object.fromEntries(needs.filter(i=>i.binding && !i.automatic).map(i=>[i.key,i.binding]))
-      if ((run || current.enabled) && missing.length) {
+      if (requireInputs && missing.length) {
         selected=n.id
         draw();inspector()
         viewport.showPanel()
@@ -416,6 +421,10 @@ export function setupFlows({db,dialog,notify,esc,icon,environment,unpack,downloa
         return notify(n.name+' · Faltan variables: '+missing.map(m=>m.key).join(', '))
       }
     }
+    return true
+  }
+  function save(run) {
+    if (!validateSteps(current,run || current.enabled)) return
     const shell = current.nodes.filter(n=>n.type==='bash')
     if ((run || current.enabled) && shell.length) {
       dialog(run?'Ejecutar flujo':'Activar programación',`<p>Bash se ejecutará con tu usuario en esta Mac. Revisa los comandos de todas las ramas antes de continuar.</p>
@@ -1138,6 +1147,7 @@ export function setupFlows({db,dialog,notify,esc,icon,environment,unpack,downloa
     $('#wfRetry').textContent='↻ Reejecutar fallidos ('+pendingCount+')'
     $('#wfRun').innerHTML=active?icon('close')+'Detener':icon('send')+'Ejecutar'
     $('#wfSave').disabled=active
+    $('#wfLoad').disabled=active
     if ($('#wfRunFrom')) $('#wfRunFrom').disabled=active
     $('#wfDelete').disabled=active
     const next=status.next[current.id]

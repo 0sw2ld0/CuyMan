@@ -1,4 +1,4 @@
-import {checkTarget,fields,loadPlan} from './load-plan.js'
+import {checkTarget,fields,loadPlan,maxRequests} from './load-plan.js'
 import {generateTests,inferShape} from './generate-tests.js'
 
 const $ = selector=>document.querySelector(selector)
@@ -104,65 +104,128 @@ function generator({request,result,apply}) {
   choose()
 }
 
-const states = {running:'En curso',completed:'Finalizada',cancelled:'Cancelada',deadline:'Límite de tiempo'}
+const statusLabels={
+  success:'Flujos correctos',error:'Flujos fallidos',execution:'Fallo de ejecución',
+  network:'Conexión o ejecución',size:'Tamaño excedido',timeout:'Tiempo agotado',input:'Datos de entrada',
+  token:'Token inválido',threshold:'Umbral superado'
+}
+const label=status=>statusLabels[status] ?? (String(status).startsWith('exit ')?'Salida '+status.slice(5):'HTTP '+status)
+const duration=ms=>ms==null?'—':ms+' ms'
+
+function serviceTable(services,esc) {
+  const rows=services.map(({method,name,stats:s,skipped,recovered,listErrors,thresholdMs,samples},i)=>{
+    const outcomes=Object.entries(s.statuses).map(([code,count])=>label(code)+' × '+count)
+    if (recovered) outcomes.push('Recuperados · '+recovered)
+    if (skipped) outcomes.push('Lista vacía × '+skipped)
+    if (listErrors) outcomes.push('Error de lista × '+listErrors)
+    const title=esc(method+' · '+name)
+    const drill=samples?.length
+    return `<tr><th scope="row">${drill?`<button type="button" aria-expanded="false" aria-controls="attempts-${i}" data-attempts>${title}</button>`:title}
+        <small>${esc(outcomes.join(' · ') || 'Sin ejecutar')}</small></th>
+      <td>${s.count}</td><td class="${s.errors?'danger':''}">${s.errors} <small>${s.errorPercent} %</small></td>
+      <td>${duration(s.mean)}</td><td>${duration(s.p50)}</td><td>${duration(s.p95)}</td><td>${duration(s.p99)}</td><td>${duration(s.max)}</td>
+      <td>${s.slow}<small>&gt; ${thresholdMs} ms</small></td></tr>${drill?`<tr id="attempts-${i}" hidden><td colspan="9">
+      <div class="loadAttempts"><table><thead><tr><th>Usuario</th><th>Vuelta</th><th>Elemento</th><th>Intento</th><th>Tiempo</th><th>Resultado</th></tr></thead>
+      <tbody>${[...samples].sort((a,b)=>Number(a.ok)-Number(b.ok)).map(a=>`<tr>
+        <td>${a.user}</td><td>${a.iteration}</td><td>${a.item ?? '—'}</td><td>${a.attempt}</td><td>${duration(a.ms)}</td>
+        <td class="${a.ok?'':'danger'}">${esc(label(a.status)+(a.issue && a.issue!==a.status?' · '+label(a.issue):''))}</td></tr>`).join('')}</tbody></table></div>
+      </td></tr>`:''}`
+  })
+  return `<div class="toolLine"><strong>Servicios del flujo</strong><small>${services[0]?.samples?'Selecciona un servicio para ver los intentos, con los errores primero.':'Los reintentos cuentan por separado.'}</small></div>
+    <div class="loadServices"><table><thead><tr><th>Servicio</th><th>Intentos</th><th>Errores</th><th>Media</th><th>p50</th><th>p95</th><th>p99</th><th>Máx.</th><th>Lentos</th></tr></thead>
+    <tbody>${rows.join('')}</tbody></table></div>`
+}
+
+function flowPreview(flow,esc) {
+  const shell=flow.nodes.filter(n=>n.type==='bash')
+  const requests=flow.nodes.filter(n=>n.type==='http'||n.type==='condition' && n.mode==='refresh')
+  return `<p>Cada vuelta ejecuta el canvas actual desde el inicio, sin guardar cambios ni modificar cron. Máximo de 2 minutos, ${fields.users.max} intentos simultáneos y ${maxRequests} intentos entre todos los servicios, ramas, listas y reintentos.</p>
+    <details><summary>Revisar destinos · ${requests.length} HTTP · ${shell.length} Bash</summary>
+      ${requests.map(n=>`<div class="toolEndpoint">${esc(n.name+' · '+n.method+' '+n.url.split(/[?#]/)[0])}</div>`).join('')}</details>
+    ${shell.length?`${shell.map(n=>`<div><b>${esc(n.name)}</b><pre>${esc(n.command)}</pre></div>`).join('')}
+      <label class="toolCheck"><input type="checkbox" id="loadBash">Autorizo repetir estos comandos Bash con mi usuario.</label>`:''}`
+}
+
+export function flowLoadDialog(options) {
+  options.dialog('Prueba de carga · '+options.flow.name,'<div class="toolStack wideTool" id="qaPanel"><div id="qaLoad" class="toolStack"></div></div>')
+  performancePanel(options)
+}
+
+
+const states = {budget:'Límite de intentos',running:'En curso',completed:'Finalizada',cancelled:'Cancelada',deadline:'Límite de tiempo'}
 function display(report,esc) {
   const {stats:s,plan,state}=report
-  const duration=ms=>ms==null?'—':ms+' ms'
   const tiles=[
-    ['Peticiones/s',s.rps],['Errores',s.errors+' · '+s.errorPercent+' %'],['Tiempo total',(s.elapsedMs/1000).toFixed(2)+' s'],
+    [report.services?'Flujos/s':'Peticiones/s',s.rps],[report.services?'Flujos fallidos':'Errores',s.errors+' · '+s.errorPercent+' %'],['Tiempo total',(s.elapsedMs/1000).toFixed(2)+' s'],
     ['Media',duration(s.mean)],['p50',duration(s.p50)],['p90',duration(s.p90)],
     ['p95',duration(s.p95)],['p99',duration(s.p99)],['Máximo',duration(s.max)]
   ]
   const grade=state==='completed'?(report.ok?' · Objetivo cumplido':' · Revisar resultados'):''
   const outcomes=Object.entries(s.statuses).map(([status,count])=>{
-    const label=({network:'Transporte',size:'Tamaño excedido',timeout:'Tiempo agotado'})[status] ?? 'HTTP '+status
-    return `<div><span>${esc(label)}</span><progress value="${count}" max="${s.count}"></progress><b>${count}</b></div>`
+    return `<div><span>${esc(label(status))}</span><progress value="${count}" max="${s.count}"></progress><b>${count}</b></div>`
   })
   $('#loadResult').innerHTML=`<div class="toolLine"><strong role="status">${states[state]}${grade}</strong>
     <b>${s.count} / ${plan.total}</b></div><progress value="${s.count}" max="${plan.total}"></progress>
     <div class="loadTiles">${tiles.map(([k,v])=>`<div>${k}<strong>${v}</strong></div>`).join('')}</div>
     <div class="loadOutcomes">${outcomes.join('')}</div>
-    <p>${s.slow} por encima de ${plan.thresholdMs} ms. El objetivo exige p95 dentro del límite y cero errores.</p>`
+    <p>${s.slow} por encima de ${plan.thresholdMs} ms. El objetivo exige p95 dentro del límite y cero ${report.services?'flujos fallidos. Un intento recuperado sigue visible en el servicio.':'errores.'}</p>
+    ${report.services?serviceTable(report.services,esc):''}`
+  for (const button of document.querySelectorAll('#loadResult [data-attempts]')) {
+    button.onclick=()=>{
+      const row=document.getElementById(button.getAttribute('aria-controls'))
+      row.hidden=!row.hidden
+      button.setAttribute('aria-expanded',String(!row.hidden))
+    }
+  }
 }
 
-function performancePanel({prepareTarget,download,esc,hasScripts}) {
+function performancePanel({prepareTarget,download,esc,hasScripts,flow}) {
   const host=$('#qaLoad')
   let payload
   try {
-    payload=prepareTarget()
-    checkTarget(payload)
+    if (!flow) {payload=prepareTarget();checkTarget(payload)}
   } catch (error) {
     host.textContent=error.message
     return
   }
-  const target=new URL(payload.url)
-  host.innerHTML=`<div class="toolEndpoint">${esc(payload.method+' '+target.origin+target.pathname+(target.search?'?…':''))}</div>
-    <p>Se repite la petición actual con sus variables ya resueltas. ${hasScripts?'Esta solicitud tiene scripts. ':''}La carga omite scripts, pruebas y redirecciones. Duración máxima de dos minutos.</p>
-    <div class="loadInputs">${Object.entries(fields).map(([key,f])=>`<label>${f.label}<input type="number" id="load-${key}" min="${f.min}" max="${f.max}" value="${f.initial}"></label>`).join('')}</div>
+  const target=payload && new URL(payload.url)
+  const preview=flow?flowPreview(flow,esc):`<div class="toolEndpoint">${esc(payload.method+' '+target.origin+target.pathname+(target.search?'?…':''))}</div>
+    <p>Se repite la petición actual con sus variables ya resueltas. ${hasScripts?'Esta solicitud tiene scripts. ':''}La carga omite scripts, pruebas y redirecciones. Duración máxima de dos minutos.</p>`
+  host.innerHTML=`${preview}
+    <div class="loadInputs">${Object.entries(fields).map(([key,f])=>`<label>${flow && key==="iterations"?"Vueltas por usuario":f.label}<input type="number" id="load-${key}" min="${f.min}" max="${f.max}" value="${f.initial}"></label>`).join('')}</div>
     <p id="loadTotal"></p>
-    <label class="toolCheck"><input type="checkbox" id="loadConsent">Tengo permiso para probar este servicio.${['GET','HEAD','OPTIONS'].includes(payload.method)?'':' Entiendo que cada envío puede modificar datos.'}</label>
+    <label class="toolCheck"><input type="checkbox" id="loadConsent">Tengo permiso para probar ${flow?"este flujo y sus servicios":"este servicio"}.${['GET','HEAD','OPTIONS'].includes(payload?.method)?'':' Entiendo que cada envío puede modificar datos.'}</label>
     <div class="toolEnd"><button type="button" id="loadDownload" class="outline" hidden>Exportar JSON</button>
     <button type="button" id="loadStop" class="outline danger" hidden>Detener</button>
     <button type="button" id="loadStart" class="primary">Iniciar carga</button></div>
     <p id="loadError" role="alert" class="danger"></p><div id="loadResult" class="toolStack"></div>`
   const controls=Object.keys(fields).map(key=>[key,$('#load-'+key)])
   const consent=$('#loadConsent'),start=$('#loadStart'),stop=$('#loadStop'),save=$('#loadDownload')
-  const modal=$('#modal'),error=$('#loadError')
+  const modal=$('#modal'),error=$('#loadError'),bash=$('#loadBash')
+  const inputs=[consent,bash,$('#qaGenerateTab'),...controls.map(([,el])=>el)].filter(Boolean)
   const plan=()=>loadPlan(Object.fromEntries(controls.map(([k,input])=>[k,input.valueAsNumber])))
   function refresh() {
     start.disabled=true
     error.textContent=''
     try {
       const config=plan()
-      $('#loadTotal').textContent=`${config.total} peticiones · ${config.users} usuarios × ${config.iterations} envíos.${config.total>1?' Se usarán las mismas credenciales en todas las peticiones.':''}`
-      start.disabled=!consent.checked
+      $('#loadTotal').textContent=flow?
+        `${config.total} ejecuciones · ${config.users} usuarios × ${config.iterations} vueltas. El p95 objetivo corresponde al flujo completo.`:
+        `${config.total} peticiones · ${config.users} usuarios × ${config.iterations} envíos.${config.total>1?' Se usarán las mismas credenciales en todas las peticiones.':''}`
+      start.disabled=!consent.checked || (bash!==null && !bash.checked)
     } catch(e) {$('#loadTotal').textContent='';error.textContent=e.message}
   }
-  for (const [,input] of controls) input.oninput=()=>{consent.checked=false;refresh()}
+  function resetConsent() {
+    consent.checked=false
+    if (bash) bash.checked=false
+    refresh()
+  }
+  for (const [,input] of controls) input.oninput=resetConsent
+  if (bash) bash.onchange=refresh
   consent.onchange=refresh
   refresh()
   start.onclick=async()=>{
-    if (!consent.checked || start.hidden) return
+    if (start.disabled || start.hidden) return
     const config=plan()
     const id=crypto.randomUUID()
     const controller=new AbortController()
@@ -171,7 +234,7 @@ function performancePanel({prepareTarget,download,esc,hasScripts}) {
     stop.hidden=stop.disabled=false
     save.hidden=start.hidden=true
     $('#loadResult').replaceChildren()
-    for (const input of [consent,$('#qaGenerateTab'),...controls.map(([,el])=>el)]) input.disabled=true
+    for (const input of inputs) input.disabled=true
     stop.onclick=async()=>{
       stop.disabled=true
       try {
@@ -180,7 +243,7 @@ function performancePanel({prepareTarget,download,esc,hasScripts}) {
       } catch {controller.abort()}
     }
     try {
-      const response=await command({action:'start',id,plan:config,payload,confirmed:true},controller.signal)
+      const response=await command({action:'start',id,plan:config,payload,flow,allowBash:bash?.checked,confirmed:true},controller.signal)
       await readProgress(response,report=>{
         if (!host.isConnected || controller.signal.aborted) return
         display(report,esc)
@@ -195,10 +258,11 @@ function performancePanel({prepareTarget,download,esc,hasScripts}) {
     } finally {
       modal.removeEventListener('close',close)
       if (host.isConnected) {
-        for (const input of [consent,$('#qaGenerateTab'),...controls.map(([,el])=>el)]) input.disabled=false
+        for (const input of inputs) input.disabled=false
         stop.hidden=true
-        consent.checked=false
         start.hidden=false
+        consent.checked=false
+        if (bash) bash.checked=false
         start.disabled=true
       }
     }

@@ -86,6 +86,29 @@ El primer comando muestra una vista previa sin enviar datos y termina con códig
 - Se miden la media, p50, p90, p95, p99, máximo y peticiones completadas por segundo. El p95 es el valor que alcanza o supera al 95 % de las mediciones ordenadas, por rango más próximo. Se cuentan como errores los estados fuera de 200 a 399, los fallos de transporte, los tiempos agotados y las respuestas demasiado grandes. Los intentos fallidos completados también cuentan en los tiempos. Los abortados no se incluyen.
 - **Exportar JSON** incluye configuración, estadísticas y mediciones por usuario e iteración. Omite URL, cabeceras y cuerpos. Las pruebas de carga se inician desde la interfaz o la CLI. No hay una herramienta de carga por MCP.
 
+### Pruebas de carga de flujos
+
+En **Flujos → Carga**, CuyMan toma una copia del canvas actual, incluidos los cambios sin guardar. Cada usuario virtual empieza por el nodo inicial, sigue las rutas del flujo y espera a que termine su vuelta antes de la pausa. Cada vuelta tiene sus propias respuestas y variables. La prueba deja intactos el borrador, el cron y el historial de ejecuciones normales.
+
+1. Para probarlo localmente, abre **Flujos → Ejemplos → Combinar paralelo, 401 y condición**. Pulsa **Carga**, elige dos usuarios y una vuelta por usuario.
+2. Revisa los destinos y confirma que tienes permiso para repetir las operaciones. Cada petición es real y puede modificar datos. Los flujos con Bash muestran los comandos y requieren una autorización adicional.
+3. Pulsa **Iniciar carga**. En este ejemplo verás dos flujos correctos. **Servicio privado** muestra cuatro intentos, dos HTTP 401 y dos HTTP 200. **Renovar sesión** tiene dos llamadas. La rama **Revisar** queda sin mediciones.
+4. Al terminar, pulsa el nombre de un servicio para ver los errores primero, con usuario, vuelta, posición en la lista, número de intento y tiempo. **Detener** conserva las muestras completas y permite **Exportar JSON**. El informe contiene los nombres de los pasos. Evita incluir secretos en esos nombres.
+
+El p95 objetivo se aplica a la duración de cada flujo completo, incluidas esperas y reintentos. Las ramas simultáneas se miden por el tiempo transcurrido. Cada servicio HTTP, renovación y tarea Bash tiene sus propios tiempos y errores. Si el servicio tiene un umbral configurado, la columna **Lentos** lo utiliza. En los demás casos usa el objetivo del plan como referencia. Los errores recuperados se mantienen en los intentos del servicio. Las condiciones, uniones y listas vacías no generan latencias ficticias.
+
+El límite compartido es de 20 intentos simultáneos, 500 intentos totales y dos minutos por prueba, incluidos los reintentos y elementos de listas. Al superar el presupuesto, el informe queda parcial. Cada respuesta HTTP admite hasta 2 MiB.
+
+Desde la CLI, con la API de ejemplo de CuyMan abierta en el puerto 4177, puedes ejecutar la [misma guía](ejemplos/Renovar-401.cuyman.flow.json).
+
+```sh
+cuyman flow load ejemplos/Renovar-401.cuyman.flow.json \
+  --var baseUrl=http://127.0.0.1:4177/api --users 2 --iterations 1 \
+  --pause-ms 250 --p95-ms 2000 --confirm > carga-flujo.json
+```
+
+También acepta el nombre o ID de un flujo guardado, `--port`, `-e entorno.json` y `--timeout`. Omite `--confirm` para revisar el plan sin ejecutar el flujo. Bash requiere además `--allow-bash`. El JSON incluye `stats` y `samples` del flujo, y `services` con estadísticas y muestras de cada paso, sin URL, cabeceras, comandos ni cuerpos.
+
 ### Llavero de macOS
 
 En la app de Mac abre **Autorización**, elige **Bearer Token** o **Basic Auth** y pulsa **Llavero**. Indica un nombre, el origen permitido y el token o contraseña. En Basic escribe también el usuario en la solicitud. La bóveda acepta orígenes HTTPS y servidores HTTP locales. El esquema, el host y el puerto deben coincidir.

@@ -128,7 +128,7 @@ export function validateFlow(flow,{partial=false}={}) {
   return nodes
 }
 
-function checkInputs(flow,ids) {
+export function checkInputs(flow,ids) {
   const plan=dependencies(flow)
   for (const n of flow.nodes) {
     if (ids && !ids.has(n.id)) continue
@@ -164,7 +164,7 @@ function bash(node, previous, signal, vars) {
   })
 }
 
-async function httpStep(n,vars,timeout,signal,bearer) {
+async function httpStep(n,vars,timeout,signal,bearer,responseLimit) {
   const body = ['GET','HEAD'].includes(n.method) ? undefined : n.body
   const c = single({method:n.method,url:n.url,headers:JSON.parse(n.headers || '{}'),body})
   const payload=prepare(c.items[0],{vars:Object.entries(vars).map(([key,value])=>({key,value,enabled:true}))},Math.min(timeout,120))
@@ -172,7 +172,7 @@ async function httpStep(n,vars,timeout,signal,bearer) {
     payload.headers=payload.headers.filter(([k])=>k.toLowerCase()!=='authorization')
     payload.headers.push(['Authorization','Bearer '+bearer])
   }
-  const r=await send(payload,signal)
+  const r=await send(payload,signal,responseLimit)
   const clean=s=>bearer?s.replaceAll(bearer,'***'):s
   const text=clean(Buffer.from(r.data,'base64').toString('utf8'))
   return {ok:r.status<400,status:r.status,ms:r.ms,output:preview(text),jsonText:text,details:{
@@ -180,7 +180,7 @@ async function httpStep(n,vars,timeout,signal,bearer) {
       body:n.recordBody===false?undefined:bodyLog(text)}}}
 }
 
-export async function executeFlow(flow,signal,report,{replay,onItem,resume,beforeNode,parallel}={}) {
+export async function executeFlow(flow,signal,report,{replay,onItem,resume,beforeNode,parallel,measure,responseLimit}={}) {
   parallel ??= {blocks:new Map()}
   const nodes=validateFlow(flow,{partial:!!resume})
   const plan=checkInputs(flow,resume?.reachable), results=parallel?.results ?? resume?.results ?? new Map()
@@ -195,7 +195,14 @@ export async function executeFlow(flow,signal,report,{replay,onItem,resume,befor
     return pause
   }
 
-  async function runStep(n,batch,index,iteration,row,previous,bearer) {
+  // Un intento real puede producir varios eventos de recuperación o de rama.
+  // Medir aquí evita contar dos veces el mismo error al cerrar una recuperación.
+  function runStep(n,batch,index,iteration,row,previous,bearer) {
+    const invoke=()=>performStep(n,batch,index,iteration,row,previous,bearer)
+    return measure?measure(n,iteration,invoke):invoke()
+  }
+
+  async function performStep(n,batch,index,iteration,row,previous,bearer) {
     const started=Date.now(), clock=performance.now()
     let request,result
     report('start',n,iteration)
@@ -209,10 +216,16 @@ export async function executeFlow(flow,signal,report,{replay,onItem,resume,befor
           headers:redact(Object.fromEntries(Object.entries(JSON.parse(n.headers || '{}')).map(([k,v])=>[replace(k),replace(v)]))),
           body:n.recordBody === false || ['GET','HEAD'].includes(n.method) ? undefined : bodyLog(replace(n.body))}
         if (bearer) request.headers.Authorization='***'
-        result=await httpStep(n,vars,flow.timeout,step,bearer)
+        result=await httpStep(n,vars,flow.timeout,step,bearer,responseLimit)
       } else result=await bash(n,previous,step,vars)
-    } catch (e) { result={ok:false,status:-1,output:preview(e.message),details:{error:preview(e.message),response:n.type==='http'?{error:preview(e.message)}:undefined}} }
-    if (deadline.aborted) result = {...result,ok:false,status:-1,output:'Tiempo de espera agotado.'}
+    } catch (e) {
+      result={ok:false,status:-1,output:preview(e.message),details:{error:preview(e.message),response:n.type==='http'?{error:preview(e.message)}:undefined}}
+      if (measure) result.issue=!row.vars?'input':e.code==='CUY_TIMEOUT'?'timeout':e.code==='CUY_SIZE'?'size':'network'
+    }
+    if (deadline.aborted) {
+      result={...result,ok:false,status:-1,output:'Tiempo de espera agotado.'}
+      if (measure) result.issue='timeout'
+    }
     result.started=started
     result.ms ??= Math.max(1,Math.round(performance.now()-clock))
     result.details={...result.details,request,timeout:n.type==='http'?Math.min(flow.timeout,120):flow.timeout,
@@ -242,11 +255,16 @@ export async function executeFlow(flow,signal,report,{replay,onItem,resume,befor
       let bearer,status
       try {
         if (refresh) {
-          const step=AbortSignal.any([signal,AbortSignal.timeout(flow.timeout*1000)])
-          const response=await httpStep({...c,recordBody:false},inputs(),flow.timeout,step)
-          status=response.status
-          if (status>=200 && status<300) bearer=field(response.jsonText,c.tokenPath)
-          if (typeof bearer!=='string' || !/^[\x21-\x7e]+$/.test(bearer)) throw Error()
+          const renew=async()=>{
+            const step=AbortSignal.any([signal,AbortSignal.timeout(flow.timeout*1000)])
+            const response=await httpStep({...c,recordBody:false},inputs(),flow.timeout,step,undefined,responseLimit)
+            status=response.status
+            if (status>=200 && status<300) bearer=field(response.jsonText,c.tokenPath)
+            const ok=typeof bearer==='string' && /^[\x21-\x7e]+$/.test(bearer)
+            return {status,ms:response.ms,ok,issue:ok || status>=400?undefined:'token'}
+          }
+          const renewal=measure?await measure(c,iteration,renew):await renew()
+          if (!renewal.ok) throw Error()
         } else await wait(delay,undefined,{signal})
       } catch {
         emit(signal.aborted?'cancelled':'error',c,{...info,started,status,ms:Date.now()-started,next:c.error,
@@ -323,6 +341,7 @@ export async function executeFlow(flow,signal,report,{replay,onItem,resume,befor
         try { batch=replay?{items:replay.rows}:readList(n.forEach,results) }
         catch (e) {
           previous={ok:false,status:-1,output:e.message,ms:0,started:Date.now()}
+          if (measure) previous.issue='list'
           results.set(n.id,previous)
           failed=true
           emit('error',n,{...previous,next:c?c.error:n.error,details:{error:e.message}})

@@ -156,6 +156,21 @@ Task { @MainActor in
           await until(()=>$('#wfEvents button strong.success') && $('#wfRun').textContent.includes('Ejecutar'),'No terminó '+id+' '+$('#wfEvents').textContent)
           check(!$('#wfEvents strong.error'),'Falló el ejemplo '+id)
           if (['refresh','combined'].includes(id)) check($('#wfEvents strong.recovered'),'Falta Recuperado')
+          if (id==='combined') {
+            $('#wfLoad').click()
+            fill('#load-users','2')
+            fill('#load-iterations','1')
+            check($('#loadStart').disabled,'La carga de flujos exige confirmación')
+            $('#loadConsent').click()
+            $('#loadStart').click()
+            await until(()=>!$('#loadDownload').hidden,'Carga del canvas')
+            check($('#loadResult').textContent.includes('2 / 2') && $('.loadServices').textContent.includes('HTTP 401 × 2'),'Mediciones del flujo')
+            const button=[...document.querySelectorAll('[data-attempts]')].find(b=>b.textContent.includes('Servicio privado'))
+            button.click()
+            const rows=document.getElementById(button.getAttribute('aria-controls'))
+            check(!rows.hidden && rows.querySelectorAll('tbody > tr').length===4,'Detalle de intentos')
+            await close()
+          }
         }
         $('#wfGuides').click()
         $('[data-guide=limits]').click()
@@ -289,7 +304,7 @@ Task { @MainActor in
         $('#qaSource').dispatchEvent(new Event('change'))
         $('#qaClone').click()
         check($('#script').value.includes('HTTP 404') && !$('#script').value.includes('HTTP 200'),'Caso de error aislado')
-        return 'WebKit · carga, generación de pruebas, agentes, mapa, impacto, generador, permisos, skills, colección, scripts, formulario, GraphQL, onboarding de mocks y paralelo 503 → 503 → 200, siete guías, límite y reintento selectivo, ramas dinámicas, paralelo anidado, 401, mock, comparación, OpenAPI, depuración · HTTP 200 · zoom, borradores, cURL, arrastre negativo, conexiones y flujo manual compartido'
+        return 'WebKit · carga de flujos y solicitudes, generación de pruebas, agentes, mapa, impacto, generador, permisos, skills, colección, scripts, formulario, GraphQL, onboarding de mocks y paralelo 503 → 503 → 200, siete guías, límite y reintento selectivo, ramas dinámicas, paralelo anidado, 401, mock, comparación, OpenAPI, depuración · HTTP 200 · zoom, borradores, cURL, arrastre negativo, conexiones y flujo manual compartido'
         """, arguments: [:], in: nil, contentWorld: .page)
         print(result as? String ?? "OK")
         exit(0)

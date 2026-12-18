@@ -1,30 +1,8 @@
-import {setTimeout as wait} from 'node:timers/promises'
+import {runPlan} from './load-session.js'
+import {runFlowLoad,validateFlowLoad} from './flow-load.js'
+export {summarize} from './load-session.js'
 import {send,validateHttp} from './http.js'
-import {checkTarget,loadPlan,maxDurationMs} from './public/load-plan.js'
-
-const round = n => Math.round(n * 100) / 100
-
-// Rango más próximo. Incluye los errores HTTP y de transporte para no ocultar los timeouts.
-export function summarize(samples,elapsed,plan) {
-  const sorted = samples.map(s=>s.ms).sort((a,b)=>a-b)
-  const count = sorted.length
-  const percentile = p => count ? sorted[Math.ceil(count*p)-1] : null
-  const statuses = {}
-  let errors = 0, slow = 0, total = 0
-  for (const {status,ms} of samples) {
-    statuses[status] = (statuses[status] ?? 0) + 1
-    if (typeof status !== 'number' || status < 200 || status >= 400) errors++
-    if (ms > plan.thresholdMs) slow++
-    total += ms
-  }
-  return {
-    count,errors,slow,statuses,elapsedMs:Math.round(elapsed),
-    errorPercent:count ? round(100 * errors / count) : 0,
-    rps:round(1000 * count / Math.max(1,elapsed)),
-    mean:count ? round(total/count) : null,
-    p50:percentile(.5),p90:percentile(.9),p95:percentile(.95),p99:percentile(.99),max:sorted.at(-1) ?? null
-  }
-}
+import {checkTarget,loadPlan} from './public/load-plan.js'
 
 export function validateLoad(payload,input) {
   checkTarget(payload)
@@ -34,47 +12,16 @@ export function validateLoad(payload,input) {
   return loadPlan(input)
 }
 
-export async function runLoad(payload,input,{signal,onProgress=()=>{}}={}) {
-  const plan = validateLoad(payload,input)
-  const deadline = AbortSignal.timeout(maxDurationMs)
-  const stop = signal ? AbortSignal.any([signal,deadline]) : deadline
-  const samples = []
-  const start = performance.now()
-  let last = -Infinity
-  function report(state) {
-    const stats = summarize(samples,performance.now()-start,plan)
-    return {state,plan,stats,ok:state==='completed' && !stats.errors && stats.p95<=plan.thresholdMs}
-  }
-
-  async function user(id) {
-    // Cada usuario espera su propia respuesta. Nunca se acumula una cola de envíos.
-    for (let i=1;i<=plan.iterations;i++) {
-      if (i>1) {
-        try {await wait(plan.pauseMs,undefined,{signal:stop})}
-        catch (error) {if (stop.aborted) return; throw error}
-      }
-      if (stop.aborted) return
-      const t = performance.now()
-      let status
-      try {
-        const response = await send(payload,stop,2*1024*1024,{discard:true})
-        status = response.status
-      } catch (error) {
-        if (stop.aborted) return
-        status = error.code==='CUY_TIMEOUT' ? 'timeout' : error.code==='CUY_SIZE' ? 'size' : 'network'
-      }
-      const now = performance.now()
-      samples.push({user:id,iteration:i,status,ms:Math.max(1,Math.round(now-t)),atMs:Math.round(now-start)})
-      if (now-last>=150) {
-        last=now
-        onProgress(report('running'))
-      }
+export async function runLoad(payload,input,options) {
+  const plan=validateLoad(payload,input)
+  return runPlan(plan,async signal=>{
+    try {
+      const response=await send(payload,signal,2*1024*1024,{discard:true})
+      return {status:response.status}
+    } catch (error) {
+      return {status:error.code==='CUY_TIMEOUT'?'timeout':error.code==='CUY_SIZE'?'size':'network'}
     }
-  }
-
-  await Promise.all(Array.from({length:plan.users},(_,i)=>user(i+1)))
-  const state = deadline.aborted ? 'deadline' : stop.aborted ? 'cancelled' : 'completed'
-  return {...report(state),samples}
+  },options)
 }
 
 // Una sola ejecución por servidor. El cierre de la conexión también cancela las solicitudes en curso.
@@ -93,7 +40,13 @@ export function loadEndpoint() {
     if (action!=='start' || typeof id!=='string' || !/^[a-f0-9-]{36}$/.test(id) || command.confirmed!==true) {
       throw Error('Confirma la prueba de carga antes de empezar.')
     }
-    validateLoad(payload,plan)
+    const isFlow=command.flow!==undefined
+    if (isFlow && payload!==undefined) throw Error('Elige un solo destino de carga.')
+    const target=isFlow?command.flow:payload
+    const run=isFlow?runFlowLoad:runLoad
+    const allowBash=command.allowBash===true
+    if (isFlow) validateFlowLoad(target,plan,{allowBash})
+    else validateLoad(target,plan)
     const controller = new AbortController()
     current={controller,id}
     res.once('close',()=>controller.abort())
@@ -102,7 +55,7 @@ export function loadEndpoint() {
     }
     try {
       res.writeHead(200,{'Content-Type':'application/x-ndjson; charset=utf-8'})
-      write(await runLoad(payload,plan,{signal:controller.signal,onProgress:write}))
+      write(await run(target,plan,{signal:controller.signal,onProgress:write,allowBash}))
     } catch {
       controller.abort()
       write({error:'No se pudo terminar la prueba de carga.'})
