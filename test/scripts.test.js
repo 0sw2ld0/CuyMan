@@ -42,3 +42,39 @@ test('mantiene la jerarquía de scripts de Postman al exportar',()=>{
   const {collection}=importCollection(exportCollection(importCollection(doc).collection))
   assert.deepEqual(scriptGroups(collection.items[0],collection).flatMap(g=>g.events.map(e=>e.code)),['a()','b()','c()'])
 })
+
+test('Chai 6 conserva las aserciones de Postman y los mensajes de error tras una espera',async()=>{
+  const result=await run(`
+    pm.test('JSON',async()=>{
+      await Promise.resolve()
+      pm.response.to.have.jsonBody('data[0].id', 42)
+      pm.expect(pm.response.json().data).to.be.an('array').with.lengthOf(1)
+      pm.expect(pm.response.json()).to.have.nested.property('data[0].id').that.is.above(40)
+      pm.expect('abc').to.match(/^a/)
+      pm.expect(()=>JSON.parse('!')).to.throw(SyntaxError)
+      chai.assert.deepEqual(pm.response.json().data, [{id:42}])
+    })
+    pm.test('mensaje',()=>pm.expect(42, 'id inesperado').to.equal(1))
+    pm.test('continúa',()=>pm.response.to.have.statusCode(200))
+  `,{status:200,text:'{"data":[{"id":42}]}',headers:[]})
+  assert.equal(result.error,undefined)
+  assert.deepEqual(result.tests.map(t=>t.ok),[true,false,true])
+  assert.match(result.tests[1].error,/AssertionError: id inesperado/)
+})
+
+test('los eventos de extensiones de Chai quedan dentro del módulo de QuickJS y de su fase',async()=>{
+  const out=await run(`
+    const names=[]
+    const onMethod=e=>names.push(e.name)
+    chai.util.events.addEventListener('addMethod',onMethod)
+    chai.Assertion.addMethod('esCuy',function(){pm.expect(this._obj).to.equal('cuy')})
+    chai.util.events.removeEventListener('addMethod',onMethod)
+    chai.Assertion.addMethod('otro',()=>{})
+    pm.expect('cuy').to.esCuy()
+    console.log(names, typeof Event, typeof EventTarget, typeof process, typeof require)
+  `)
+  assert.equal(out.error,undefined)
+  assert.deepEqual(out.logs,['["esCuy"] undefined undefined undefined undefined'])
+  const next=await run(`console.log(typeof chai.Assertion.prototype.esCuy)`)
+  assert.deepEqual(next.logs,['undefined'])
+})
