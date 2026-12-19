@@ -1153,7 +1153,7 @@ const actions = {
         : ''
     }
     <button type="button" class="outline" data-act="updates">Buscar actualizaciones</button><p id="updateResult" role="status"></p>
-    <p>CuyMan 0.26.0 · Código abierto bajo licencia MIT. Las colecciones y entornos se guardan en este navegador. El historial se borra al recargar.</p>`,
+    <p>CuyMan 0.27.0 · Código abierto bajo licencia MIT. Las colecciones y entornos se guardan en este navegador. El historial se borra al recargar.</p>`,
       'Guardar',
       () => {
         db.timeout = $('#timeout').valueAsNumber
