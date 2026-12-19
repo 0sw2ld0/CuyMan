@@ -676,11 +676,19 @@ npm run vsix
 | --- | --- |
 | `server.js`, `http.js`, `demo.js` | Cliente HTTP y API de prueba |
 | `cli.js`, `mcp.js`, `client.js`, `flow-client.js` | Terminal, servidor MCP y ejecución compartida |
-| `workflows.js`, `public/flows.js` | Programador, historial, avisos y canvas |
+| `workflows.js` | Programador, historial y avisos |
+| `public/flows.js` | Vista de flujos: estado, borradores, guardar y ejecutar |
+| `public/flow-canvas.js`, `public/flow-steps.js` | Dibujo del canvas y edición de pasos y ramas |
+| `public/flow-inspector.js` | Panel del paso, variables y prueba del servicio |
+| `public/flow-history.js`, `public/flow-sharing.js` | Historial, reintentos, cron, compartir e importar flujos |
+| `public/flow-labels.js` | Textos y etiquetas del canvas |
 | `scheduler.js`, `background.js`, `public/flow-vars.js` | Agente de macOS y dependencias de variables |
 | `public/flow-json.js` | Pruebas individuales, explorador JSON y selección de campos |
 | `public/model.js`, `public/transport.js` | Solicitudes, archivos, cURL y formatos de Postman |
-| `public/app.js` | Editor, datos locales y ejecución por fases |
+| `public/app.js` | Arranque, pestañas, datos locales y envío |
+| `public/app-editor.js`, `public/app-response.js` | Editor de la solicitud y panel de respuesta |
+| `public/app-actions.js`, `public/app-library.js` | Acciones de los botones, colecciones, entornos y exportación |
+| `public/app-updates.js` | Actualizaciones y extensión de VS Code |
 | `scripts.js`, `script-worker.js` | Intérprete aislado y funciones de compatibilidad |
 | `vscode/`, `vscode.js` | Extensión y su instalador |
 

@@ -1,0 +1,602 @@
+// Panel lateral del paso seleccionado: campos, variables, prueba del servicio y respuesta JSON.
+import {openResponse, previewRequest, loopControls} from './flow-json.js'
+import {$, title, portName} from './flow-labels.js'
+import {
+  dependencies,
+  destinations,
+  listLabel,
+  defaultLoopLimit,
+  loopField,
+  pathLabel,
+  routes,
+  maxRetries,
+  maxRetryDelay,
+  setRoute
+} from './flow-vars.js'
+import {methods} from './model.js'
+import {createsCycle} from './flow-view.js'
+
+export function flowInspector(ctx) {
+  const {api, button, db, dialog, environment, esc, icon, mark, node, notify, option, root, runFrom, samples, unpack} =
+    ctx
+  const lastResult = n => ctx.events.find(e => e.flow === ctx.current.id && e.node === n.id && e.state !== 'start')
+
+  function available(n) {
+    return ['http', 'join'].includes(n?.type) && (samples.has(n.id) || lastResult(n))
+  }
+
+  async function showResponse(source, targetId, preferred, event) {
+    const flow = ctx.current
+    try {
+      const cached = samples.get(source.id)
+      const last = event ?? lastResult(source)
+      let sample
+      if (!event && cached && (!last || cached.time >= last.time)) {
+        sample = {...cached, test: true, data: JSON.parse(cached.jsonText)}
+      } else {
+        if (!last) throw new Error('Primero pulsa Probar servicio en «' + source.name + '».')
+        const {details} = await api('detail', {id: last.id})
+        if (ctx.current !== flow || !node(source.id)) return
+        if (details?.recordBody === false)
+          throw new Error('El cuerpo no se guardó. Usa Probar servicio para verlo temporalmente.')
+        const data = details?.response?.body
+        if (data === undefined) throw new Error('No hay una respuesta disponible para este paso.')
+        if (typeof data === 'string') throw new Error('El servicio no devolvió un objeto o una lista JSON.')
+        sample = {data, status: last.status, time: last.time, ms: last.ms}
+      }
+      openResponse({
+        flow,
+        source,
+        sample,
+        targetId,
+        preferred,
+        dialog: dialog,
+        esc: esc,
+        icon: icon,
+        apply(next) {
+          Object.assign(node(next.id), next)
+          samples.delete(next.id)
+          ctx.selected = next.id
+          ctx.link = null
+          mark()
+          ctx.draw()
+          inspector()
+          ctx.viewport.showPanel()
+          ctx.viewport.focus(node(ctx.selected))
+          $('#wfVars').scrollIntoView({block: 'nearest'})
+          setTimeout(
+            () => notify('Paso actualizado · ' + next.name + '. Guarda el flujo para conservar los cambios.'),
+            0
+          )
+        }
+      })
+    } catch (e) {
+      notify(e.message)
+    }
+  }
+
+  async function testService(n) {
+    if (ctx.testing) return ctx.testing.abort()
+    const controller = new AbortController()
+    const original = JSON.stringify(n)
+    try {
+      const payload = previewRequest(ctx.current, n, samples)
+      ctx.testing = controller
+      ctx.timings()
+      const res = await fetch('/send', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json', 'X-CuyMan': $('meta[name=cuyman]').content},
+        body: JSON.stringify(payload),
+        signal: controller.signal
+      })
+      const result = await res.json()
+      if (!res.ok) throw new Error(result.error)
+      if (controller.signal.aborted || node(n.id) !== n || original !== JSON.stringify(n)) return
+      const text = unpack(result).text
+      try {
+        JSON.parse(text)
+      } catch {
+        throw new Error('HTTP ' + result.status + ' · La respuesta no contiene JSON válido.')
+      }
+      samples.delete(n.id)
+      samples.set(n.id, {
+        time: Date.now(),
+        status: result.status,
+        ms: result.ms,
+        jsonText: text,
+        output: text.slice(0, 8192)
+      })
+      let size = 0
+      for (const [id, s] of [...samples].reverse()) {
+        size += s.jsonText.length
+        if (size > 24 * 1024 * 1024) samples.delete(id)
+      }
+      if (!root.hidden && ctx.selected === n.id && !$('#modal').open) await showResponse(n)
+    } catch (e) {
+      if (!controller.signal.aborted) notify(e.message)
+    } finally {
+      ctx.testing = null
+      ctx.timings()
+    }
+  }
+
+  function variablesPanel(n) {
+    const box = $('#wfVars')
+    if (!box) return
+    const plan = dependencies(ctx.current)
+    const {needs, sources} = plan.get(n.id)
+    const consumers = ctx.current.nodes.flatMap(t =>
+      plan
+        .get(t.id)
+        .needs.filter(i => i.binding?.from === n.id || (i.automatic && destinations(n).includes(t.id)))
+        .map(i => t.name + ' · ' + i.key)
+    )
+    const collection = db.collections.find(c => c.id === n.collectionId)
+    const env = environment()
+    const scopes = [
+      [env?.vars, 'Entorno · ' + env?.name],
+      [collection?.vars, 'Colección · ' + collection?.name],
+      [db.globals, 'Global']
+    ]
+    box.innerHTML = `<b>Variables del paso · ${needs.length}</b>`
+    if (!needs.length)
+      box.innerHTML += `<p>${n.type !== 'bash' ? 'Escribe {{nombre}} en la URL, las cabeceras o el cuerpo.' : 'Usa "$CUYMAN_VAR_nombre" en tu comando.'}</p>`
+    if (n.forEach) {
+      const source = sources.find(s => s.id === n.forEach.from)
+      box.innerHTML += `<div class="wfLoop"><strong>↻ Por cada elemento</strong>
+        <p>${esc(source?.name || 'Falta el origen')} · <code>${esc(listLabel(n.forEach.path))}[*]</code></p>
+        <div class="loopControls"></div>
+        <label>Máximo de elementos<input type="number" id="wfLoopLimit" min="1" step="1" value="${esc(n.forEach.limit ?? defaultLoopLimit)}"></label>
+        <p>Si supera el máximo, el paso falla antes de empezar. Si un elemento falla, se procesan los demás y al final se sigue la ruta de error.</p>
+        <button class="outline" id="wfLoopOff">Quitar repetición</button></div>`
+      loopControls($('.wfLoop .loopControls'), n.forEach, changes => {
+        Object.assign(n.forEach, changes)
+        mark()
+        ctx.draw()
+      })
+      $('#wfLoopLimit').oninput = e => {
+        n.forEach.limit = Number(e.target.value)
+        mark()
+      }
+      $('#wfLoopOff').onclick = () => {
+        n.forEach = null
+        samples.delete(n.id)
+        mark()
+        ctx.draw()
+        inspector()
+      }
+    }
+    for (const {key, fields, automatic, binding: b, ready, origin} of needs) {
+      const row = document.createElement('div')
+      row.className = 'wfInput'
+      row.innerHTML = `<div><code>${esc(key)}</code><span class="${ready ? 'success' : 'error'}">${ready ? 'Vinculada' : 'Falta'}</span></div>
+        <small>${esc(fields.join(', '))}${automatic ? ' · ' + esc(origin || 'Requiere un paso anterior') : ''}</small>`
+      box.append(row)
+      if (automatic) continue
+      const copies = scopes.flatMap(([rows, label]) => {
+        const r = rows?.findLast(r => r.enabled && r.key === key && r.value !== '')
+        return r ? [{label, value: String(r.value)}] : []
+      })
+      const chosen = !b ? '' : b.from ? 'step:' + b.from : 'fixed'
+      const dynamic = b && loopField(b, n.forEach)
+      row.innerHTML += `<select aria-label="Origen de ${esc(key)}">
+        <option value="">Elegir origen</option>
+        ${option('fixed', b?.label ? 'Copia · ' + b.label : 'Valor fijo', chosen)}
+        ${copies.map((c, i) => option('copy:' + i, 'Copiar de ' + c.label, chosen)).join('')}
+        ${sources.map(p => option('step:' + p.id, 'Paso · ' + p.name, chosen)).join('')}</select>`
+      if (b?.from)
+        row.innerHTML += `<select aria-label="Dato de ${esc(key)}">
+        ${[
+          ['json', 'Campo JSON'],
+          ['status', 'Código de estado'],
+          ['output', 'Salida de texto']
+        ]
+          .map(([v, t]) => option(v, t, b.field))
+          .join('')}</select>
+        ${
+          b.field === 'json'
+            ? `<input aria-label="Ruta JSON de ${esc(key)}" value="${esc(dynamic || pathLabel(b.path))}" placeholder="Ej. data.0.id" ${dynamic || Array.isArray(b.path) ? 'readonly' : ''}>
+          ${['http', 'join'].includes(node(b.from)?.type) ? `<button class="outline wfChoose">${icon('braces', 15)}Elegir en JSON</button>` : ''}`
+            : ''
+        }`
+      else if (b)
+        row.innerHTML += `<input type="password" autocomplete="off" aria-label="Valor de ${esc(key)}" value="${esc(b.value)}" placeholder="Valor para este paso">`
+      const [select, field] = row.querySelectorAll('select')
+      const choose = row.querySelector('.wfChoose')
+      if (choose) choose.onclick = () => showResponse(node(b.from), n.id, key)
+      const input = row.querySelector('input')
+      const assign = value => {
+        samples.delete(n.id)
+        n.bindings = {...n.bindings, [key]: value}
+        if (!value) delete n.bindings[key]
+        mark()
+        ctx.draw()
+        variablesPanel(n)
+      }
+      select.onchange = () => {
+        const [kind, id] = select.value.split(':')
+        assign(
+          kind === 'copy'
+            ? copies[id]
+            : kind === 'step'
+              ? {from: id, field: 'json', path: ''}
+              : kind === 'fixed'
+                ? {value: ''}
+                : null
+        )
+      }
+      if (field) field.onchange = () => assign({...b, field: field.value})
+      if (input)
+        input.oninput = () => {
+          samples.delete(n.id)
+          if (b.from) b.path = input.value
+          else {
+            b.value = input.value
+            delete b.label
+            select.options[1].textContent = 'Valor fijo'
+          }
+          const ok = dependencies(ctx.current)
+            .get(n.id)
+            .needs.find(i => i.key === key).ready
+          row.querySelector('span').className = ok ? 'success' : 'error'
+          row.querySelector('span').textContent = ok ? 'Vinculada' : 'Falta'
+          mark(input)
+          ctx.draw()
+        }
+    }
+    if (needs.some(i => !i.automatic))
+      box.insertAdjacentHTML(
+        'beforeend',
+        '<p>Los valores fijos y las copias se guardan en texto plano en esta Mac. Solo puedes elegir pasos comunes a todas las rutas.</p>'
+      )
+    if (consumers.length)
+      box.insertAdjacentHTML('beforeend', `<p><b>Usan este paso</b><br>${consumers.map(esc).join('<br>')}</p>`)
+    for (const id of new Set(destinations(n))) {
+      const missing = plan.get(id)?.missing
+      if (!missing?.length) continue
+      const go = document.createElement('button')
+      go.className = 'wfMissing error'
+      go.textContent = node(id).name + ' necesita ' + missing.map(i => i.key).join(', ') + ' →'
+      go.onclick = () => {
+        ctx.selected = id
+        ctx.link = null
+        ctx.draw()
+        inspector()
+        ctx.viewport.showPanel()
+        ctx.viewport.focus(node(ctx.selected))
+        $('#wfVars').scrollIntoView({block: 'nearest'})
+      }
+      box.append(go)
+    }
+  }
+
+  function inspector() {
+    const n = node(ctx.selected)
+    const services = db.collections.flatMap(c => c.items.map(r => ({r, c})))
+    const field = (prop, label, type = 'text') =>
+      `<label>${label}<input data-prop="${prop}" type="${type}" value="${esc(n[prop])}"></label>`
+    const check = (prop, label) =>
+      `<label class="wfCheck"><input type="checkbox" data-prop="${prop}" ${n[prop] ? 'checked' : ''}>${label}</label>`
+    const area = (prop, label) =>
+      `<label>${label}<textarea spellcheck="false" data-prop="${prop}">${esc(n[prop])}</textarea></label>`
+    const select = (prop, label, choices) =>
+      `<label>${label}<select data-prop="${prop}">${choices.map(([k, v]) => option(k, v, n[prop])).join('')}</select></label>`
+    const condition = n.type === 'condition',
+      refreshing = condition && n.mode === 'refresh'
+    const request = n.type === 'http' || refreshing
+    const standalone = !condition && n.type !== 'join'
+    const incoming = ctx.current.nodes.filter(p => destinations(p).includes(n.id))
+    const canRecover =
+      incoming.length && incoming.every(p => p.type === 'http' && p.error === n.id && p.success !== n.id)
+    const parallel = n.type === 'parallel'
+    const ports = Object.entries(routes(n))
+    function retryFields(key = '') {
+      const rule = key ? n.retryOverrides?.[key] : n
+      const input = (prop, label, max, fallback) => `<label>${label}<input type="number" min="0" max="${max}" step="1"
+        data-retry-key="${key}" data-retry-prop="${prop}" aria-label="${label} · ${key ? 'Rama ' + key : 'Paralelo'}"
+        value="${esc(rule?.[prop] ?? (key ? '' : fallback))}" placeholder="${esc(n[prop] ?? fallback)}"></label>`
+      return `<section class="wfBranchRetries">${input('retries', 'Reintentos', maxRetries, 0)}${input('retryDelayMs', 'Espera (ms)', maxRetryDelay, 1000)}</section>`
+    }
+    const fork = n.type === 'join' && ctx.current.nodes.find(p => p.type === 'parallel' && p.join === n.id)
+    const edit = $('#wfEdit')
+    edit.innerHTML = `<div class="wfEditTitle"><strong>${n.type === 'http' ? 'Servicio HTTP' : title(n)}</strong><span class="grow"></span>
+      ${ctx.current.entry === n.id ? '<small>Inicio</small>' : !standalone ? '' : '<button id="wfStart">Hacer inicial</button>'}
+      ${button('wfRemove', 'trash', '', 'square')}</div>
+      <div class="wfNodeActions">${standalone ? button('wfRunFrom', 'send', 'Ejecutar desde aquí', 'outline') : ''}${request ? button('wfCurl', 'code', 'cURL', '') : ''}</div>
+      ${field('name', 'Nombre del paso')}
+      ${
+        parallel
+          ? `<div class="wfBranchTitle"><b>${ports.length} ramas</b>${button('wfAddBranch', 'plus', 'Añadir rama')}</div>
+        <label>Ramas simultáneas<select id="wfBranchLimit">
+          <option value="">Todas (${ports.length})</option>
+          ${ports.map((_, i) => option(i + 1, i === 0 ? '1 · Secuencial' : String(i + 1), n.concurrency)).join('')}
+        </select></label>
+        <div class="wfBranchTitle"><b>Reintentos automáticos</b></div>
+        ${retryFields()}
+        <p id="wfRetrySummary"></p>
+        <p>Se repite la rama completa y se mantiene su plaza durante la espera. Verifica que sea seguro repetir sus operaciones.</p>
+        <button id="wfNodeRetry" class="outline" hidden>↻ Reejecutar ramas fallidas</button>
+        <p>Todas se reúnen en <b>${esc(node(n.join)?.name || 'Unión')}</b>. Anidar conserva los pasos de esa rama y añade otra en paralelo con su propia unión.</p>
+        <div class="wfBranches">${ports
+          .map(
+            ([key, id]) => `<div>
+          <div><b>Rama ${key}</b><span class="grow"></span>
+            <button data-nest="${key}" aria-label="Anidar paralelo en rama ${key}">${icon('layers', 14)} Anidar</button>
+            <button data-remove-branch="${key}" title="Quitar rama ${key}" aria-label="Quitar rama ${key}" ${ports.length <= 2 ? 'disabled' : ''}>${icon('trash', 14)}</button></div>
+          <select data-branch="${key}" aria-label="Destino de rama ${key}"><option value="">Sin conectar</option>${ctx.current.nodes
+            .filter(t => t !== n && t.type !== 'join')
+            .map(t => option(t.id, t.name, id))
+            .join('')}</select>
+          <details ${n.retryOverrides?.[key] ? 'open' : ''}><summary>Personalizar reintentos</summary>
+            ${retryFields(key)}<p>Deja un campo vacío para usar el valor del paralelo.</p></details>
+        </div>`
+          )
+          .join('')}</div>`
+          : ''
+      }
+      ${
+        n.type === 'join'
+          ? select('policy', 'Continuar por éxito si', [
+              ['all', 'Funcionan todas las ramas'],
+              ['any', 'Funciona al menos una']
+            ]) +
+            `<p>Espera todas las ramas de ${esc(fork?.name || 'su paralelo')}. Puedes evaluar ${
+              fork
+                ? Object.keys(routes(fork))
+                    .map(k => k + '.ok')
+                    .join(', ')
+                : 'A.ok'
+            } o el código de cada rama con .status.</p>`
+          : ''
+      }
+      ${
+        condition
+          ? select(
+              'mode',
+              'Acción',
+              [
+                ['route', 'Decidir entre Sí y No'],
+                ['refresh', 'Renovar token en 401'],
+                ['retry', 'Reintentar al coincidir']
+              ].filter(([value]) => value === 'route' || canRecover || n.mode === value)
+            ) +
+            (refreshing
+              ? `<p>Conecta el error de un HTTP. Solo ante 401 se llamará al servicio de abajo. Se repetirá la petición original una vez con Authorization Bearer. El token nuevo se usa solo en ese intento.</p>
+          ${field('tokenPath', 'Campo del token (ej. data.access_token)')}`
+              : select('rule', 'Evaluar', [
+                  ['status', 'Código HTTP'],
+                  ['json', 'Campo JSON'],
+                  ['timeout', 'Tiempo agotado']
+                ]) +
+                (n.rule === 'status'
+                  ? field('codes', 'Código o rango (ej. 403, 429 o 500-599)')
+                  : n.rule === 'json'
+                    ? field('path', 'Ruta JSON (ej. datos.0.id)') + field('equals', 'Es igual a')
+                    : '') +
+                (n.mode === 'retry'
+                  ? field('attempts', 'Reintentos (1 a 5)', 'number') +
+                    field('delay', 'Espera inicial en ms', 'number') +
+                    '<p>Conecta al error del servicio. La espera se duplica hasta 60 s. Verifica que sea seguro repetir la operación.</p>'
+                  : '<p>Si el campo no existe, sigue No. Para renovar o reintentar conecta la condición solo al error de un HTTP.</p>'))
+          : ''
+      }
+      ${
+        n.type === 'bash'
+          ? `${area('command', 'Comando Bash')}<div id="wfVars"></div>${field('cwd', 'Directorio de trabajo (opcional)')}
+        <p>Usa "$CUYMAN_PREVIOUS_OUTPUT" y "$CUYMAN_PREVIOUS_STATUS" para leer el paso anterior o "$CUYMAN_VAR_id" para asignar una variable.</p>`
+          : !request
+            ? ''
+            : `<label>Copiar solicitud de<select id="wfCopy"><option value="">Mis colecciones</option>${services.map(({r, c}, i) => option(i, c.name + ' / ' + r.name)).join('')}</select></label>
+      <div class="wfUrl"><select aria-label="Método" data-prop="method">${methods.map(m => option(m, m, n.method)).join('')}</select>
+        <input data-prop="url" aria-label="URL del servicio" value="${esc(n.url)}"></div>
+      ${
+        refreshing
+          ? '<div id="wfVars"></div><p>Usa variables como {{refreshToken}}. La respuesta de renovación se omite del historial.</p>'
+          : `<div class="wfTestBar">${button('wfTest', 'send', 'Probar servicio')}${button('wfResponse', 'braces', 'Ver JSON')}</div>
+      <div id="wfVars"></div>
+      ${field('threshold', 'Umbral de respuesta lenta (ms)', 'number')}
+      ${check('slowAsError', 'Usar la ruta de error si supera el umbral')}
+      <p>0 desactiva el aviso de lentitud. El tiempo incluye la descarga de la respuesta.</p>`
+      }
+      <details ${refreshing ? 'open' : ''}><summary>Cabeceras y cuerpo</summary>${area('headers', 'Cabeceras en JSON')}${area('body', 'Cuerpo de texto o JSON')}
+        <p>Variables del paso anterior: {{previousStatus}} y {{previousOutput}}.</p>
+        ${refreshing ? '' : check('recordBody', 'Guardar cuerpos en el historial')}</details>`
+      }
+      <div class="wfRoutes">${(parallel ? [] : ['success', 'error'])
+        .map(
+          route => `<label class="${route}">${portName(n, route)}
+        <select data-prop="${route}"><option value="">${refreshing && route === 'success' ? 'Éxito del servicio' : 'Finalizar'}</option>${ctx.current.nodes
+          .filter(t => t !== n)
+          .map(t => option(t.id, t.name, n[route]))
+          .join('')}</select></label>`
+        )
+        .join('')}</div>
+      <p>Los pasos se guardan en esta Mac. Evita incluir secretos en comandos, direcciones o cabeceras.</p>`
+    if (parallel) {
+      $('#wfAddBranch').onclick = () => ctx.appendBranch(n, 'http')
+      $('#wfBranchLimit').onchange = e => {
+        if (e.target.value) n.concurrency = Number(e.target.value)
+        else delete n.concurrency
+        mark()
+        ctx.draw()
+      }
+      const retryInputs = edit.querySelectorAll('[data-retry-prop]')
+      function describeRetries() {
+        const attempts = (n.retries ?? 0) + 1
+        $('#wfRetrySummary').textContent = n.retries
+          ? 'Hasta ' + attempts + ' intentos por rama, con ' + (n.retryDelayMs ?? 1000) + ' ms entre intentos.'
+          : 'Sin reintentos por defecto. Puedes personalizar cada rama.'
+        for (const input of retryInputs)
+          if (input.dataset.retryKey) {
+            const prop = input.dataset.retryProp
+            input.placeholder = n[prop] ?? (prop === 'retries' ? 0 : 1000)
+          }
+      }
+      describeRetries()
+      for (const input of retryInputs)
+        input.oninput = () => {
+          const {retryKey: key, retryProp: prop} = input.dataset
+          const target = key ? ((n.retryOverrides ??= {})[key] ??= {}) : n
+          if (input.value === '') delete target[prop]
+          else target[prop] = input.valueAsNumber
+          if (key && !Object.keys(target).length) delete n.retryOverrides[key]
+          if (n.retryOverrides && !Object.keys(n.retryOverrides).length) delete n.retryOverrides
+          describeRetries()
+          mark(input)
+        }
+      $('#wfNodeRetry').onclick = () => ctx.retryBranches(n.id)
+      ctx.refreshBranchButtons()
+      edit.querySelectorAll('[data-nest]').forEach(b => (b.onclick = () => ctx.nested(n, b.dataset.nest)))
+      edit
+        .querySelectorAll('[data-remove-branch]')
+        .forEach(b => (b.onclick = () => ctx.removeBranch(n, b.dataset.removeBranch)))
+      edit.querySelectorAll('[data-branch]').forEach(
+        s =>
+          (s.onchange = () => {
+            if (s.value) ctx.connect(n, s.dataset.branch, s.value)
+            else {
+              setRoute(n, s.dataset.branch, '')
+              mark()
+              ctx.draw()
+              inspector()
+            }
+          })
+      )
+    }
+    edit.querySelectorAll('[data-prop]').forEach(
+      input =>
+        (input.oninput = () => {
+          const prop = input.dataset.prop
+          if (
+            ['success', 'error'].includes(prop) &&
+            input.value &&
+            createsCycle(ctx.current.nodes, n.id, input.value)
+          ) {
+            input.value = n[prop]
+            return notify('Esta conexión formaría un ciclo. Elige otro paso.')
+          }
+          if (['method', 'url', 'headers', 'body'].includes(prop)) samples.delete(n.id)
+          n[prop] =
+            input.type === 'checkbox' ? input.checked : input.type === 'number' ? Number(input.value) : input.value
+          if (prop === 'mode' || prop === 'rule') {
+            const defaults = ctx.make('condition')
+            for (const key of [
+              'rule',
+              'codes',
+              'path',
+              'equals',
+              'attempts',
+              'delay',
+              'tokenPath',
+              'url',
+              'method',
+              'headers',
+              'body'
+            ])
+              n[key] ??= defaults[key]
+            n.recordBody = false
+            mark()
+            ctx.draw()
+            inspector()
+            return
+          }
+          if (['policy', 'path', 'equals', 'codes'].includes(prop)) ctx.draw()
+          mark(input.matches('textarea,input:not([type=checkbox])') ? input : null)
+          if (['name', 'method', 'success', 'error', 'url', 'body', 'headers', 'command'].includes(prop)) {
+            ctx.draw()
+            variablesPanel(n)
+          }
+        })
+    )
+    if ($('#wfRunFrom')) {
+      $('#wfRunFrom').onclick = () => runFrom(n)
+      $('#wfRunFrom').disabled = ctx.status.running.includes(ctx.current.id)
+    }
+    if ($('#wfCurl')) {
+      $('#wfCurl').title = 'Importar cURL en este paso'
+      $('#wfCurl').onclick = () => ctx.pasteStep(n)
+      edit.querySelector('[data-prop=url]').onpaste = e => {
+        const text = e.clipboardData.getData('text/plain')
+        if (/^\s*curl\s/i.test(text)) {
+          e.preventDefault()
+          ctx.pasteStep(n, text)
+        }
+      }
+    }
+    edit.scrollTop = 0
+    variablesPanel(n)
+    if ($('#wfTest')) {
+      $('#wfTest').onclick = () => testService(n)
+      $('#wfTest').title = 'Envía una solicitud real sin ejecutar los demás pasos'
+      $('#wfResponse').onclick = () => showResponse(n)
+      ctx.timings()
+    }
+    if ($('#wfStart'))
+      $('#wfStart').onclick = () => {
+        ctx.current.entry = n.id
+        mark()
+        ctx.draw()
+        inspector()
+      }
+    $('#wfRemove').disabled =
+      ctx.current.nodes.length < 2 || (n.type === 'join' && ctx.current.nodes.some(t => t.join === n.id))
+    $('#wfRemove').title = 'Quitar paso'
+    $('#wfRemove').onclick = () => {
+      samples.delete(n.id)
+      const removed = new Set([n.id])
+      if (n.type === 'parallel') removed.add(n.join)
+      ctx.current.nodes = ctx.current.nodes.filter(t => !removed.has(t.id))
+      for (const t of ctx.current.nodes)
+        for (const [k, id] of Object.entries(routes(t)))
+          if (removed.has(id)) setRoute(t, k, condition ? n[k] || '' : '')
+      if (ctx.current.entry === n.id) ctx.current.entry = ctx.current.nodes[0].id
+      ctx.selected = ctx.current.entry
+      ctx.link = null
+      mark()
+      ctx.draw()
+      inspector()
+    }
+    if ($('#wfCopy'))
+      $('#wfCopy').onchange = e => {
+        const service = services[e.target.value]
+        if (!service) return
+        const {r, c} = service
+        try {
+          if (['form-data', 'urlencoded', 'graphql'].includes(r.format) || r.pathVars?.some(v => v.enabled)) {
+            throw new Error('Para copiar al canvas usa una URL sin variables de ruta y un cuerpo de texto o JSON.')
+          }
+          if (
+            r.auth.type !== 'none' ||
+            r.events?.length ||
+            c.events?.length ||
+            (r.folders?.length && Object.values(c.folderEvents ?? {}).some(v => v.length))
+          ) {
+            throw new Error('Copia solo solicitudes simples sin scripts ni autorización automática.')
+          }
+          const headers = r.headers.filter(h => h.enabled && (h.key || h.value)).map(h => [h.key.trim(), h.value])
+          samples.delete(n.id)
+          const body = r.format === 'Ninguno' || ['GET', 'HEAD'].includes(r.method) ? '' : r.body
+          if (body && !headers.some(([k]) => k.toLowerCase() === 'content-type'))
+            headers.push(['Content-Type', r.format === 'JSON' ? 'application/json' : 'text/plain; charset=utf-8'])
+          Object.assign(n, {
+            name: r.name,
+            method: r.method,
+            url: r.url.trim(),
+            body,
+            headers: JSON.stringify(Object.fromEntries(headers), null, 2),
+            bindings: {},
+            forEach: null,
+            collectionId: c.id
+          })
+          mark()
+          ctx.draw()
+          inspector()
+          notify('Solicitud copiada. Revisa sus variables antes de guardar.')
+        } catch (e) {
+          notify(e.message)
+        }
+      }
+  }
+
+  return {inspector, showResponse, available}
+}

@@ -1,0 +1,287 @@
+// Editor de la solicitud: pestañas, parámetros, cabeceras, cuerpo, formulario y scripts.
+import {params, scriptGroups, pair, updateQuery, part, asyncExamples} from './model.js'
+
+export function requestEditor(ctx) {
+  const {button, changed, collection, esc, option, paintUrl} = ctx
+  function renderFields() {
+    const r = ctx.active.r
+    const fields = {
+      Parámetros: params(r).length,
+      Cabeceras: r.headers.length,
+      Cuerpo: r.format !== 'Ninguno' && r.body ? 1 : 0,
+      Autorización: r.auth.type !== 'none' ? 1 : 0
+    }
+    fields['Parámetros'] += r.pathVars?.length ?? 0
+    if (r.format === 'urlencoded') fields.Cuerpo = r.encoded?.length ?? 0
+    if (r.format === 'form-data') fields.Cuerpo = r.parts.length
+    fields.Scripts = scriptGroups(r, collection(ctx.active.group))
+      .flatMap(g => g.events)
+      .filter(e => e.code.trim() && !e.disabled).length
+    ctx.$('#fields').innerHTML = Object.entries(fields)
+      .map(
+        ([name, count]) =>
+          `<button data-act="field" data-id="${name}" class="${ctx.field === name ? 'selected' : ''}">${name}${count ? `<small>${count}</small>` : ''}</button>`
+      )
+      .join('')
+  }
+
+  // Mantener el foco al añadir pares, incluso cuando el usuario escribe en la última fila.
+  function grid(container, rows, update, labels = ['Clave', 'Valor']) {
+    container.innerHTML = `<div class="grid"><div class="gridRow gridHead"><span></span><span>${labels[0]}</span><span>${labels[1]}</span><span></span></div></div>`
+    const root = container.firstElementChild
+    function add(row) {
+      const line = document.createElement('div')
+      line.className = 'gridRow'
+      line.innerHTML = `<span><input type="checkbox" aria-label="Activar fila" ${row.enabled ? 'checked' : ''}></span>
+        <input aria-label="${labels[0]}" spellcheck="false" placeholder="${labels[0]}" value="${esc(row.key)}">
+        <input aria-label="${labels[1]}" spellcheck="false" placeholder="${labels[1]}" value="${esc(row.value)}">
+        ${button('removeRow', 'trash', 'Quitar fila')}`
+      root.append(line)
+      const [enabled, k, v] = line.querySelectorAll('input')
+      line.oninput = e => {
+        if (e.target !== enabled) delete row.raw
+        Object.assign(row, pair(k.value, v.value, enabled.checked))
+        if (line === root.lastElementChild && (row.key || row.value)) {
+          rows.push(row)
+          add(pair())
+        }
+        update(rows.filter(r => r.key || r.value))
+      }
+      line.querySelector('button').onclick = () => {
+        const idx = rows.indexOf(row)
+        if (idx >= 0) rows.splice(idx, 1)
+        line.remove()
+        update(rows.filter(r => r.key || r.value))
+      }
+    }
+    rows.forEach(add)
+    add(pair())
+  }
+
+  function renderInputs() {
+    const el = ctx.$('#inputs')
+    const r = ctx.active.r
+    if (ctx.field === 'Parámetros' || ctx.field === 'Cabeceras') {
+      const query = ctx.field === 'Parámetros'
+      grid(el, query ? params(r) : structuredClone(r.headers), rows => {
+        if (query) {
+          updateQuery(r, rows)
+          ctx.$('#url').value = r.url
+          paintUrl()
+        } else r.headers = rows
+        changed()
+        renderFields()
+      })
+      if (query && (r.pathVars?.length || /\/:\w/.test(r.url))) {
+        el.insertAdjacentHTML(
+          'beforeend',
+          '<p class="notice">Variables de ruta · Usa :id en la URL y escribe id como clave.</p><div id="pathVars"></div>'
+        )
+        grid(
+          ctx.$('#pathVars'),
+          structuredClone(r.pathVars ?? []),
+          rows => {
+            r.pathVars = rows
+            changed()
+            renderFields()
+          },
+          ['Variable', 'Valor']
+        )
+      }
+    } else if (ctx.field === 'Scripts') {
+      scriptEditor(el)
+    } else if (ctx.field === 'Cuerpo') {
+      const allowed = !['GET', 'HEAD'].includes(r.method)
+      el.innerHTML = allowed
+        ? `<div class="bodyTools"><select id="format" aria-label="Tipo de cuerpo">${['Ninguno', 'JSON', 'Texto', 'form-data', 'urlencoded', 'graphql'].map(n => option(n, {urlencoded: 'x-www-form-urlencoded', graphql: 'GraphQL'}[n] ?? n, r.format)).join('')}</select>
+        ${r.format === 'form-data' ? '<button id="addText">+ Texto</button><button id="addFile">+ Archivo</button><small>25 MiB</small>' : ''}
+        ${r.format === 'JSON' ? '<button data-act="pretty">Formatear JSON</button>' : ''}</div>
+        ${
+          r.format === 'urlencoded'
+            ? '<div id="encoded"></div>'
+            : r.format === 'graphql'
+              ? `<div class="graphEditor">
+          <label>Consulta GraphQL<textarea id="payload" spellcheck="false" placeholder="query Buscar($id: ID!) { usuario(id: $id) { nombre } }">${esc(r.body)}</textarea></label>
+          <label>Variables JSON<textarea id="graphVars" spellcheck="false" placeholder='{"id": 1}'>${esc(r.graphVars)}</textarea></label>
+          <label>Nombre de operación (opcional)<input id="operationName" value="${esc(r.operationName)}"></label></div>`
+              : r.format === 'form-data'
+                ? '<div id="parts"></div>'
+                : r.format === 'Ninguno'
+                  ? ''
+                  : `<textarea id="payload" spellcheck="false" aria-label="Cuerpo de solicitud">${esc(r.body)}</textarea>`
+        }`
+        : `<p class="muted">El método ${r.method} se envía sin cuerpo.</p>`
+      if (allowed)
+        ctx.$('#format').onchange = e => {
+          r.format = e.target.value
+          changed()
+          renderFields()
+          renderInputs()
+        }
+      if (ctx.$('#payload'))
+        ctx.$('#payload').oninput = e => {
+          r.body = e.target.value
+          changed()
+          renderFields()
+        }
+      if (ctx.$('#parts')) multipartEditor(r)
+      if (ctx.$('#encoded'))
+        grid(ctx.$('#encoded'), structuredClone(r.encoded ?? []), rows => {
+          r.encoded = rows
+          changed()
+          renderFields()
+        })
+      for (const id of ['graphVars', 'operationName']) {
+        const input = ctx.$('#' + id)
+        if (input)
+          input.oninput = () => {
+            r[id] = input.value
+            changed()
+          }
+      }
+    } else {
+      el.innerHTML = `<div class="auth"><select id="auth" aria-label="Autorización">${[
+        ['none', 'Sin autorización'],
+        ['bearer', 'Bearer Token'],
+        ['basic', 'Basic Auth']
+      ]
+        .map(([id, name]) => option(id, name, r.auth.type))
+        .join('')}</select>
+        ${r.auth.type === 'basic' ? `<input id="user" placeholder="Usuario" value="${esc(r.auth.user)}">` : ''}
+        ${r.auth.type !== 'none' ? `<input type="password" id="secret" autocomplete="off" placeholder="${r.auth.type === 'basic' ? 'Contraseña' : 'Token'} o {{variable}}" value="${esc(r.auth.secret)}">` : ''}${window.webkit?.messageHandlers?.cuymanVault ? '<button class="outline" data-act="vault">Llavero</button>' : ''}</div>
+        <p class="muted">${r.auth.secret?.startsWith('{{vault:') ? 'Llavero · ' + esc(r.auth.secret.slice(8, -2)) : 'Los tokens y contraseñas directos de este panel duran solo esta sesión. Puedes guardar una referencia como {{token}}.'}</p>`
+      ctx.$('#auth').onchange = e => {
+        r.auth = {type: e.target.value, secret: '', user: ''}
+        changed()
+        renderFields()
+        renderInputs()
+      }
+      for (const id of ['user', 'secret'])
+        if (ctx.$('#' + id))
+          ctx.$('#' + id).oninput = e => {
+            r.auth[id] = e.target.value
+            changed()
+          }
+    }
+  }
+
+  function multipartEditor(r) {
+    function draw() {
+      const root = ctx.$('#parts')
+      root.replaceChildren()
+      for (const p of r.parts) {
+        const row = document.createElement('div')
+        row.className = 'part'
+        const filenames = p.files.map(f => f.name).join(', ')
+        row.innerHTML = `<input type="checkbox" aria-label="Activar campo" ${p.enabled ? 'checked' : ''}>
+          <input placeholder="Clave" aria-label="Clave del campo" value="${esc(p.key)}">
+          <select aria-label="Tipo de campo">${option('text', 'Texto', p.type)}${option('file', 'Archivo', p.type)}</select>
+          ${
+            p.type === 'text'
+              ? `<input placeholder="Valor" aria-label="Valor del campo" value="${esc(p.value)}">`
+              : `<label class="pick"><input type="file" multiple aria-label="Adjuntar archivos"><span class="clip">${esc(filenames || (p.src ? 'Elegir · ' + p.src : 'Elegir archivos…'))}</span></label>`
+          }
+          ${button('removePart', 'trash', 'Quitar campo')}`
+        const [enabled, key, value] = row.querySelectorAll('input')
+        enabled.onchange = () => {
+          p.enabled = enabled.checked
+          changed()
+        }
+        key.oninput = () => {
+          p.key = key.value
+          changed()
+        }
+        row.querySelector('select').onchange = e => {
+          Object.assign(p, part(p.key, e.target.value), {enabled: p.enabled})
+          update()
+        }
+        if (p.type === 'text')
+          value.oninput = () => {
+            p.value = value.value
+            changed()
+          }
+        else
+          value.onchange = () => {
+            p.files = [...value.files]
+            p.src = p.files.length > 1 ? p.files.map(f => f.name) : (p.files[0]?.name ?? null)
+            update()
+          }
+        row.querySelector('button').onclick = () => {
+          r.parts.splice(r.parts.indexOf(p), 1)
+          update()
+        }
+        root.append(row)
+      }
+      if (!r.parts.length)
+        root.innerHTML = '<p class="muted">Añade campos de texto o selecciona uno o varios archivos.</p>'
+    }
+    function update() {
+      changed()
+      renderFields()
+      draw()
+    }
+    function add(type) {
+      r.parts.push(part('', type))
+      update()
+      ctx.$('#parts .part:last-child input:nth-child(2)').focus()
+    }
+    ctx.$('#addText').onclick = () => add('text')
+    ctx.$('#addFile').onclick = () => add('file')
+    draw()
+  }
+
+  function scriptEditor(el) {
+    const tab = ctx.active
+    const groups = scriptGroups(tab.r, collection(tab.group))
+    const requestEvents = tab.r.events
+    const phase = tab.phase ?? 'prerequest'
+    const inherited = groups
+      .slice(0, -1)
+      .flatMap(g => g.events.filter(e => e.listen === phase && !e.disabled).map(e => '// ' + g.label + '\n' + e.code))
+    const current = requestEvents.filter(e => e.listen === phase && !e.disabled)
+    el.innerHTML = `<div class="scriptBar">
+      <select id="phase" aria-label="Fase del script">${option('prerequest', 'Antes de enviar', phase)}${option('test', 'Después de responder', phase)}</select>
+      <label><input type="checkbox" id="allow" ${tab.allowScripts ? 'checked' : ''}> Ejecutar scripts</label>
+      <button id="example">Ejemplo</button>
+      <button id="asyncExample" title="Insertar una consulta de ejemplo a la API de prueba con {{baseUrl}}">pm.sendRequest</button></div>
+      ${!tab.allowScripts && !tab.runWithout ? '<p class="notice">Revisa ambas fases. Los scripts pueden leer y cambiar variables y enviar peticiones HTTP a otros destinos. <button id="skipScripts">Omitir scripts</button></p>' : ''}
+      ${inherited.length ? `<details><summary>Ver scripts heredados (${inherited.length})</summary><pre>${esc(inherited.join('\n\n'))}</pre></details>` : ''}
+      <textarea spellcheck="false" id="script" aria-label="JavaScript" placeholder="${phase === 'test' ? 'pm.test(…)' : 'pm.variables.set(…)'}">${esc(current.map(e => e.code).join('\n'))}</textarea>`
+    ctx.$('#phase').onchange = e => {
+      tab.phase = e.target.value
+      renderInputs()
+    }
+    ctx.$('#allow').onchange = e => {
+      tab.allowScripts = e.target.checked
+      tab.runWithout = !tab.allowScripts
+      renderInputs()
+    }
+    if (ctx.$('#skipScripts'))
+      ctx.$('#skipScripts').onclick = () => {
+        tab.runWithout = true
+        renderInputs()
+      }
+    ctx.$('#script').oninput = e => {
+      tab.r.events = requestEvents.filter(s => s.listen !== phase || s.disabled)
+      if (e.target.value.trim()) tab.r.events.push({listen: phase, code: e.target.value})
+      changed()
+      renderFields()
+    }
+    function appendExample(example) {
+      const code = ctx.$('#script')
+      code.value += (code.value ? '\n' : '') + example
+      code.dispatchEvent(new Event('input'))
+      code.focus()
+      code.scrollTop = code.scrollHeight
+    }
+    ctx.$('#asyncExample').onclick = () => appendExample(asyncExamples[phase])
+    ctx.$('#example').onclick = () =>
+      appendExample(
+        phase === 'test'
+          ? 'pm.test("Respuesta exitosa", () => {\n  pm.expect(pm.response.code).to.be.within(200, 299)\n})'
+          : 'pm.variables.set("ahora", Date.now())\npm.request.headers.upsert({ key: "X-Fecha", value: "{{ahora}}" })'
+      )
+  }
+
+  return {renderFields, renderInputs, grid}
+}
