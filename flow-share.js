@@ -2,6 +2,7 @@ import {randomUUID} from 'node:crypto'
 import {validateFlow} from './workflows.js'
 import {sensitive, requirements, dependencies} from './public/flow-vars.js'
 import {readableNode, storedNode} from './public/flow-format.js'
+import {t} from './public/i18n.js'
 
 const format = 'cuyman.flow'
 const pick = (source, keys) => Object.fromEntries(keys.filter(k => Object.hasOwn(source, k)).map(k => [k, source[k]]))
@@ -23,7 +24,7 @@ function portableNode(source, ids) {
   if (source.type === 'bash') {
     n.command = source.command
     n.cwd = source.cwd ?? ''
-    if (typeof n.cwd !== 'string') throw new Error('Directorio de trabajo inválido.')
+    if (typeof n.cwd !== 'string') throw new Error(t('Directorio de trabajo inválido.'))
   } else if (n.type === 'http' || (n.type === 'condition' && n.mode === 'refresh')) {
     Object.assign(n, pick(source, ['method', 'url', 'headers', 'body', 'threshold', 'slowAsError', 'recordBody']))
     if (typeof n.slowAsError !== 'boolean') n.slowAsError = false
@@ -42,10 +43,10 @@ function portableNode(source, ids) {
         continue
       }
       if (!ids.has(b.from) || !['output', 'status', 'json'].includes(b.field))
-        throw new Error('Revisa el origen de {{' + key + '}}.')
+        throw new Error(t('Revisa el origen de {variable}.', {variable: '{{' + key + '}}'}))
       const binding = {from: b.from, field: b.field}
       if (b.field === 'json') {
-        if (typeof b.path !== 'string' && !validPath(b.path)) throw new Error('Ruta JSON inválida.')
+        if (typeof b.path !== 'string' && !validPath(b.path)) throw new Error(t('Ruta JSON inválida.'))
         binding.path = b.path
         if (b.encodeQuery === true) binding.encodeQuery = true
       }
@@ -94,7 +95,7 @@ function redactRequest(node) {
       })
       if (changed) node.body = JSON.stringify(body)
     } catch (error) {
-      if (!(error instanceof SyntaxError)) throw new Error('Revisa la profundidad del JSON.', {cause: error})
+      if (!(error instanceof SyntaxError)) throw new Error(t('Revisa la profundidad del JSON.'), {cause: error})
       node.body = node.body.replace(/(^|&)([^=&\s]+)=([^&]*)/g, params)
     }
   }
@@ -104,17 +105,17 @@ export function shareFlow({action, flow, document}) {
   const importing = action === 'importFlow'
   if (importing) {
     if (document?.format !== format || document.version !== 1)
-      throw new Error('Selecciona un flujo CuyMan JSON de versión 1.')
+      throw new Error(t('Selecciona un flujo CuyMan JSON de versión 1.'))
     // Los archivos nuevos traen cabeceras y cuerpos JSON como objetos; los anteriores, como texto.
     flow = Array.isArray(document.flow?.nodes)
       ? {...document.flow, nodes: document.flow.nodes.map(storedNode)}
       : document.flow
   }
   if (!Array.isArray(flow?.nodes) || !flow.nodes.length || flow.nodes.length > 60)
-    throw new Error('Configuración de flujo no válida.')
+    throw new Error(t('Configuración de flujo no válida.'))
   const schedule = importing ? document.schedule : flow.enabled ? flow : null
   if (schedule && (typeof schedule.cron !== 'string' || typeof schedule.zone !== 'string'))
-    throw new Error('Horario no válido.')
+    throw new Error(t('Horario no válido.'))
   const ids = new Set(flow.nodes.map(n => n?.id))
   const copy = {...pick(flow, ['name', 'entry', 'timeout']), nodes: flow.nodes.map(n => portableNode(n, ids))}
   const draft = {
@@ -130,7 +131,7 @@ export function shareFlow({action, flow, document}) {
     if (n.type === 'http' || (n.type === 'condition' && n.mode === 'refresh')) redactRequest(n)
   const result = {format, version: 1, flow: {...copy, nodes: copy.nodes.map(readableNode)}}
   if (schedule) result.schedule = pick(schedule, ['cron', 'zone'])
-  if (Buffer.byteLength(JSON.stringify(result)) > 2 * 1024 * 1024 - 1024) throw new Error('El flujo supera 2 MiB.')
+  if (Buffer.byteLength(JSON.stringify(result)) > 2 * 1024 * 1024 - 1024) throw new Error(t('El flujo supera 2 MiB.'))
   const missing = [...new Set([...dependencies(draft).values()].flatMap(p => p.missing.map(m => m.key)))]
   return importing ? {draft, missing, hasSchedule: !!schedule} : {document: result, missing}
 }

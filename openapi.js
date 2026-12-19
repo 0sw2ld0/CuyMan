@@ -1,6 +1,7 @@
 import {responseCases} from './response-contract.js'
 import {parse} from 'yaml'
 import {uid, request, methods, pair, part, updateQuery} from './public/model.js'
+import {t} from './public/i18n.js'
 
 // Solo se recorren referencias al documento recibido. Nunca se descargan esquemas.
 export function openApi(text) {
@@ -12,24 +13,24 @@ export function openApi(text) {
   }
   const v2 = doc?.swagger === '2.0' || doc?.swagger === 2
   if ((!v2 && !/^3\.\d+\.\d+/.test(doc?.openapi)) || !doc.paths || typeof doc.paths !== 'object')
-    throw Error('Elige un archivo Swagger 2.0 u OpenAPI 3.x con paths.')
+    throw Error(t('Elige un archivo Swagger 2.0 u OpenAPI 3.x con paths.'))
   const warnings = new Set(),
     items = [],
     variables = new Map()
   let budget = 30000,
     bytes = 0
   function ref(x, depth = 0) {
-    if (--budget < 0) throw Error('Esquema demasiado complejo.')
+    if (--budget < 0) throw Error(t('Esquema demasiado complejo.'))
     if (!x?.$ref) return x ?? {}
     if (depth > 12 || typeof x.$ref !== 'string' || !x.$ref.startsWith('#/')) {
-      warnings.add('Se omitieron referencias externas o cíclicas.')
+      warnings.add(t('Se omitieron referencias externas o cíclicas.'))
       return {}
     }
     let node = doc
     for (const token of x.$ref.slice(2).split('/')) {
       const key = decodeURIComponent(token).replaceAll('~1', '/').replaceAll('~0', '~')
       if (!node || !Object.hasOwn(node, key)) {
-        warnings.add('Hay referencias sin resolver.')
+        warnings.add(t('Hay referencias sin resolver.'))
         return {}
       }
       node = node[key]
@@ -53,7 +54,7 @@ export function openApi(text) {
     return {integer: 0, number: 0, boolean: false}[s.type] ?? ''
   }
   function variable(key, value = '') {
-    if (typeof key !== 'string' || /[{}\r\n]/.test(key)) throw Error('Nombre de parámetro no válido.')
+    if (typeof key !== 'string' || /[{}\r\n]/.test(key)) throw Error(t('Nombre de parámetro no válido.'))
     if (!variables.has(key)) variables.set(key, pair(key, String(value)))
     return '{{' + key + '}}'
   }
@@ -71,13 +72,13 @@ export function openApi(text) {
     for (const [verb, op] of Object.entries(route)) {
       const method = verb.toUpperCase()
       if (!methods.includes(method)) {
-        if (verb === 'trace') warnings.add('TRACE no está disponible.')
+        if (verb === 'trace') warnings.add(t('TRACE no está disponible.'))
         continue
       }
       const prefix = (base(op.servers?.[0] ?? route.servers?.[0]) || global).replace(/\/+$/, '')
       if (!baseVars.has(prefix))
         baseVars.set(prefix, baseVars.size ? 'openapiBaseUrl' + (baseVars.size + 1) : 'openapiBaseUrl')
-      if (!/^https?:\/\//i.test(prefix)) warnings.add('Completa la URL base en las variables de la colección.')
+      if (!/^https?:\/\//i.test(prefix)) warnings.add(t('Completa la URL base en las variables de la colección.'))
       const params = new Map()
       for (const raw of [...(route.parameters ?? []), ...(op.parameters ?? [])]) {
         const p = ref(raw)
@@ -104,7 +105,7 @@ export function openApi(text) {
         if (p.in === 'header') r.headers.push(row)
         if (p.in === 'body') body = v
         if (p.in === 'formData') r.parts.push(part(p.name, p.type === 'file' ? 'file' : 'text', value))
-        if (p.in === 'cookie') warnings.add('Configura las cookies manualmente.')
+        if (p.in === 'cookie') warnings.add(t('Configura las cookies manualmente.'))
       }
       updateQuery(r, query)
       const content = ref(op.requestBody).content ?? {}
@@ -140,20 +141,20 @@ export function openApi(text) {
           r.auth.type = auth.scheme ?? auth.type
         else if (auth.type === 'apiKey' && auth.in === 'header' && typeof auth.name === 'string')
           r.headers.push(pair(auth.name, variable(key)))
-        warnings.add('Revisa la autorización antes de enviar.')
+        warnings.add(t('Revisa la autorización antes de enviar.'))
       }
       bytes += JSON.stringify(r).length
       if (bytes > 5 * 1024 * 1024 || items.length >= 1000)
-        throw Error('La colección generada supera 5 MiB o 1000 operaciones.')
+        throw Error(t('La colección generada supera 5 MiB o 1000 operaciones.'))
       items.push(r)
     }
   }
-  if (!items.length) throw Error('No se encontraron operaciones HTTP compatibles.')
+  if (!items.length) throw Error(t('No se encontraron operaciones HTTP compatibles.'))
   return {
     bases: [...baseVars.values()],
     collection: {
       id: uid(),
-      name: String(doc.info?.title || 'API importada'),
+      name: String(doc.info?.title || t('API importada')),
       items,
       vars: [...variables.values()],
       events: [],

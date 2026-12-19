@@ -5,6 +5,7 @@ import {join} from 'node:path'
 import {constants as fs} from 'node:fs'
 import {mkdir, open, rename, writeFile} from 'node:fs/promises'
 import {methods} from './public/model.js'
+import {t} from './public/i18n.js'
 
 const session = new AsyncLocalStorage()
 const dir = home => join(home, '.cuyman', 'agents')
@@ -18,7 +19,7 @@ async function read(home, name, tail = false) {
   try {
     handle = await file(home, name, fs.O_RDONLY)
     const stat = await handle.stat()
-    if (!stat.isFile() || (!tail && stat.size > 512 * 1024)) throw Error('Archivo de permisos inválido.')
+    if (!stat.isFile() || (!tail && stat.size > 512 * 1024)) throw Error(t('Archivo de permisos inválido.'))
     if (!tail) return await handle.readFile('utf8')
     const buffer = Buffer.alloc(Math.min(64000, stat.size))
     await handle.read(buffer, 0, buffer.length, stat.size - buffer.length)
@@ -41,7 +42,7 @@ function canonical(raw) {
     (url.protocol !== 'https:' &&
       !(url.protocol === 'http:' && ['127.0.0.1', '[::1]', 'localhost'].includes(url.hostname)))
   ) {
-    throw Error('Usa HTTPS o HTTP local con una ruta exacta sin credenciales, parámetros ni fragmento.')
+    throw Error(t('Usa HTTPS o HTTP local con una ruta exacta sin credenciales, parámetros ni fragmento.'))
   }
   return url.href
 }
@@ -58,7 +59,7 @@ function scope({method, url, environment = '', agent = 'default', token = ''}) {
     typeof url !== 'string' ||
     url.length > 1024
   )
-    throw Error('Revisa el agente, entorno, método y alias del token.')
+    throw Error(t('Revisa el agente, entorno, método y alias del token.'))
   return {method, url: canonical(url), environment, agent, token}
 }
 async function policy(home) {
@@ -66,7 +67,7 @@ async function policy(home) {
   if (raw === undefined) return null
   const rules = JSON.parse(raw)
   if (!Array.isArray(rules) || rules.some(r => !Number.isSafeInteger(r.expires) || !r.id || scope(r).url !== r.url))
-    throw Error('Política MCP ilegible. Acceso bloqueado.')
+    throw Error(t('Política MCP ilegible. Acceso bloqueado.'))
   return rules
 }
 async function log(home, entry) {
@@ -104,17 +105,17 @@ export function manageAccess(cmd, home = homedir()) {
     if (cmd.action === 'grant') {
       const rule = scope(cmd)
       if (!Number.isInteger(cmd.minutes) || cmd.minutes < 1 || cmd.minutes > 1440)
-        throw Error('Usa entre 1 y 1440 minutos.')
+        throw Error(t('Usa entre 1 y 1440 minutos.'))
       if (rules.some(r => ['method', 'url', 'agent', 'environment'].every(k => r[k] === rule[k])))
-        throw Error('Revoca el permiso anterior para cambiarlo.')
-      if (rules.length >= 200) throw Error('Límite de 200 permisos activos.')
+        throw Error(t('Revoca el permiso anterior para cambiarlo.'))
+      if (rules.length >= 200) throw Error(t('Límite de 200 permisos activos.'))
       id = randomUUID()
       rules.push({...rule, id, expires: Date.now() + cmd.minutes * 60000})
     } else if (cmd.action === 'revoke' && rules.some(r => r.id === cmd.id)) {
       id = cmd.id
       rules = rules.filter(r => r.id !== id)
     } else if (cmd.action === 'lock') rules = []
-    else throw Error('Acción de permisos inválida.')
+    else throw Error(t('Acción de permisos inválida.'))
     await mkdir(dir(home), {recursive: true, mode: 0o700})
     const tmp = join(dir(home), randomUUID())
     await writeFile(tmp, JSON.stringify(rules), {mode: 0o600, flag: 'wx'})
@@ -131,11 +132,11 @@ export async function agentSession(
   {agent = 'default', environment = '', tool, executable = false, required = false, home = homedir()},
   run
 ) {
-  if (!clientId.test(agent)) throw Error('Nombre de agente inválido.')
+  if (!clientId.test(agent)) throw Error(t('Nombre de agente inválido.'))
   const guarded = required || (await policy(home)) !== null
   if (guarded && executable) {
     await log(home, {agent, tool, action: 'blocked-code'})
-    throw Error('MCP protegido bloquea scripts y Bash. Usa scripts=false o un flujo HTTP.')
+    throw Error(t('MCP protegido bloquea scripts y Bash. Usa scripts=false o un flujo HTTP.'))
   }
   return session.run({home, agent, environment, tool, guarded}, run)
 }
@@ -163,7 +164,7 @@ export async function agentSend(payload, send) {
   const entry = {agent, tool, method, id: rule?.id, origin: url ? new URL(url).origin : undefined}
   const deny = async () => {
     await log(home, {...entry, action: 'denied'})
-    throw Error('MCP bloqueado. Revisa el permiso, el entorno, la URL exacta y la vigencia.')
+    throw Error(t('MCP bloqueado. Revisa el permiso, el entorno, la URL exacta y la vigencia.'))
   }
   if (!rule || payload.headers.some(([k]) => !['accept', 'content-type', 'accept-language'].includes(k.toLowerCase())))
     return deny()
@@ -177,7 +178,7 @@ export async function agentSend(payload, send) {
     response = await send({...payload, headers})
   } catch {
     await log(home, {...entry, action: 'failed'})
-    throw Error('Falló el envío MCP protegido.')
+    throw Error(t('Falló el envío MCP protegido.'))
   }
   await log(home, {...entry, action: 'response', status: response.status, ms: response.ms})
   // Un servicio de eco puede reflejar una credencial incluso transformada.

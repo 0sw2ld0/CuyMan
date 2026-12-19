@@ -15,6 +15,7 @@ import {runScripts} from './scripts.js'
 import {schedulerFor, readFlowCommand} from './scheduler.js'
 import {extensionManager, packagePath} from './vscode.js'
 import {readBody, send} from './http.js'
+import {setLanguage, t} from './public/i18n.js'
 export {send} from './http.js'
 
 const MiB = 1024 * 1024
@@ -50,6 +51,11 @@ const assets = new Map(
     'flows.css': 'text/css',
     'flow-vars.js': 'text/javascript',
     'flow-format.js': 'text/javascript',
+    'i18n.js': 'text/javascript',
+    'en-app.js': 'text/javascript',
+    'en-flows.js': 'text/javascript',
+    'en-tools.js': 'text/javascript',
+    'en-server.js': 'text/javascript',
     'flow-json.js': 'text/javascript',
     'flow-labels.js': 'text/javascript',
     'flow-inspector.js': 'text/javascript',
@@ -96,9 +102,11 @@ export function createServer({
     }
     try {
       if (req.headers.host !== origin.slice(7) || (req.headers.origin && req.headers.origin !== origin)) {
-        return reply(403, {error: 'Origen inválido'})
+        return reply(403, {error: t('Origen inválido')})
       }
       const url = new URL(req.url, origin)
+      // La interfaz manda su idioma en cada llamada; los mensajes del servidor salen en ese idioma.
+      if (req.headers['x-cuyman-language']) setLanguage(req.headers['x-cuyman-language'])
       if (
         [
           '/load',
@@ -121,33 +129,36 @@ export function createServer({
           req.headers['x-cuyman'] !== token ||
           (!binary && req.headers['content-type'] !== 'application/json')
         ) {
-          return reply(403, {error: 'Sesión inválida. Recarga CuyMan.'})
+          return reply(403, {error: t('Sesión inválida. Recarga CuyMan.')})
         }
         if (url.pathname === '/load') {
           if (req.headers['sec-fetch-site'] !== 'same-origin')
-            return reply(403, {error: 'Abre la prueba desde CuyMan.'})
+            return reply(403, {error: t('Abre la prueba desde CuyMan.')})
           const command = JSON.parse(await readBody(req, 2 * MiB))
           return await handleLoad(command, res)
         }
         if (url.pathname === '/agents') {
-          if (req.headers['sec-fetch-site'] !== 'same-origin') return reply(403, {error: 'Abre Agentes desde CuyMan.'})
+          if (req.headers['sec-fetch-site'] !== 'same-origin')
+            return reply(403, {error: t('Abre Agentes desde CuyMan.')})
           const cmd = JSON.parse(await readBody(req, 8192))
           return reply(200, await agentTools(cmd, agentHome))
         }
         if (url.pathname === '/openapi') {
           const {text} = JSON.parse(await readBody(req, 12 * MiB))
-          if (typeof text !== 'string' || Buffer.byteLength(text) > 5 * MiB) throw Error('El documento supera 5 MiB.')
+          if (typeof text !== 'string' || Buffer.byteLength(text) > 5 * MiB)
+            throw Error(t('El documento supera 5 MiB.'))
           return reply(200, openApi(text))
         }
         if (url.pathname === '/debug' || url.pathname === '/mock') {
           if (req.headers['sec-fetch-site'] !== 'same-origin')
-            return reply(403, {error: 'Abre CuyMan para usar esta herramienta.'})
+            return reply(403, {error: t('Abre CuyMan para usar esta herramienta.')})
           const cmd = JSON.parse(await readBody(req, 5 * MiB))
           return reply(200, url.pathname === '/debug' ? debug.handle(cmd) : await mock.handle(cmd))
         }
         if (url.pathname === '/updates') return reply(200, await checkUpdates())
         if (url.pathname === '/flows') {
-          if (req.headers['sec-fetch-site'] !== 'same-origin') return reply(403, {error: 'Abre Flujos desde CuyMan.'})
+          if (req.headers['sec-fetch-site'] !== 'same-origin')
+            return reply(403, {error: t('Abre Flujos desde CuyMan.')})
           const command = await readFlowCommand(req)
           if (['exportFlow', 'importFlow'].includes(command.action)) return reply(200, shareFlow(command))
           return reply(200, await scheduler.handle(command))
@@ -159,14 +170,14 @@ export function createServer({
           return reply(200, result)
         }
         if (url.pathname === '/install-vscode') {
-          if (embedKey) return reply(403, {error: 'Ya estás en VS Code.'})
+          if (embedKey) return reply(403, {error: t('Ya estás en VS Code.')})
           return reply(200, await extensions.install())
         }
         const script = url.pathname === '/scripts'
         const buffer = await readBody(req, (binary ? 28 : script ? 16 : 2) * MiB)
         const length = binary ? Number(req.headers['x-cuyman-metadata']) : buffer.length
         if (binary && (!Number.isInteger(length) || length < 1 || length > 2 * MiB || length >= buffer.length)) {
-          return reply(400, {error: 'Formulario incompleto.'})
+          return reply(400, {error: t('Formulario incompleto.')})
         }
         const input = JSON.parse(buffer.toString('utf8', 0, length))
         if (binary) input.body = buffer.subarray(length)
@@ -207,7 +218,7 @@ export function createServer({
         res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin')
       }
       const file = url.pathname === '/' ? 'index.html' : url.pathname.slice(1)
-      if (req.method !== 'GET' || !assets.has(file)) return reply(404, {error: 'Ruta desconocida'})
+      if (req.method !== 'GET' || !assets.has(file)) return reply(404, {error: t('Ruta desconocida')})
       let content = await readFile(new URL('./public/' + file, import.meta.url), file.endsWith('.png') ? null : 'utf8')
       if (file === 'index.html') content = content.replace('__TOKEN__', token)
       res.writeHead(200, {'Content-Type': assets.get(file) + (file.endsWith('.png') ? '' : '; charset=utf-8')})

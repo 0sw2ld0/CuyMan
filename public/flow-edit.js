@@ -1,3 +1,5 @@
+import {t} from './i18n.js'
+
 // Agrupar pulsaciones consecutivas del mismo campo. Una operación del canvas ocupa un solo turno.
 export function journal(initial, selection) {
   const entries = [{text: JSON.stringify(initial), selection}]
@@ -47,7 +49,7 @@ export function draftStore(prefix, notify) {
   const key = 'cuyman.drafts.' + prefix + '.v1.'
   let warned = false
   function warn() {
-    if (!warned) notify('No se pudo guardar el borrador local. Revisa el espacio disponible.')
+    if (!warned) notify(t('No se pudo guardar el borrador local. Revisa el espacio disponible.'))
     warned = true
   }
   return {

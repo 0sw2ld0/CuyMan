@@ -3,6 +3,7 @@ import {existsSync, mkdirSync, readFileSync, writeFileSync} from 'node:fs'
 import {join} from 'node:path'
 import {joinResult} from './flow-control.js'
 import {defaultLoopLimit, editedInputs, sensitive} from './public/flow-vars.js'
+import {t} from './public/i18n.js'
 
 export function redact(value) {
   if (Array.isArray(value)) return value.map(redact)
@@ -16,7 +17,7 @@ function restoreSecrets(original, edited) {
   for (const [key, value] of Object.entries(original)) {
     const exists = edited && typeof edited === 'object' && Object.hasOwn(edited, key)
     if (sensitive.test(key)) {
-      if (!exists || edited[key] !== '***') throw new Error('Conserva los campos ocultos con ***.')
+      if (!exists || edited[key] !== '***') throw new Error(t('Conserva los campos ocultos con ***.'))
       edited[key] = value
     } else restoreSecrets(value, exists ? edited[key] : undefined)
   }
@@ -32,12 +33,12 @@ function failureInfo(detail) {
   const message =
     error ||
     response?.error ||
-    (detail.slow ? 'Se superó el umbral de ' + threshold + ' ms' : reason || response?.reason) ||
-    (stderr ? JSON.stringify(stderr).slice(0, 300) : 'El paso devolvió un error.')
+    (detail.slow ? t('Se superó el umbral de {ms} ms', {ms: threshold}) : reason || response?.reason) ||
+    (stderr ? JSON.stringify(stderr).slice(0, 300) : t('El paso devolvió un error.'))
   const compact = value => {
     if (value === undefined) return
     const text = JSON.stringify(value)
-    return text.length > 8192 ? text.slice(0, 8192) + '… (vista parcial)' : value
+    return text.length > 8192 ? text.slice(0, 8192) + '… ' + t('(vista parcial)') : value
   }
   return {
     status,
@@ -52,7 +53,7 @@ function failureInfo(detail) {
 
 function selectRows(original, node, selection) {
   if (selection === undefined) selection = original.rows.map(({position}) => ({position}))
-  if (!Array.isArray(selection) || !selection.length) throw new Error('Selecciona al menos un elemento.')
+  if (!Array.isArray(selection) || !selection.length) throw new Error(t('Selecciona al menos un elemento.'))
   const chosen = new Map(selection.map(edit => [edit?.position, edit]))
   const rows = [],
     untouched = []
@@ -63,22 +64,24 @@ function selectRows(original, node, selection) {
     }
     const edit = chosen.get(row.position)
     if (Object.hasOwn(edit, 'item')) {
-      if (!Object.hasOwn(row, 'item')) throw new Error('Falta el JSON original de este elemento.')
+      if (!Object.hasOwn(row, 'item')) throw new Error(t('Falta el JSON original de este elemento.'))
       try {
         const item = restoreSecrets(row.item, structuredClone(edit.item))
         const vars = editedInputs(node, row.vars, item)
         rows.push({...row, item, vars, incomplete: false})
       } catch (e) {
-        throw new Error('Elemento ' + row.position + ' · ' + e.message, {cause: e})
+        throw new Error(t('Elemento {position}', {position: row.position}) + ' · ' + e.message, {cause: e})
       }
     } else {
-      if (row.incomplete) throw new Error('Corrige el JSON del elemento ' + row.position + ' antes de enviarlo.')
+      if (row.incomplete)
+        throw new Error(t('Corrige el JSON del elemento {position} antes de enviarlo.', {position: row.position}))
       rows.push({...row})
     }
   }
-  if (rows.length !== selection.length) throw new Error('La selección contiene posiciones duplicadas o no disponibles.')
+  if (rows.length !== selection.length)
+    throw new Error(t('La selección contiene posiciones duplicadas o no disponibles.'))
   if (rows.length > (node.forEach.limit ?? defaultLoopLimit))
-    throw new Error('La selección supera el máximo de elementos del paso.')
+    throw new Error(t('La selección supera el máximo de elementos del paso.'))
   return {rows, untouched}
 }
 
@@ -159,16 +162,16 @@ export function retryQueue(dir, port, warn) {
         for (const row of group.rows) delete row.failure
         text = JSON.stringify(group)
       }
-      warn('Se omitieron detalles del fallo para conservar las entradas del lote.')
+      warn(t('Se omitieron detalles del fallo para conservar las entradas del lote.'))
     }
     const size = Buffer.byteLength(text)
-    if (size > maxBytes) return warn('El lote de fallidos supera 24 MiB y no se puede guardar.')
+    if (size > maxBytes) return warn(t('El lote de fallidos supera 24 MiB y no se puede guardar.'))
     if (!group.volatile && !encoded) {
       try {
         encoded = seal(text)
       } catch {
         group.volatile = true
-        warn('No se pudo guardar el lote de fallidos. Disponible solo en memoria.')
+        warn(t('No se pudo guardar el lote de fallidos. Disponible solo en memoria.'))
       }
     }
     groups.set(group.id, {group, encoded, size})
@@ -186,7 +189,7 @@ export function retryQueue(dir, port, warn) {
     const text = JSON.stringify(group),
       size = Buffer.byteLength(text)
     if (size > maxBytes) {
-      warn('Las entradas del paralelo superan 24 MiB. No se guardó el reintento.')
+      warn(t('Las entradas del paralelo superan 24 MiB. No se guardó el reintento.'))
       return
     }
     if (!group.volatile && !encoded) {
@@ -194,7 +197,7 @@ export function retryQueue(dir, port, warn) {
         encoded = seal(text)
       } catch {
         group.volatile = true
-        warn('Las ramas fallidas están disponibles solo en memoria.')
+        warn(t('Las ramas fallidas están disponibles solo en memoria.'))
       }
     }
     branches.set(group.id, {group, encoded, size})
@@ -214,9 +217,9 @@ export function retryQueue(dir, port, warn) {
     let retry
     if (request) {
       if (!original || original.flow !== flow.id || !blocks.has(request.node))
-        throw Error('Estas ramas ya no están pendientes.')
+        throw Error(t('Estas ramas ya no están pendientes.'))
       if (signature !== original.signature)
-        throw Error('El flujo cambió. Restaura los pasos y las variables originales antes de reintentar.')
+        throw Error(t('El flujo cambió. Restaura los pasos y las variables originales antes de reintentar.'))
       const {outcomes, previous} = blocks.get(request.node)
       const keys = request.selection ?? Object.keys(outcomes).filter(key => !outcomes[key].ok)
       if (
@@ -226,7 +229,7 @@ export function retryQueue(dir, port, warn) {
         new Set(keys).size !== keys.length ||
         keys.some(key => typeof key !== 'string' || !Object.hasOwn(outcomes, key) || outcomes[key].ok !== false)
       ) {
-        throw Error('Selecciona solo ramas fallidas de esta ejecución, sin repetirlas.')
+        throw Error(t('Selecciona solo ramas fallidas de esta ejecución, sin repetirlas.'))
       }
       retry = {node: request.node, keys, previous, run: original.run}
     }
@@ -306,14 +309,14 @@ export function retryQueue(dir, port, warn) {
         try {
           keepBranches(open(encoded), encoded)
         } catch {
-          warn('No se pudo recuperar un paralelo pendiente. Revisa la clave local de CuyMan.')
+          warn(t('No se pudo recuperar un paralelo pendiente. Revisa la clave local de CuyMan.'))
         }
       }
       for (const encoded of records ?? []) {
         try {
           add(open(encoded), encoded)
         } catch {
-          warn('No se pudo recuperar un lote de fallidos. Revisa la clave local de CuyMan.')
+          warn(t('No se pudo recuperar un lote de fallidos. Revisa la clave local de CuyMan.'))
         }
       }
     },
@@ -337,15 +340,15 @@ export function retryQueue(dir, port, warn) {
       })),
     inspect(flowId, groupId, position, positions) {
       const group = groups.get(groupId)?.group
-      if (!group || group.flow !== flowId) throw new Error('Este lote de fallidos ya no está disponible.')
+      if (!group || group.flow !== flowId) throw new Error(t('Este lote de fallidos ya no está disponible.'))
       if (positions !== undefined) {
-        if (!Array.isArray(positions) || !positions.length) throw new Error('Selecciona elementos pendientes.')
+        if (!Array.isArray(positions) || !positions.length) throw new Error(t('Selecciona elementos pendientes.'))
         const selected = new Set(positions)
         const rows = group.rows.filter(r => selected.has(r.position))
         if (rows.length !== positions.length)
-          throw new Error('La selección contiene posiciones duplicadas o no disponibles.')
+          throw new Error(t('La selección contiene posiciones duplicadas o no disponibles.'))
         if (rows.some(r => !Object.hasOwn(r, 'item')))
-          throw new Error('Este lote anterior no conserva los JSON para editarlos.')
+          throw new Error(t('Este lote anterior no conserva los JSON para editarlos.'))
         return {items: rows.map(r => ({position: r.position, item: redact(r.item)}))}
       }
       if (position === undefined)
@@ -358,7 +361,7 @@ export function retryQueue(dir, port, warn) {
           }))
         }
       const row = group.rows.find(r => r.position === position)
-      if (!row) throw new Error('El elemento ya no está pendiente.')
+      if (!row) throw new Error(t('El elemento ya no está pendiente.'))
       return {position, item: redact(row.item), editable: Object.hasOwn(row, 'item'), failure: row.failure}
     },
     removeFlow(id) {
@@ -370,15 +373,17 @@ export function retryQueue(dir, port, warn) {
       let replay,
         untouched = []
       if (groupId !== undefined) {
-        if (!original || original.flow !== flow.id) throw new Error('Este lote de fallidos ya no está disponible.')
+        if (!original || original.flow !== flow.id) throw new Error(t('Este lote de fallidos ya no está disponible.'))
         const node = flow.nodes.find(n => n.id === original.node)
         if (!node?.forEach || fingerprint(node) !== original.signature)
-          throw new Error('El destino o sus variables cambiaron. Restaura la configuración original antes de repetir.')
+          throw new Error(
+            t('El destino o sus variables cambiaron. Restaura la configuración original antes de repetir.')
+          )
         const selected = selectRows(original, node, selection)
         replay = {...original, rows: selected.rows}
         untouched = selected.untouched
         if (Buffer.byteLength(JSON.stringify({...original, rows: [...untouched, ...replay.rows]})) > maxBytes) {
-          throw new Error('Los elementos editados superan el límite de 24 MiB.')
+          throw new Error(t('Los elementos editados superan el límite de 24 MiB.'))
         }
         groups.delete(groupId)
         if (untouched.length) add({...original, rows: untouched})
@@ -415,7 +420,7 @@ export function retryQueue(dir, port, warn) {
           if (bytes <= maxBytes) group.rows.push(row)
           else {
             group.overflow = true
-            warn('No se pudo conservar el lote de fallidos completo. Supera 24 MiB.')
+            warn(t('No se pudo conservar el lote de fallidos completo. Supera 24 MiB.'))
           }
         },
         finish() {

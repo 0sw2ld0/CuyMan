@@ -4,7 +4,7 @@
   "icon": "app/public/icon.png",
   "publisher": "cuycoders",
   "version": "0.28.0",
-  "description": "Cliente HTTP local con scripts, colecciones Postman y formularios multipart.",
+  "description": "%description%",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -29,12 +29,12 @@
     "commands": [
       {
         "command": "cuyman.open",
-        "title": "Abrir cliente HTTP",
+        "title": "%command.open%",
         "category": "CuyMan"
       },
       {
         "command": "cuyman.selection",
-        "title": "Abrir URL seleccionada en CuyMan",
+        "title": "%command.selection%",
         "category": "CuyMan"
       }
     ],

@@ -1,5 +1,6 @@
 import {setTimeout as wait} from 'node:timers/promises'
 import {send} from './http.js'
+import {t} from './public/i18n.js'
 
 // El proceso de macOS entrega los valores solo por el canal privado de entrada.
 // Cada identificador se consume una vez y se valida contra el destino final.
@@ -13,13 +14,13 @@ export function vaultChannel() {
   async function authorizedSend(payload, signal) {
     const {vault, ...input} = payload
     if (typeof vault.ticket !== 'string' || !['basic', 'bearer'].includes(vault.type))
-      throw Error('Referencia del Llavero no válida.')
+      throw Error(t('Referencia del Llavero no válida.'))
     for (let i = 0; i < 30 && !pending.has(vault.ticket); i++) await wait(10, undefined, {signal})
     const item = pending.get(vault.ticket)
     pending.delete(vault.ticket)
     if (!item || item.name !== vault.name || new URL(input.url).origin !== item.origin)
-      throw Error('El permiso del Llavero no corresponde al destino o ha caducado.')
-    if (input.headers.some(([k]) => k.toLowerCase() === 'authorization')) throw Error('Authorization ya existe.')
+      throw Error(t('El permiso del Llavero no corresponde al destino o ha caducado.'))
+    if (input.headers.some(([k]) => k.toLowerCase() === 'authorization')) throw Error(t('Authorization ya existe.'))
     const encoded =
       vault.type === 'basic' ? Buffer.from(vault.user + ':' + item.secret).toString('base64') : item.secret
     input.headers = [...input.headers, ['Authorization', (vault.type === 'basic' ? 'Basic ' : 'Bearer ') + encoded]]
@@ -27,7 +28,7 @@ export function vaultChannel() {
     try {
       response = await send(input, signal)
     } catch {
-      throw Error('Falló la solicitud con Llavero. Revisa el destino y la credencial.')
+      throw Error(t('Falló la solicitud con Llavero. Revisa el destino y la credencial.'))
     }
     // Ocultar valores literales que un servicio de eco pudiera devolver.
     const mask = s => s.replaceAll(encoded, '***').replaceAll(item.secret, '***')

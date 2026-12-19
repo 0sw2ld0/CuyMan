@@ -2,6 +2,7 @@
 import {storable, uid, exportCollection, exportEnv} from './model.js'
 import {icon} from './icons.js'
 import {html} from './html.js'
+import {t} from './i18n.js'
 
 export function requestLibrary(ctx) {
   const {
@@ -23,18 +24,18 @@ export function requestLibrary(ctx) {
   function save() {
     const r = ctx.active.r
     dialog(
-      'Guardar solicitud',
-      html`<label>Nombre<input id="name" required value="${r.name}"></label>
-      <label>Colección<select id="group">${picker(db.collections, ctx.active.group)}<option value="">+ Nueva colección</option></select></label>
-      <input id="newGroup" placeholder="Nombre de colección">
-      <p>Se guarda en este navegador, en texto plano. Evita incluir secretos en la URL, las cabeceras o el cuerpo.</p>`,
-      'Guardar',
+      t('Guardar solicitud'),
+      html`<label>${t('Nombre')}<input id="name" required value="${r.name}"></label>
+      <label>${t('Colección')}<select id="group">${picker(db.collections, ctx.active.group)}<option value="">${t('+ Nueva colección')}</option></select></label>
+      <input id="newGroup" placeholder="${t('Nombre de colección')}">
+      <p>${t('Se guarda en este navegador, en texto plano. Evita incluir secretos en la URL, las cabeceras o el cuerpo.')}</p>`,
+      t('Guardar'),
       () => {
         let c = collection(ctx.$('#group').value)
-        if (!ctx.$('#name').value.trim() || !r.url.trim()) throw new Error('Completa el nombre y la URL.')
+        if (!ctx.$('#name').value.trim() || !r.url.trim()) throw new Error(t('Completa el nombre y la URL.'))
         if (!c) {
           const name = ctx.$('#newGroup').value.trim()
-          if (!name) throw new Error('Indica el nombre de la colección.')
+          if (!name) throw new Error(t('Indica el nombre de la colección.'))
           c = {id: uid(), name, items: []}
           db.collections.push(c)
         }
@@ -55,7 +56,7 @@ export function requestLibrary(ctx) {
         ctx.side = 'Colecciones'
         ctx.$('#filter').value = ''
         render()
-        if (!ctx.active.dirty) setTimeout(() => notify('Solicitud guardada'), 0)
+        if (!ctx.active.dirty) setTimeout(() => notify(t('Solicitud guardada')), 0)
         else return false
       }
     )
@@ -68,20 +69,20 @@ export function requestLibrary(ctx) {
 
   function groupDialog(c) {
     dialog(
-      c ? 'Editar colección' : 'Nueva colección',
-      html`<label>Nombre<input id="name" required value="${c?.name}"></label>
-      <p>Variables de colección</p><div id="vars"></div>
+      c ? t('Editar colección') : t('Nueva colección'),
+      html`<label>${t('Nombre')}<input id="name" required value="${c?.name}"></label>
+      <p>${t('Variables de colección')}</p><div id="vars"></div>
       ${
         c
-          ? html`<div class="menu"><button type="button" data-act="new" data-id="${c.id}">${icon('plus')}Nueva solicitud</button>
-        <button type="button" data-act="export" data-id="${c.id}">${icon('upload')}Exportar a Postman</button>
-        <button type="button" class="danger" data-act="deleteGroup" data-id="${c.id}">${icon('trash')}Eliminar</button></div>`
+          ? html`<div class="menu"><button type="button" data-act="new" data-id="${c.id}">${icon('plus')}${t('Nueva solicitud')}</button>
+        <button type="button" data-act="export" data-id="${c.id}">${icon('upload')}${t('Exportar a Postman')}</button>
+        <button type="button" class="danger" data-act="deleteGroup" data-id="${c.id}">${icon('trash')}${t('Eliminar')}</button></div>`
           : ''
       }`,
-      'Guardar',
+      t('Guardar'),
       () => {
         const name = ctx.$('#name').value.trim()
-        if (!name) throw new Error('Escribe un nombre.')
+        if (!name) throw new Error(t('Escribe un nombre.'))
         if (c) Object.assign(c, {name, vars})
         else db.collections.push({id: uid(), name, items: [], vars})
         ctx.side = 'Colecciones'
@@ -101,13 +102,13 @@ export function requestLibrary(ctx) {
     const envs = structuredClone(db.envs)
     let id = db.envId
     dialog(
-      'Gestionar entornos',
-      html`<div class="envTools"><select id="chooseEnv" aria-label="Editar entorno"></select>${button('addEnv', 'plus', 'Nuevo entorno')}${button('delEnv', 'trash', 'Eliminar entorno')}</div>
-      <label>Nombre<input id="envName" required></label><div id="vars"></div>
-      <p>Usa {{variable}} en la solicitud. El entorno tiene prioridad sobre la colección. Los valores se guardan sin cifrar en este navegador.</p>`,
-      'Guardar y activar',
+      t('Gestionar entornos'),
+      html`<div class="envTools"><select id="chooseEnv" aria-label="${t('Editar entorno')}"></select>${button('addEnv', 'plus', t('Nuevo entorno'))}${button('delEnv', 'trash', t('Eliminar entorno'))}</div>
+      <label>${t('Nombre')}<input id="envName" required></label><div id="vars"></div>
+      <p>${t('Usa {{variable}} en la solicitud. El entorno tiene prioridad sobre la colección. Los valores se guardan sin cifrar en este navegador.')}</p>`,
+      t('Guardar y activar'),
       () => {
-        if (envs.some(e => !e.name.trim())) throw new Error('Completa los nombres de los entornos.')
+        if (envs.some(e => !e.name.trim())) throw new Error(t('Completa los nombres de los entornos.'))
         db.envs = envs
         db.envId = id
         persist()
@@ -129,7 +130,7 @@ export function requestLibrary(ctx) {
         rows => {
           e.vars = rows
         },
-        ['Variable', 'Valor']
+        ['Variable', t('Valor')]
       )
       ctx.$('[data-act=delEnv]').disabled = envs.length < 2
     }
@@ -139,7 +140,7 @@ export function requestLibrary(ctx) {
     }
     ctx.$('[data-act=addEnv]').onclick = () => {
       id = uid()
-      envs.push({id, name: 'Nuevo entorno', vars: []})
+      envs.push({id, name: t('Nuevo entorno'), vars: []})
       refresh()
       ctx.$('#envName').select()
     }
@@ -158,13 +159,13 @@ export function requestLibrary(ctx) {
     const options = [...db.collections, ...db.envs]
     let name, json
     dialog(
-      'Exportar a Postman',
-      html`<label>Archivo JSON<select id="package">
-      <optgroup label="Colecciones v2.1">${picker(db.collections, id || ctx.active.group)}</optgroup>
-      <optgroup label="Entornos">${picker(db.envs, '')}</optgroup></select></label>
-      <p>Se exportan los datos guardados. Revisa las variables, cabeceras y cuerpos antes de compartir el archivo. Los entornos se descargan por separado.</p>
-      <textarea readonly id="preview" aria-label="Vista previa del JSON"></textarea>`,
-      'Descargar JSON',
+      t('Exportar a Postman'),
+      html`<label>${t('Archivo JSON')}<select id="package">
+      <optgroup label="${t('Colecciones v2.1')}">${picker(db.collections, id || ctx.active.group)}</optgroup>
+      <optgroup label="${t('Entornos')}">${picker(db.envs, '')}</optgroup></select></label>
+      <p>${t('Se exportan los datos guardados. Revisa las variables, cabeceras y cuerpos antes de compartir el archivo. Los entornos se descargan por separado.')}</p>
+      <textarea readonly id="preview" aria-label="${t('Vista previa del JSON')}"></textarea>`,
+      t('Descargar JSON'),
       () => download(name, json)
     )
     ctx.$('#package').onchange = () => {

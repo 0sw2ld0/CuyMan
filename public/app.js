@@ -1,3 +1,4 @@
+import {language, t, translateStatic} from './i18n.js'
 import {testingDialog} from './testing.js'
 import {appendTests} from './generate-tests.js'
 import {authorize, compareDialog, toolRequest} from './tools.js'
@@ -17,6 +18,8 @@ import {appActions} from './app-actions.js'
 import {html, joinHtml} from './html.js'
 
 const $ = selector => document.querySelector(selector)
+translateStatic(document.body)
+document.title = t('CuyMan · Cliente HTTP')
 const esc = value =>
   String(value ?? '')
     .replaceAll('&', '&amp;')
@@ -242,7 +245,7 @@ function pasteCurl(initial = '') {
 }
 const nativeUpdates = window.webkit?.messageHandlers?.cuymanUpdates
 window.addEventListener('cuyman-updates', () => {
-  if (modal.open && !$('#updateResult')) return notify('Cierra esta ventana antes de buscar actualizaciones.')
+  if (modal.open && !$('#updateResult')) return notify(t('Cierra esta ventana antes de buscar actualizaciones.'))
   if (!modal.open) actions.settings()
   checkUpdates()
 })
@@ -274,16 +277,16 @@ function persist() {
     localStorage.setItem(key, JSON.stringify(db))
     return true
   } catch {
-    notify('Sin espacio local. Exporta los datos antes de cerrar.')
+    notify(t('Sin espacio local. Exporta los datos antes de cerrar.'))
     return false
   }
 }
 function dialog(title, contents, label, submit) {
   modal.innerHTML = html`<form id="dialogForm">
-    <div class="heading"><h2>${title}</h2>${button('dismiss', 'close', 'Cerrar')}</div>
+    <div class="heading"><h2>${title}</h2>${button('dismiss', 'close', t('Cerrar'))}</div>
     <div class="content">${contents}</div>
     <div class="dialogError" role="alert" hidden></div>
-    ${label ? html`<div class="actions"><button type="button" class="outline" data-act="dismiss">Cancelar</button><button class="primary">${label}</button></div>` : ''}
+    ${label ? html`<div class="actions"><button type="button" class="outline" data-act="dismiss">${t('Cancelar')}</button><button class="primary">${label}</button></div>` : ''}
     </form>`
   $('#dialogForm').onsubmit = event => {
     event.preventDefault()
@@ -296,7 +299,7 @@ function dialog(title, contents, label, submit) {
   if (!modal.open) modal.showModal()
 }
 function ask(title, message, callback) {
-  dialog(title, html`<p>${message}</p>`, 'Confirmar', callback)
+  dialog(title, html`<p>${message}</p>`, t('Confirmar'), callback)
 }
 function download(name, data, type = 'application/json') {
   const link = document.createElement('a')
@@ -308,9 +311,9 @@ function download(name, data, type = 'application/json') {
 async function copy(text) {
   try {
     await navigator.clipboard.writeText(text)
-    notify('Copiado al portapapeles')
+    notify(t('Copiado al portapapeles'))
   } catch {
-    notify('El navegador no permitió copiar.')
+    notify(t('El navegador no permitió copiar.'))
   }
 }
 
@@ -320,7 +323,7 @@ function skin() {
 }
 function renderEnv() {
   $('#env').innerHTML =
-    html`<span class="dot"></span><select aria-label="Entorno activo" id="environment">${picker(db.envs, db.envId)}</select>${icon('down', 14)}<span class="divider"></span>${button('env', 'sliders', 'Gestionar entornos')}`
+    html`<span class="dot"></span><select aria-label="${t('Entorno activo')}" id="environment">${picker(db.envs, db.envId)}</select>${icon('down', 14)}<span class="divider"></span>${button('env', 'sliders', t('Gestionar entornos'))}`
   $('#environment').onchange = e => {
     db.envId = e.target.value
     persist()
@@ -331,7 +334,7 @@ function renderTree() {
   $('#sideTabs').innerHTML = joinHtml(
     ['Colecciones', 'Historial'].map(
       (name, i) =>
-        html`<button data-act="side" data-id="${name}" class="${side === name ? 'selected' : ''}">${icon(i ? 'history' : 'folder')}${name}</button>`
+        html`<button data-act="side" data-id="${name}" class="${side === name ? 'selected' : ''}">${icon(i ? 'history' : 'folder')}${t(name)}</button>`
     )
   )
   const filter = $('#filter').value.trim().toLowerCase()
@@ -340,7 +343,7 @@ function renderTree() {
     const label = [...(r.folders ?? []), r.name].join(' / ')
     return html`<div class="row ${!inHistory && active.r.id === r.id ? 'current' : ''}">
       <button data-act="${inHistory ? 'reopen' : 'open'}" data-id="${r.id}" title="${label}">${verb(r.method)}<span class="clip">${label}</span></button>
-      ${inHistory ? '' : button('itemMenu', 'more', 'Opciones de solicitud', r.id)}</div>`
+      ${inHistory ? '' : button('itemMenu', 'more', t('Opciones de solicitud'), r.id)}</div>`
   }
   const list =
     side === 'Historial'
@@ -352,17 +355,17 @@ function renderTree() {
             const open = filter || !folded.has(c.id)
             return html`<div class="group">
       <div class="folder"><button data-act="fold" data-id="${c.id}">${icon(open ? 'down' : 'right', 14)}${icon(open ? 'folderOpen' : 'folder', 18)}
-      <span class="clip">${c.name}</span><small>${c.items.length}</small></button>${button('groupMenu', 'more', 'Opciones de colección', c.id)}</div>
-      ${open ? joinHtml(items.map(r => row(r))) || html`<button class="muted" data-act="new" data-id="${c.id}">+ Añadir solicitud</button>` : ''}</div>`
+      <span class="clip">${c.name}</span><small>${c.items.length}</small></button>${button('groupMenu', 'more', t('Opciones de colección'), c.id)}</div>
+      ${open ? joinHtml(items.map(r => row(r))) || html`<button class="muted" data-act="new" data-id="${c.id}">${t('+ Añadir solicitud')}</button>` : ''}</div>`
           })
         )
   $('#tree').innerHTML =
     list ||
-    html`<p class="muted">${filter ? 'Sin resultados' : side === 'Historial' ? 'Aquí verás las solicitudes enviadas en esta sesión.' : 'Crea o importa una colección.'}</p>`
+    html`<p class="muted">${filter ? t('Sin resultados') : side === 'Historial' ? t('Aquí verás las solicitudes enviadas en esta sesión.') : t('Crea o importa una colección.')}</p>`
   $('.asideFoot').innerHTML =
     side === 'Colecciones'
-      ? html`<button data-act="collection">${icon('plus')}Nueva colección</button>`
-      : html`<button data-act="clear">${icon('trash')}Limpiar historial</button>`
+      ? html`<button data-act="collection">${icon('plus')}${t('Nueva colección')}</button>`
+      : html`<button data-act="clear">${icon('trash')}${t('Limpiar historial')}</button>`
 }
 
 function openTab(r = request(), group = '') {
@@ -398,15 +401,15 @@ function closeTab(id) {
       openTab(next?.r, next?.group)
     } else renderTabs()
   }
-  if (tab.dirty) ask('Cerrar solicitud', 'Se perderán los cambios sin guardar.', close)
+  if (tab.dirty) ask(t('Cerrar solicitud'), t('Se perderán los cambios sin guardar.'), close)
   else close()
 }
 function renderTabs() {
   $('#openTabs').innerHTML = joinHtml(
     tabs.map(
-      t => html`<div class="tab ${t === active ? 'active' : ''}">
-    <button data-act="tab" data-id="${t.id}">${verb(t.r.method)}<span class="clip">${t.r.name}</span>${t.dirty ? html`<b>•</b>` : ''}</button>
-    ${button('close', 'close', 'Cerrar pestaña', t.id)}</div>`
+      tab => html`<div class="tab ${tab === active ? 'active' : ''}">
+    <button data-act="tab" data-id="${tab.id}">${verb(tab.r.method)}<span class="clip">${tab.r.name}</span>${tab.dirty ? html`<b>•</b>` : ''}</button>
+    ${button('close', 'close', t('Cerrar pestaña'), tab.id)}</div>`
     )
   )
   $('#openTabs .active')?.scrollIntoView({block: 'nearest', inline: 'nearest'})
@@ -422,13 +425,13 @@ function render() {
   renderTabs()
   const r = active.r
   $('#crumb').innerHTML =
-    html`<div class="breadcrumb">${icon('folder', 18)}<span class="clip">${collection(active.group)?.name || 'Sin colección'}</span>
+    html`<div class="breadcrumb">${icon('folder', 18)}<span class="clip">${collection(active.group)?.name || t('Sin colección')}</span>
     ${icon('right', 14)}<strong class="clip">${r.name}</strong></div><div class="grow"></div>
-    <button data-act="testing" title="Generar pruebas y medir carga" aria-label="Pruebas">${icon('sliders')}<span>Pruebas</span></button>
-    <button data-act="compare" title="Comparar entornos" aria-label="Comparar entornos">${icon('layers')}<span>Comparar</span></button>
-    <button data-act="pasteCurl" title="Importar cURL">${icon('download')}<span>Importar cURL</span></button>
-    <button data-act="code" title="Generar cURL">${icon('code')}<span>cURL</span></button>
-    <button class="outline" data-act="save" title="Guardar solicitud">${icon('save')}Guardar</button>`
+    <button data-act="testing" title="${t('Generar pruebas y medir carga')}" aria-label="${t('Pruebas')}">${icon('sliders')}<span>${t('Pruebas')}</span></button>
+    <button data-act="compare" title="${t('Comparar entornos')}" aria-label="${t('Comparar entornos')}">${icon('layers')}<span>${t('Comparar')}</span></button>
+    <button data-act="pasteCurl" title="${t('Importar cURL')}">${icon('download')}<span>${t('Importar cURL')}</span></button>
+    <button data-act="code" title="${t('Generar cURL')}">${icon('code')}<span>cURL</span></button>
+    <button class="outline" data-act="save" title="${t('Guardar solicitud')}">${icon('save')}${t('Guardar')}</button>`
   $('#method').value = r.method
   $('#method').className = r.method
   $('#url').value = r.url
@@ -459,7 +462,9 @@ function paintUrl() {
   $('#highlight').scrollLeft = input.scrollLeft
 }
 function sendButton() {
-  $('#send').innerHTML = active.controller ? html`${icon('close')}Cancelar` : html`Enviar ${icon('send', 18)}`
+  $('#send').innerHTML = active.controller
+    ? html`${icon('close')}${t('Cancelar')}`
+    : html`${t('Enviar')} ${icon('send', 18)}`
 }
 
 function unpack(result) {
@@ -480,7 +485,7 @@ function input() {
 function compareActive() {
   const tab = active
   const scripts = !tab.runWithout && activeScripts(tab.r, collection(tab.group)).length > 0
-  if (scripts && !tab.allowScripts) throw Error('Revisa y activa los scripts o elige omitirlos antes de comparar.')
+  if (scripts && !tab.allowScripts) throw Error(t('Revisa y activa los scripts o elige omitirlos antes de comparar.'))
   compareDialog({
     dialog,
     envs: db.envs,
@@ -508,7 +513,7 @@ async function perform(tab, env, demo) {
   const c = collection(tab.group)
   const scripts = tab.runWithout ? [] : activeScripts(r, c)
   if (scripts.length && !tab.allowScripts)
-    throw new Error('Revisa y activa los scripts importados en la pestaña Scripts antes de enviar.')
+    throw new Error(t('Revisa y activa los scripts importados en la pestaña Scripts antes de enviar.'))
   const scopes = structuredClone({
     globals: db.globals ?? [],
     collection: c?.vars ?? [],
@@ -520,7 +525,7 @@ async function perform(tab, env, demo) {
   if (scripts.length) tab.report = []
   if (demo && scripts.length) return
   if (before.length && (await execute(tab, r, scopes, before, c, env))) {
-    if (tab.isolated) throw Error('Solicitud omitida por el script previo.')
+    if (tab.isolated) throw Error(t('Solicitud omitida por el script previo.'))
     tab.omitted = true
     return
   }
@@ -535,7 +540,7 @@ async function perform(tab, env, demo) {
   }
   const response = await fetch('/send', {
     method: 'POST',
-    headers: {...wire.headers, 'X-CuyMan': $('meta[name=cuyman]').content},
+    headers: {...wire.headers, 'X-CuyMan-Language': language(), 'X-CuyMan': $('meta[name=cuyman]').content},
     body: wire.body,
     signal: tab.controller.signal
   })
@@ -560,8 +565,8 @@ async function send(demo = false) {
     renderResponse()
     await perform(tab, environment(), demo)
   } catch (e) {
-    tab.error = e.name === 'AbortError' ? 'Solicitud cancelada.' : e.message
-    if (tab.result) tab.report.push({ok: false, name: 'Script posterior', error: tab.error})
+    tab.error = e.name === 'AbortError' ? t('Solicitud cancelada.') : e.message
+    if (tab.result) tab.report.push({ok: false, name: t('Script posterior'), error: tab.error})
   } finally {
     tab.controller = null
     if (tab === active && tab.result && tab.report?.some(t => t.ok === false)) responseView = 'Pruebas'
@@ -577,7 +582,7 @@ $('#file').onchange = async e => {
   if (!file) return
   e.target.value = ''
   try {
-    if (file.size > 5 * 1024 * 1024) throw new Error('El archivo supera 5 MiB.')
+    if (file.size > 5 * 1024 * 1024) throw new Error(t('El archivo supera 5 MiB.'))
     const text = (await file.text()).replace(/^\uFEFF/, '')
     const yaml = /\.ya?ml$/i.test(file.name)
     const doc = yaml ? null : JSON.parse(text)
@@ -590,19 +595,28 @@ $('#file').onchange = async e => {
       bases
     } = spec ? await toolRequest('openapi', {text}) : env ? {} : importCollection(doc)
     const message = env
-      ? `Entorno «${env.name}» con ${env.vars.length} variables. Se añadirá sin activarlo.`
-      : `Colección «${c.name}» con ${c.items.length} solicitudes. Los scripts quedan desactivados hasta que los revises. Vuelve a elegir los archivos adjuntos. Se omiten los ejemplos de respuesta.` +
-        (warnings.length ? ' También se omiten estos datos — ' + warnings.join(', ') + '.' : '')
+      ? t(
+          env.vars.length === 1
+            ? 'Entorno «{name}» con {n} variable. Se añadirá sin activarlo.'
+            : 'Entorno «{name}» con {n} variables. Se añadirá sin activarlo.',
+          {name: env.name, n: env.vars.length}
+        )
+      : t(
+          c.items.length === 1
+            ? 'Colección «{name}» con {n} solicitud. Los scripts quedan desactivados hasta que los revises. Vuelve a elegir los archivos adjuntos. Se omiten los ejemplos de respuesta.'
+            : 'Colección «{name}» con {n} solicitudes. Los scripts quedan desactivados hasta que los revises. Vuelve a elegir los archivos adjuntos. Se omiten los ejemplos de respuesta.',
+          {name: c.name, n: c.items.length}
+        ) + (warnings.length ? ' ' + t('También se omiten estos datos — {list}.', {list: warnings.join(', ')}) : '')
     const preview = spec
-      ? html`<p><strong>${c.name}</strong> · ${c.items.length} operaciones</p>
-      ${bases.map(k => html`<label>Servidor · ${k}<input data-spec-base="${k}" value="${c.vars.find(v => v.key === k).value}" placeholder="https://api.ejemplo.com"></label>`)}
+      ? html`<p><strong>${c.name}</strong> · ${t(c.items.length === 1 ? '{n} operación' : '{n} operaciones', {n: c.items.length})}</p>
+      ${bases.map(k => html`<label>${t('Servidor')} · ${k}<input data-spec-base="${k}" value="${c.vars.find(v => v.key === k).value}" placeholder="${t('https://api.ejemplo.com')}"></label>`)}
       <div class="specList">${c.items.map(r => html`<div>${verb(r.method)} ${r.name}<small>${r.url}</small></div>`)}</div>
-      <p>${warnings.join(' ')} Revisa los ejemplos generados antes de enviarlos.</p>`
+      <p>${warnings.join(' ')} ${t('Revisa los ejemplos generados antes de enviarlos.')}</p>`
       : html`<p>${message}</p>`
     dialog(
-      spec ? 'Importar OpenAPI / Swagger' : 'Importar desde Postman',
-      html`${preview}<p>Los datos se guardarán sin cifrar en este navegador. Revisa las direcciones y variables antes de enviar solicitudes.</p>`,
-      'Importar',
+      spec ? t('Importar OpenAPI / Swagger') : t('Importar desde Postman'),
+      html`${preview}<p>${t('Los datos se guardarán sin cifrar en este navegador. Revisa las direcciones y variables antes de enviar solicitudes.')}</p>`,
+      t('Importar'),
       () => {
         if (spec)
           for (const el of modal.querySelectorAll('[data-spec-base]')) {
@@ -611,7 +625,7 @@ $('#file').onchange = async e => {
             if (value && !value.startsWith('/')) {
               const server = new URL(value)
               if (!['http:', 'https:'].includes(server.protocol) || server.username || server.password)
-                throw Error('Usa un servidor HTTP o HTTPS sin credenciales.')
+                throw Error(t('Usa un servidor HTTP o HTTPS sin credenciales.'))
             }
             c.vars.find(v => v.key === key).value = value
           }
@@ -627,17 +641,17 @@ $('#file').onchange = async e => {
         }
         if (c?.items.length) openTab(c.items[0], c.id)
         else render()
-        setTimeout(() => notify(env ? 'Entorno importado' : 'Colección importada'), 0)
+        setTimeout(() => notify(env ? t('Entorno importado') : t('Colección importada')), 0)
       }
     )
   } catch (err) {
-    notify('No se pudo importar. ' + err.message)
+    notify(t('No se pudo importar. {error}', {error: err.message}))
   }
 }
 
 function testRequest() {
   const tab = active
-  if (tab.controller) throw Error('Espera la respuesta o cancela el envío antes de abrir las pruebas.')
+  if (tab.controller) throw Error(t('Espera la respuesta o cancela el envío antes de abrir las pruebas.'))
   testingDialog({
     dialog,
     esc,
@@ -647,7 +661,7 @@ function testRequest() {
     prepareTarget: input,
     hasScripts: activeScripts(tab.r, collection(tab.group)).length > 0,
     apply(code, status, clone) {
-      if (active !== tab) throw Error('Vuelve a abrir las pruebas de la solicitud activa.')
+      if (active !== tab) throw Error(t('Vuelve a abrir las pruebas de la solicitud activa.'))
       if (clone) {
         const r = structuredClone(tab.r)
         r.id = uid()
@@ -659,7 +673,7 @@ function testRequest() {
         active.allowScripts = tab.allowScripts
         active.runWithout = tab.runWithout
       } else if (!appendTests(tab.r.events, code)) {
-        throw Error('Esta prueba ya se encuentra en el script posterior.')
+        throw Error(t('Esta prueba ya se encuentra en el script posterior.'))
       }
       modal.close()
       active.phase = 'test'
@@ -667,7 +681,7 @@ function testRequest() {
       changed()
       renderFields()
       renderInputs()
-      notify('Pruebas añadidas. Revisa el script y guarda la solicitud.')
+      notify(t('Pruebas añadidas. Revisa el script y guarda la solicitud.'))
     }
   })
 }
@@ -752,17 +766,17 @@ for (const d of recovered) {
 }
 if (recovered.length) {
   render()
-  notify('Borradores recuperados. Revisa las credenciales, archivos y scripts antes de enviar.')
+  notify(t('Borradores recuperados. Revisa las credenciales, archivos y scripts antes de enviar.'))
 }
 const flows = setupFlows({db, dialog, notify, esc, icon, variables, environment, unpack, download})
 window.cuymanRestartWarning = () => {
   const warnings = [flows.restartWarning()]
-  if (tabs.some(t => t.controller)) warnings.push('Se interrumpirán las solicitudes en curso.')
-  if (tabs.some(t => t.dirty && t.draftFailed)) warnings.push('Hay solicitudes sin guardar.')
-  if (tabs.some(t => t.r.parts?.some(p => p.files?.length)))
-    warnings.push('Tendrás que volver a seleccionar los archivos.')
+  if (tabs.some(tab => tab.controller)) warnings.push(t('Se interrumpirán las solicitudes en curso.'))
+  if (tabs.some(tab => tab.dirty && tab.draftFailed)) warnings.push(t('Hay solicitudes sin guardar.'))
+  if (tabs.some(tab => tab.r.parts?.some(p => p.files?.length)))
+    warnings.push(t('Tendrás que volver a seleccionar los archivos.'))
   if (modal.open && !$('#updateResult'))
-    warnings.push('Se cerrará el diálogo abierto y se perderán sus cambios pendientes.')
+    warnings.push(t('Se cerrará el diálogo abierto y se perderán sus cambios pendientes.'))
   return warnings.filter(Boolean).join(' ')
 }
 const editorMode = new URLSearchParams(location.search).has('editor')
@@ -775,7 +789,7 @@ else if (nativeUpdates) {
         notify(
           result.state === 'updated'
             ? extensionMessage(result)
-            : 'No se actualizó la extensión. Reintenta desde VS Code en la barra de CuyMan.'
+            : t('No se actualizó la extensión. Reintenta desde VS Code en la barra de CuyMan.')
         )
       if (modal.open) modal.addEventListener('close', show, {once: true})
       else show()
@@ -783,14 +797,18 @@ else if (nativeUpdates) {
     .catch(() => {}) // La consulta informativa no bloquea el inicio.
 }
 const selection = new URLSearchParams(location.hash.slice(1)).get('url')
-if (editorMode && /^https?:\/\//i.test(selection)) openTab(request('Desde VS Code', 'GET', selection))
+if (editorMode && /^https?:\/\//i.test(selection)) openTab(request(t('Desde VS Code'), 'GET', selection))
 else if (!savedData && !recovered.length) send(true)
 
 async function execute(tab, r, scopes, scripts, c, env, prepared) {
   const result = tab.result
   const res = await fetch('/scripts', {
     method: 'POST',
-    headers: {'Content-Type': 'application/json', 'X-CuyMan': $('meta[name=cuyman]').content},
+    headers: {
+      'Content-Type': 'application/json',
+      'X-CuyMan-Language': language(),
+      'X-CuyMan': $('meta[name=cuyman]').content
+    },
     body: JSON.stringify(scriptInput({r, scopes, scripts, result, prepared, timeout: db.timeout})),
     signal: tab.controller.signal
   })

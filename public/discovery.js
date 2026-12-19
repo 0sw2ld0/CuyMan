@@ -1,4 +1,5 @@
 import {request, pair, uid, methods} from './model.js'
+import {t} from './i18n.js'
 
 const suffix = /\.(?:java|kt|[cm]?[jt]sx?|py)$/i
 export const sourceFile = name =>
@@ -31,11 +32,11 @@ export function discover(files) {
     seen = new Set(),
     warnings = []
   let size = 0
-  if (files.length > 1000) throw Error('Elige hasta 1000 archivos de código.')
+  if (files.length > 1000) throw Error(t('Elige hasta 1000 archivos de código.'))
   for (const {name, text} of files) {
     if (!sourceFile(name)) continue
     size += text.length
-    if (size > 10_000_000 || text.length > 512000) throw Error('Máximo 512 KB por archivo y 10 MB en total.')
+    if (size > 10_000_000 || text.length > 512000) throw Error(t('Máximo 512 KB por archivo y 10 MB en total.'))
     const python = name.endsWith('.py'),
       src = stripComments(text, python)
     const starts = [0]
@@ -51,7 +52,7 @@ export function discover(files) {
       return name + ':' + lo
     }
     function add(index, framework, method, ...parts) {
-      if (warnings.length >= 1000) throw Error('Demasiadas rutas para revisar. Selecciona una carpeta más pequeña.')
+      if (warnings.length >= 1000) throw Error(t('Demasiadas rutas para revisar. Selecciona una carpeta más pequeña.'))
       method = method.toUpperCase()
       const path = combine(...parts)
       if (
@@ -60,15 +61,15 @@ export function discover(files) {
         /[\s?#$*\\]|\/\//.test(path) ||
         path.split('/').includes('..')
       ) {
-        warnings.push('Revisa la ruta dinámica en ' + location(index))
+        warnings.push(t('Revisa la ruta dinámica en {location}', {location: location(index)}))
         return
       }
       const key = method + ' ' + path
       if (seen.has(key)) {
-        warnings.push('Ruta repetida ' + key + ' en ' + location(index))
+        warnings.push(t('Ruta repetida {route} en {location}', {route: key, location: location(index)}))
         return
       }
-      if (routes.length >= 1000) throw Error('Demasiadas rutas. Selecciona una carpeta más pequeña.')
+      if (routes.length >= 1000) throw Error(t('Demasiadas rutas. Selecciona una carpeta más pequeña.'))
       seen.add(key)
       routes.push({method, path, framework, source: location(index)})
     }
@@ -110,11 +111,11 @@ export function discover(files) {
   return {routes, warnings}
 }
 
-export function generateCollection(routes, baseUrl, name = 'Servicios detectados') {
+export function generateCollection(routes, baseUrl, name = t('Servicios detectados')) {
   const base = new URL(baseUrl)
   if (!['http:', 'https:'].includes(base.protocol) || base.username || base.password || base.search || base.hash)
-    throw Error('Usa una URL base HTTP o HTTPS sin credenciales ni parámetros.')
-  if (!routes.length) throw Error('Selecciona al menos una ruta.')
+    throw Error(t('Usa una URL base HTTP o HTTPS sin credenciales ni parámetros.'))
+  if (!routes.length) throw Error(t('Selecciona al menos una ruta.'))
   const vars = [pair('servicioUrl', base.href.replace(/\/$/, ''))]
   const items = routes.map(({method, path, source, framework}) => {
     const r = request(method + ' ' + path, method, '{{servicioUrl}}' + path)

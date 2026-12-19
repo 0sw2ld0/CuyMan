@@ -7,12 +7,14 @@ import {join} from 'node:path'
 import {promisify} from 'node:util'
 import pkg from './package.json' with {type: 'json'}
 import {isNewer} from './updates.js'
+import {t} from './public/i18n.js'
 
 export const packagePath = fileURLToPath(new URL('./dist/CuyMan.vsix', import.meta.url))
 const code = '/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code'
-const missingCode =
-  'No se encontró Visual Studio Code en Aplicaciones. Descarga el VSIX y usa «Instalar desde VSIX» en VS Code.'
-const failed = 'VS Code no confirmó la instalación. Descarga el paquete y usa «Extensiones → Instalar desde VSIX».'
+const missingCode = () =>
+  t('No se encontró Visual Studio Code en Aplicaciones. Descarga el VSIX y usa «Instalar desde VSIX» en VS Code.')
+const failed = () =>
+  t('VS Code no confirmó la instalación. Descarga el paquete y usa «Extensiones → Instalar desde VSIX».')
 
 // Solo el proceso de escritorio inicia la sincronización. Los argumentos y el
 // paquete local son fijos, nunca proceden de la página ni de una solicitud HTTP.
@@ -26,7 +28,7 @@ export function extensionManager({run = promisify(execFile), dir = join(homedir(
       .map(line => line.trim())
       .filter(line => /^cuycoders\.cuyman(?:@|$)/i.test(line))
     if (!rows.length) return null
-    if (rows.length !== 1 || !/^cuycoders\.cuyman@\d+\.\d+\.\d+$/i.test(rows[0])) throw new Error(failed)
+    if (rows.length !== 1 || !/^cuycoders\.cuyman@\d+\.\d+\.\d+$/i.test(rows[0])) throw new Error(failed())
     return rows[0].split('@')[1]
   }
 
@@ -37,9 +39,9 @@ export function extensionManager({run = promisify(execFile), dir = join(homedir(
     } catch (e) {
       if (e.code === 'ENOENT') {
         if (automatic) return {state: 'unavailable'}
-        throw new Error(missingCode, {cause: e})
+        throw new Error(missingCode(), {cause: e})
       }
-      throw new Error(failed, {cause: e})
+      throw new Error(failed(), {cause: e})
     }
     if (!current && automatic) return {state: 'absent'}
     if (current && !isNewer(version, current)) {
@@ -48,16 +50,16 @@ export function extensionManager({run = promisify(execFile), dir = join(homedir(
     try {
       await access(packagePath)
     } catch {
-      throw new Error('Falta dist/CuyMan.vsix. Genera el paquete con npm run vsix.')
+      throw new Error(t('Falta dist/CuyMan.vsix. Genera el paquete con npm run vsix.'))
     }
     try {
       const args = ['--install-extension', packagePath]
       if (current) args.push('--force')
       await run(code, args, {timeout: 60000})
-      if ((await installedVersion()) !== version) throw new Error(failed)
+      if ((await installedVersion()) !== version) throw new Error(failed())
       return {installed: true, state: current ? 'updated' : 'installed', version}
     } catch {
-      throw new Error(failed)
+      throw new Error(failed())
     }
   }
 

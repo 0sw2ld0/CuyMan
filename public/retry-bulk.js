@@ -1,5 +1,6 @@
 import {sensitive} from './flow-vars.js'
 import {html} from './html.js'
+import {t} from './i18n.js'
 
 const isObject = value => value !== null && typeof value === 'object'
 const segments = value => Object.keys(value).map(k => (Array.isArray(value) ? Number(k) : k))
@@ -8,7 +9,7 @@ const label = path =>
     .map((k, i) =>
       typeof k === 'number' ? '[' + k + ']' : /^[\w-]+$/.test(k) ? (i ? '.' : '') + k : '[' + JSON.stringify(k) + ']'
     )
-    .join('') || 'Valor del elemento'
+    .join('') || t('Valor del elemento')
 
 // Conservar segmentos literales distingue las claves con puntos de las rutas anidadas.
 export function bulkFields(items) {
@@ -34,42 +35,42 @@ export function bulkFields(items) {
 
 export function bulkValue(type, text) {
   if (type === 'null') return null
-  if (text === '') throw new Error('Indica el nuevo valor.')
+  if (text === '') throw new Error(t('Indica el nuevo valor.'))
   if (type === 'string') return text
   let value
   try {
     value = JSON.parse(text)
   } catch {
-    throw new Error(type === 'number' ? 'Introduce un número válido.' : 'Revisa el valor JSON.')
+    throw new Error(type === 'number' ? t('Introduce un número válido.') : t('Revisa el valor JSON.'))
   }
   if (type === 'number' && (typeof value !== 'number' || !Number.isFinite(value)))
-    throw new Error('Introduce un número válido.')
-  if (type === 'boolean' && typeof value !== 'boolean') throw new Error('Elige true o false.')
+    throw new Error(t('Introduce un número válido.'))
+  if (type === 'boolean' && typeof value !== 'boolean') throw new Error(t('Elige true o false.'))
   JSON.stringify(value, (key, v) => {
-    if (sensitive.test(key)) throw new Error('No incluyas campos protegidos en el valor.')
-    if (typeof v === 'number' && !Number.isFinite(v)) throw new Error('El número está fuera de rango.')
+    if (sensitive.test(key)) throw new Error(t('No incluyas campos protegidos en el valor.'))
+    if (typeof v === 'number' && !Number.isFinite(v)) throw new Error(t('El número está fuera de rango.'))
     return v
   })
   return value
 }
 
 export function bulkPreview(items, path, value, create = false) {
-  if (path.some(key => sensitive.test(key))) throw new Error('Este campo está protegido.')
+  if (path.some(key => sensitive.test(key))) throw new Error(t('Este campo está protegido.'))
   const next = JSON.stringify(value)
   return items.map(({position, item}) => {
     let before = item
     for (const [i, key] of path.entries()) {
       if (!isObject(before) || Array.isArray(before) !== (typeof key === 'number')) {
-        return {position, problem: 'Estructura incompatible'}
+        return {position, problem: t('Estructura incompatible')}
       }
       if (!Object.hasOwn(before, key)) {
-        if (typeof key === 'number') return {position, problem: 'Índice inexistente'}
-        if (i !== path.length - 1) return {position, problem: 'Falta el objeto superior'}
-        if (!create) return {position, missing: true, problem: 'Falta el campo'}
+        if (typeof key === 'number') return {position, problem: t('Índice inexistente')}
+        if (i !== path.length - 1) return {position, problem: t('Falta el objeto superior')}
+        if (!create) return {position, missing: true, problem: t('Falta el campo')}
       }
       before = Object.hasOwn(before, key) ? before[key] : undefined
     }
-    if (!path.length && isObject(item)) return {position, problem: 'Estructura incompatible'}
+    if (!path.length && isObject(item)) return {position, problem: t('Estructura incompatible')}
     const changed = JSON.stringify(before) !== next
     // Copiar solo la rama modificada. La vista previa nunca cambia el borrador.
     function replace(source, index) {
@@ -87,19 +88,19 @@ export function bulkPreview(items, path, value, create = false) {
 
 export function bulkEditor(host, items, back, apply) {
   const fields = bulkFields(items)
-  if (!fields.length) throw new Error('La selección no contiene campos editables.')
-  host.innerHTML = html`<div class="retryTitle"><strong>Editar en lote</strong><span>${items.length} elementos seleccionados</span></div>
+  if (!fields.length) throw new Error(t('La selección no contiene campos editables.'))
+  host.innerHTML = html`<div class="retryTitle"><strong>${t('Editar en lote')}</strong><span>${t('{n} elementos seleccionados', {n: items.length})}</span></div>
     <div class="bulkInputs">
-      <label>Campo JSON<select id="bulkField"></select></label>
-      <label>Tipo<select id="bulkType"><option value="string">Texto</option><option value="number">Número</option>
-        <option value="boolean">Booleano</option><option value="null">Nulo</option><option value="json">JSON</option></select></label>
-      <label id="bulkControl">Nuevo valor<input id="bulkValue"></label>
+      <label>${t('Campo JSON')}<select id="bulkField"></select></label>
+      <label>${t('Tipo')}<select id="bulkType"><option value="string">${t('Texto')}</option><option value="number">${t('Número')}</option>
+        <option value="boolean">${t('Booleano')}</option><option value="null">${t('Nulo')}</option><option value="json">JSON</option></select></label>
+      <label id="bulkControl">${t('Nuevo valor')}<input id="bulkValue"></label>
     </div>
-    <label id="bulkCreateLabel" hidden><input type="checkbox" id="bulkCreate">Crear el campo donde falte</label>
-    <div class="retryTitle"><b>Vista previa</b><span id="bulkSummary" role="status"></span></div>
-    <div class="bulkTable"><table><thead><tr><th>Elemento</th><th>Antes</th><th>Después</th></tr></thead><tbody></tbody></table></div>
-    <div class="bulkActions"><button type="button" class="outline" id="bulkBack">Volver sin aplicar</button>
-      <button type="button" class="primary" id="bulkApply" disabled>Aplicar cambios</button></div>`
+    <label id="bulkCreateLabel" hidden><input type="checkbox" id="bulkCreate">${t('Crear el campo donde falte')}</label>
+    <div class="retryTitle"><b>${t('Vista previa')}</b><span id="bulkSummary" role="status"></span></div>
+    <div class="bulkTable"><table><thead><tr><th>${t('Elemento')}</th><th>${t('Antes')}</th><th>${t('Después')}</th></tr></thead><tbody></tbody></table></div>
+    <div class="bulkActions"><button type="button" class="outline" id="bulkBack">${t('Volver sin aplicar')}</button>
+      <button type="button" class="primary" id="bulkApply" disabled>${t('Aplicar cambios')}</button></div>`
   const $ = s => host.querySelector(s)
   const field = $('#bulkField'),
     type = $('#bulkType'),
@@ -111,7 +112,7 @@ export function bulkEditor(host, items, back, apply) {
   let preview = []
   fields.forEach((f, i) => field.add(new Option(f.label, i)))
   const chosen = () => fields[Number(field.value)]
-  const display = v => (v === undefined ? 'Ausente' : JSON.stringify(v))
+  const display = v => (v === undefined ? t('Ausente') : JSON.stringify(v))
   function refresh() {
     confirm.disabled = true
     preview = []
@@ -119,7 +120,7 @@ export function bulkEditor(host, items, back, apply) {
     try {
       value = bulkValue(type.value, $('#bulkValue').value)
       if (new TextEncoder().encode(display(value)).length * items.length > 24 * 1024 * 1024) {
-        error = 'El valor repetido supera los 24 MiB del lote.'
+        error = t('El valor repetido supera los 24 MiB del lote.')
       }
     } catch (e) {
       error = e.message
@@ -135,12 +136,14 @@ export function bulkEditor(host, items, back, apply) {
       tr.insertCell().textContent = '#' + row.position
       tr.insertCell().textContent = row.problem && !row.missing ? '—' : display(row.before)
       const td = tr.insertCell()
-      td.textContent = row.problem || (error || row.changed ? next : 'Sin cambios')
+      td.textContent = row.problem || (error || row.changed ? next : t('Sin cambios'))
       td.className = row.problem ? 'invalid' : !error && row.changed ? 'bulkNew' : ''
     }
     summary.textContent =
       error ||
-      (problems ? problems + ' con problemas · Revisa la selección' : changes + ' de ' + items.length + ' con cambios')
+      (problems
+        ? t('{n} con problemas · Revisa la selección', {n: problems})
+        : t('{n} de {total} con cambios', {n: changes, total: items.length}))
     summary.classList.toggle('invalid', !!problems || (!!error && $('#bulkValue').value !== ''))
     if (!error && !problems && changes) {
       preview = result.filter(r => r.changed)
@@ -148,12 +151,12 @@ export function bulkEditor(host, items, back, apply) {
     }
   }
   function changeType() {
-    control.innerHTML = html`Nuevo valor${
+    control.innerHTML = html`${t('Nuevo valor')}${
       type.value === 'boolean'
-        ? html`<select id="bulkValue"><option value="">Elige un valor</option><option>true</option><option>false</option></select>`
+        ? html`<select id="bulkValue"><option value="">${t('Elige un valor')}</option><option>true</option><option>false</option></select>`
         : type.value === 'json'
-          ? html`<textarea rows="2" id="bulkValue" spellcheck="false" placeholder="Valor JSON"></textarea>`
-          : html`<input id="bulkValue" autocomplete="off" placeholder="Escribe el nuevo valor">`
+          ? html`<textarea rows="2" id="bulkValue" spellcheck="false" placeholder="${t('Valor JSON')}"></textarea>`
+          : html`<input id="bulkValue" autocomplete="off" placeholder="${t('Escribe el nuevo valor')}">`
     }`
     const input = $('#bulkValue')
     if (type.value === 'null') {

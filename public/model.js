@@ -1,3 +1,5 @@
+import {t} from './i18n.js'
+
 export const methods = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS']
 export const uid = () => crypto.randomUUID()
 export const pair = (key = '', value = '', enabled = true) => ({key, value, enabled})
@@ -7,7 +9,7 @@ pm.expect(respuesta.code).to.equal(200)
 const id = respuesta.json().uuid
 pm.variables.set("idPrueba", id)
 pm.request.headers.upsert({ key: "X-Id-Prueba", value: id })`,
-  test: `pm.test("Consulta secundaria", function (done) {
+  test: `pm.test("${t('Consulta secundaria')}", function (done) {
   pm.sendRequest("{{baseUrl}}/usuarios/1", (error, respuesta) => {
     if (error) return done(error)
     pm.expect(respuesta.code).to.equal(200)
@@ -15,7 +17,7 @@ pm.request.headers.upsert({ key: "X-Id-Prueba", value: id })`,
   })
 })`
 }
-export function request(name = 'Nueva solicitud', method = 'GET', url = '', data) {
+export function request(name = t('Nueva solicitud'), method = 'GET', url = '', data) {
   return {
     id: uid(),
     name,
@@ -32,58 +34,61 @@ export function request(name = 'Nueva solicitud', method = 'GET', url = '', data
 }
 export function initial(origin) {
   const users = [
-    request('Listar usuarios', 'GET', '{{baseUrl}}/usuarios?pagina=1&limite=3'),
-    request('Obtener usuario', 'GET', '{{baseUrl}}/usuarios/1'),
-    request('Crear usuario', 'POST', '{{baseUrl}}/usuarios', {
+    request(t('Listar usuarios'), 'GET', '{{baseUrl}}/usuarios?pagina=1&limite=3'),
+    request(t('Obtener usuario'), 'GET', '{{baseUrl}}/usuarios/1'),
+    request(t('Crear usuario'), 'POST', '{{baseUrl}}/usuarios', {
       nombre: 'Daniela Silva',
       email: 'daniela@example.com',
       ciudad: 'Tacna',
       activo: true
     }),
-    request('Actualizar usuario', 'PUT', '{{baseUrl}}/usuarios/1', {
+    request(t('Actualizar usuario'), 'PUT', '{{baseUrl}}/usuarios/1', {
       nombre: 'Valentina Torres',
       email: 'valentina@example.com',
       ciudad: 'Cusco',
       activo: true
     }),
-    request('Eliminar usuario', 'DELETE', '{{baseUrl}}/usuarios/6')
+    request(t('Eliminar usuario'), 'DELETE', '{{baseUrl}}/usuarios/6')
   ]
   users[0].headers = [pair('Accept', 'application/json')]
   const tests = [
     {
-      ...request('Subir archivos', 'POST', '{{baseUrl}}/eco'),
+      ...request(t('Subir archivos'), 'POST', '{{baseUrl}}/eco'),
       format: 'form-data',
       parts: [part('titulo', 'text', 'Ejemplo'), part('archivo', 'file')],
       events: [
         {listen: 'prerequest', code: 'pm.request.headers.upsert({ key: "X-Prueba", value: "CuyMan" })'},
         {
           listen: 'test',
-          code: 'pm.test("Estado 200", () => pm.response.to.have.status(200))\npm.test("Archivo recibido", () => {\n  pm.expect(pm.response.json().archivos).to.have.length.above(0)\n})'
+          code: `pm.test("${t('Estado 200')}", () => pm.response.to.have.status(200))
+pm.test("${t('Archivo recibido')}", () => {
+  pm.expect(pm.response.json().archivos).to.have.length.above(0)
+})`
         }
       ]
     },
     {
-      ...request('Peticiones asíncronas', 'GET', '{{baseUrl}}/eco'),
+      ...request(t('Peticiones asíncronas'), 'GET', '{{baseUrl}}/eco'),
       events: [
         {listen: 'prerequest', code: asyncExamples.prerequest},
         {
           listen: 'test',
-          code: `pm.test("El eco recibió el UUID", () => {
+          code: `pm.test("${t('El eco recibió el UUID')}", () => {
   pm.expect(pm.response.json().cabeceras["x-id-prueba"]).to.equal(pm.variables.get("idPrueba"))
 })
 ${asyncExamples.test}`
         }
       ]
     },
-    request('Generar UUID', 'GET', '{{baseUrl}}/uuid'),
-    request('Inspeccionar envío', 'POST', '{{baseUrl}}/eco', {mensaje: 'Hola, CuyMan'}),
-    request('Probar error 404', 'GET', '{{baseUrl}}/usuarios/999')
+    request(t('Generar UUID'), 'GET', '{{baseUrl}}/uuid'),
+    request(t('Inspeccionar envío'), 'POST', '{{baseUrl}}/eco', {mensaje: 'Hola, CuyMan'}),
+    request(t('Probar error 404'), 'GET', '{{baseUrl}}/usuarios/999')
   ]
   const env = {id: uid(), name: 'Local', vars: [pair('baseUrl', origin + '/api')]}
   return {
     collections: [
-      {id: uid(), name: 'API de usuarios', items: users},
-      {id: uid(), name: 'Pruebas HTTP', items: tests}
+      {id: uid(), name: t('API de usuarios'), items: users},
+      {id: uid(), name: t('Pruebas HTTP'), items: tests}
     ],
     envs: [env],
     envId: env.id,
@@ -155,24 +160,24 @@ export function resolvePath(req, expand) {
   const path = head.replace(/\/:([^/]+)(?=\/|$)/g, (segment, key) => {
     if (!pathVars.has(key)) return segment
     const value = expand(pathVars.get(key))
-    if (value === '.' || value === '..') throw Error('Valor de ruta no válido para ' + key)
+    if (value === '.' || value === '..') throw Error(t('Valor de ruta no válido para {key}', {key}))
     return '/' + encodeURIComponent(value)
   })
   return expand(path + raw.slice(head.length))
 }
 
 export function graphqlBody({query, variables, operationName}) {
-  if (typeof query !== 'string' || !query.trim()) throw Error('Falta la consulta GraphQL.')
+  if (typeof query !== 'string' || !query.trim()) throw Error(t('Falta la consulta GraphQL.'))
   let data = variables
   if (typeof data === 'string') {
     try {
       data = JSON.parse(data.trim() || '{}')
     } catch {
-      throw Error('JSON inválido en las variables de GraphQL.')
+      throw Error(t('JSON inválido en las variables de GraphQL.'))
     }
   }
   if (data != null && (Array.isArray(data) || typeof data !== 'object'))
-    throw Error('Usa un objeto de variables GraphQL.')
+    throw Error(t('Usa un objeto de variables GraphQL.'))
   return JSON.stringify({query, variables: data ?? {}, operationName: operationName || undefined})
 }
 
@@ -182,13 +187,13 @@ export function prepare(req, env, timeout) {
     text.replace(/{{\s*([^{}]+?)\s*}}/g, (_, key) => {
       const generated = dynamicValue(key)
       if (generated !== undefined) return generated
-      if (!vars.has(key)) throw new Error('Falta la variable «' + key + '» en el entorno.')
+      if (!vars.has(key)) throw new Error(t('Falta la variable «{key}» en el entorno.', {key}))
       return vars.get(key)
     })
   const url = resolvePath(req, expand)
-  if (!/^https?:\/\//i.test(url)) throw new Error('Escribe una URL con http:// o https://.')
+  if (!/^https?:\/\//i.test(url)) throw new Error(t('Escribe una URL con http:// o https://.'))
   const target = new URL(url)
-  if (target.username || target.password) throw new Error('Coloca las credenciales en Autorización.')
+  if (target.username || target.password) throw new Error(t('Coloca las credenciales en Autorización.'))
   const headers = req.headers
     .filter(h => h.enabled && (h.key || h.value))
     .map(h => [expand(h.key.trim()), expand(h.value)])
@@ -196,10 +201,10 @@ export function prepare(req, env, timeout) {
   const {type, user, secret} = req.auth
   const alias = secret?.match(/^{{vault:([\w.-]{1,64})}}$/)?.[1]
   const vault = type !== 'none' && alias ? {name: alias, type, user: type === 'basic' ? expand(user) : ''} : undefined
-  if (vault && has('authorization')) throw Error('La cabecera Authorization ya existe.')
+  if (vault && has('authorization')) throw Error(t('La cabecera Authorization ya existe.'))
   if (type !== 'none' && !vault) {
-    if (has('authorization')) throw new Error('La cabecera Authorization ya existe.')
-    if (!expand(secret)) throw new Error('Completa las credenciales de autorización.')
+    if (has('authorization')) throw new Error(t('La cabecera Authorization ya existe.'))
+    if (!expand(secret)) throw new Error(t('Completa las credenciales de autorización.'))
     const basic = () =>
       btoa(
         Array.from(new TextEncoder().encode(expand(user) + ':' + expand(secret)), n => String.fromCharCode(n)).join('')
@@ -211,11 +216,11 @@ export function prepare(req, env, timeout) {
       .filter(p => p.enabled && (p.key || p.value || p.type === 'file'))
       .map(p => {
         const key = expand(p.key.trim())
-        if (!key) throw new Error('Completa la clave de cada campo del formulario.')
-        if (p.type === 'file' && !p.files?.length) throw new Error('Selecciona un archivo para «' + key + '».')
+        if (!key) throw new Error(t('Completa la clave de cada campo del formulario.'))
+        if (p.type === 'file' && !p.files?.length) throw new Error(t('Selecciona un archivo para «{key}».', {key}))
         return {...p, key, value: expand(p.value)}
       })
-    if (!parts.length) throw new Error('Añade un campo al formulario.')
+    if (!parts.length) throw new Error(t('Añade un campo al formulario.'))
     return {
       url,
       method: req.method,
@@ -246,7 +251,7 @@ export function prepare(req, env, timeout) {
     try {
       JSON.parse(body)
     } catch (e) {
-      throw new Error('JSON inválido. ' + e.message, {cause: e})
+      throw new Error(t('JSON inválido. {error}', {error: e.message}), {cause: e})
     }
   }
   if (body && !has('content-type'))
@@ -255,7 +260,7 @@ export function prepare(req, env, timeout) {
 }
 
 export function curl(input) {
-  if (input.vault) throw Error('Las credenciales del Llavero no se exportan a cURL.')
+  if (input.vault) throw Error(t('Las credenciales del Llavero no se exportan a cURL.'))
   const quote = value => "'" + value.replaceAll("'", "'\\''") + "'"
   const args = ['curl ' + (input.method === 'HEAD' ? '-I' : '-X ' + input.method) + ' ' + quote(input.url)]
   for (const [key, value] of input.headers) args.push('-H ' + quote(key + ': ' + value))
@@ -264,7 +269,7 @@ export function curl(input) {
     if (p.type === 'text') args.push('--form-string ' + quote(p.key + '=' + p.value))
     else
       for (const file of p.files) {
-        if (!/^[\w.[\]-]+$/.test(p.key)) throw new Error('Clave de archivo incompatible con cURL.')
+        if (!/^[\w.[\]-]+$/.test(p.key)) throw new Error(t('Clave de archivo incompatible con cURL.'))
         args.push('-F ' + quote(p.key + '=@"' + file.name.replace(/["\\]/g, '\\$&') + '"'))
       }
   }
@@ -306,7 +311,7 @@ function readHeaders(header) {
     .filter(line => line.trim())
     .map(line => {
       const i = line.indexOf(':')
-      if (i < 1) throw Error('Cabecera de Postman inválida.')
+      if (i < 1) throw Error(t('Cabecera de Postman inválida.'))
       return pair(line.slice(0, i).trim(), line.slice(i + 1).trim())
     })
 }
@@ -379,17 +384,17 @@ function withEvents(events) {
   }
 }
 export function scriptGroups(req, c) {
-  const groups = [{label: 'Colección', events: c?.events ?? []}]
+  const groups = [{label: t('Colección'), events: c?.events ?? []}]
   for (const [i, name] of (req.folders ?? []).entries()) {
     const path = req.folderKeys?.[i] ?? JSON.stringify(req.folders.slice(0, i + 1))
-    groups.push({label: 'Carpeta · ' + name, events: c?.folderEvents?.[path] ?? []})
+    groups.push({label: t('Carpeta · {name}', {name}), events: c?.folderEvents?.[path] ?? []})
   }
-  groups.push({label: 'Solicitud', events: req.events ?? []})
+  groups.push({label: t('Solicitud'), events: req.events ?? []})
   return groups
 }
 export function importCollection(doc) {
   if (!(doc?.info?.name && Array.isArray(doc.item)))
-    throw new Error('Selecciona una colección Postman v2 o un entorno.')
+    throw new Error(t('Selecciona una colección Postman v2 o un entorno.'))
   const items = []
   const warnings = new Set()
   const folderEvents = {},
@@ -397,7 +402,7 @@ export function importCollection(doc) {
   let folderIndex = 0
   function visit(entries, folders, parentAuth, keys = []) {
     for (const entry of entries) {
-      const name = asText(entry.name) || 'Sin nombre'
+      const name = asText(entry.name) || t('Sin nombre')
       if (Array.isArray(entry.item)) {
         // Las carpetas homónimas no deben compartir scripts por accidente.
         const key = 'folder-' + ++folderIndex
@@ -409,7 +414,7 @@ export function importCollection(doc) {
       const src = typeof entry.request === 'string' ? {method: 'GET', url: entry.request} : entry.request
       const link = readUrl(src?.url)
       const method = asText(src?.method || 'GET').toUpperCase()
-      if (!methods.includes(method) || !link) throw new Error('Método o URL incompatible en «' + name + '».')
+      if (!methods.includes(method) || !link) throw new Error(t('Método o URL incompatible en «{name}».', {name}))
       const r = Object.assign(request(name, method, link), description(src))
       if (typeof entry.id === 'string' && entry.id) r.postmanId = entry.id
       r.folderKeys = keys
@@ -433,7 +438,7 @@ export function importCollection(doc) {
         updateQuery(r, rows)
       }
       if (src.body?.disabled) {
-        warnings.add('Cuerpo desactivado')
+        warnings.add(t('Cuerpo desactivado'))
       } else if (src.body?.mode === 'urlencoded') {
         r.format = 'urlencoded'
         r.encoded = importPairs(src.body.urlencoded)
@@ -457,12 +462,13 @@ export function importCollection(doc) {
           enabled: !p.disabled,
           contentType: asText(p.contentType)
         }))
-      } else if (src.body?.mode) warnings.add('Cuerpo ' + src.body.mode)
+      } else if (src.body?.mode) warnings.add(t('Cuerpo') + ' ' + src.body.mode)
       const auth = src.auth ?? parentAuth
-      if (auth?.type && !['basic', 'bearer', 'noauth'].includes(auth.type)) warnings.add('Autorización ' + auth.type)
+      if (auth?.type && !['basic', 'bearer', 'noauth'].includes(auth.type))
+        warnings.add(t('Autorización') + ' ' + auth.type)
       r.auth = importAuth(auth)
       const saved = storable(r)
-      if (r.auth.secret !== saved.auth.secret) warnings.add('Contraseñas o tokens literales en Autorización')
+      if (r.auth.secret !== saved.auth.secret) warnings.add(t('Contraseñas o tokens literales en Autorización'))
       items.push(saved)
     }
   }
@@ -552,7 +558,7 @@ export function exportCollection(c) {
 }
 
 export function importEnv(doc) {
-  if (!doc?.name || !Array.isArray(doc.values)) throw new Error('Entorno inválido.')
+  if (!doc?.name || !Array.isArray(doc.values)) throw new Error(t('Entorno inválido.'))
   const vars = importPairs(doc.values)
   doc.values.forEach((v, index) => {
     if (v.type === 'secret') vars[index].type = 'secret'

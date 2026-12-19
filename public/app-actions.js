@@ -4,13 +4,14 @@ import {mockDialog, vaultDialog} from './tools.js'
 import {prepare, request, uid, curl} from './model.js'
 import {icon} from './icons.js'
 import {html} from './html.js'
+import {languageChoice, saveLanguageChoice, t} from './i18n.js'
 
 // Opciones del diálogo Importar: acción, icono, nombre y qué trae cada una.
 const importChoices = [
-  ['postman', 'folderOpen', 'Postman', 'Una colección o un entorno en JSON.'],
-  ['openapi', 'braces', 'OpenAPI / Swagger', 'Desde una especificación JSON o YAML.'],
-  ['pasteCurl', 'terminal', 'Pegar cURL', 'Convierte un comando cURL en una solicitud.'],
-  ['importFlow', 'flow', 'Flujo de CuyMan', 'Abre como borrador un flujo compartido.']
+  ['postman', 'folderOpen', 'Postman', t('Una colección o un entorno en JSON.')],
+  ['openapi', 'braces', 'OpenAPI / Swagger', t('Desde una especificación JSON o YAML.')],
+  ['pasteCurl', 'terminal', t('Pegar cURL'), t('Convierte un comando cURL en una solicitud.')],
+  ['importFlow', 'flow', t('Flujo de CuyMan'), t('Abre como borrador un flujo compartido.')]
 ]
 
 export function appActions(ctx) {
@@ -59,7 +60,7 @@ export function appActions(ctx) {
           ctx.side = 'Colecciones'
           ctx.$('#filter').value = ''
           openTab(c.items[0], c.id)
-          notify('Colección creada. Revisa los parámetros antes de enviar.')
+          notify(t('Colección creada. Revisa los parámetros antes de enviar.'))
         }
       }),
     openapi: () => actions.postman(),
@@ -112,7 +113,7 @@ export function appActions(ctx) {
     updates: ctx.checkUpdates,
     import: () =>
       dialog(
-        'Importar',
+        t('Importar'),
         html`<div class="choices">${importChoices.map(
           ([act, name, title, detail]) =>
             html`<button type="button" class="choice" data-act="${act}" aria-label="${title}" aria-describedby="choice-${act}">${icon(name, 20)}<span><strong>${title}</strong><small id="choice-${act}">${detail}</small></span></button>`
@@ -156,10 +157,13 @@ export function appActions(ctx) {
     collection: () => ctx.groupDialog(),
     deleteGroup: id =>
       ask(
-        'Eliminar colección',
-        'Se eliminarán las solicitudes guardadas de «' +
-          collection(id).name +
-          '». Las pestañas abiertas se conservarán como borradores.',
+        t('Eliminar colección'),
+        t(
+          'Se eliminarán las solicitudes guardadas de «{name}». Las pestañas abiertas se conservarán como borradores.',
+          {
+            name: collection(id).name
+          }
+        ),
         () => {
           const c = collection(id)
           db.collections.splice(db.collections.indexOf(c), 1)
@@ -171,16 +175,16 @@ export function appActions(ctx) {
       const r = c.items.find(r => r.id === id)
       dialog(
         r.name,
-        html`<div class="menu"><button type="button" data-act="duplicate">${icon('copy')}Duplicar</button>
-        <button type="button" class="danger" data-act="deleteItem">${icon('trash')}Eliminar solicitud</button></div>`
+        html`<div class="menu"><button type="button" data-act="duplicate">${icon('copy')}${t('Duplicar')}</button>
+        <button type="button" class="danger" data-act="deleteItem">${icon('trash')}${t('Eliminar solicitud')}</button></div>`
       )
       ctx.$('[data-act=duplicate]').onclick = () => {
         modal.close()
-        openTab({...r, id: uid(), name: r.name + ' (copia)'}, c.id)
+        openTab({...r, id: uid(), name: t('{name} (copia)', {name: r.name})}, c.id)
         changed()
       }
       ctx.$('[data-act=deleteItem]').onclick = () =>
-        ask('Eliminar solicitud', 'Se eliminará «' + r.name + '» de la colección.', () => {
+        ask(t('Eliminar solicitud'), t('Se eliminará «{name}» de la colección.', {name: r.name}), () => {
           c.items.splice(c.items.indexOf(r), 1)
           ctx.detach([id])
         })
@@ -188,9 +192,9 @@ export function appActions(ctx) {
     code: () => {
       const command = curl(input())
       dialog(
-        'Código cURL',
-        html`<textarea id="preview" readonly>${command}</textarea><p>El comando incluye los valores resueltos y las credenciales de la solicitud.</p>`,
-        'Copiar',
+        t('Código cURL'),
+        html`<textarea id="preview" readonly>${command}</textarea><p>${t('El comando incluye los valores resueltos y las credenciales de la solicitud.')}</p>`,
+        t('Copiar'),
         () => {
           copy(command)
         }
@@ -217,7 +221,7 @@ export function appActions(ctx) {
     copy: () => copy(ctx.active.result.text),
     download: () =>
       download(
-        'respuesta.' + (ctx.active.result.json ? 'json' : 'txt'),
+        t('respuesta') + '.' + (ctx.active.result.json ? 'json' : 'txt'),
         ctx.active.result.bytes,
         'application/octet-stream'
       ),
@@ -227,35 +231,48 @@ export function appActions(ctx) {
     },
     keys: () =>
       dialog(
-        'Atajos de teclado',
-        html`<p>Usa ⌘ en Mac o Ctrl en Windows y Linux.</p>${[
-          ['Enviar o cancelar', 'Enter'],
-          ['Guardar solicitud', 'S'],
-          ['Buscar solicitudes', 'K'],
-          ['Nueva solicitud', 'O']
+        t('Atajos de teclado'),
+        html`<p>${t('Usa ⌘ en Mac o Ctrl en Windows y Linux.')}</p>${[
+          [t('Enviar o cancelar'), 'Enter'],
+          [t('Guardar solicitud'), 'S'],
+          [t('Buscar solicitudes'), 'K'],
+          [t('Nueva solicitud'), 'O']
         ].map(([name, k]) => html`<div class="shortcut">${name}<kbd>⌘ + ${k}</kbd></div>`)}`
       ),
     settings: () => {
       dialog(
-        'Preferencias',
-        html`<label>Tiempo de espera en segundos<input id="timeout" type="number" min="1" max="120" required value="${db.timeout}"></label>
+        t('Preferencias'),
+        html`<label>${t('Idioma')}<select id="language">${[
+          ['auto', t('Automático (idioma del sistema)')],
+          ['es', 'Español'],
+          ['en', 'English']
+        ].map(
+          ([value, name]) =>
+            html`<option value="${value}" ${languageChoice() === value ? 'selected' : ''}>${name}</option>`
+        )}</select></label>
+      <label>${t('Tiempo de espera en segundos')}<input id="timeout" type="number" min="1" max="120" required value="${db.timeout}"></label>
       ${
         ctx.nativeUpdates
-          ? html`<label class="updateChoice"><input type="checkbox" id="autoUpdates" disabled>Buscar actualizaciones al abrir CuyMan</label>
-      <p>Cuando haya una versión nueva, podrás instalarla y reiniciar desde aquí.</p>`
+          ? html`<label class="updateChoice"><input type="checkbox" id="autoUpdates" disabled>${t('Buscar actualizaciones al abrir CuyMan')}</label>
+      <p>${t('Cuando haya una versión nueva, podrás instalarla y reiniciar desde aquí.')}</p>`
           : ''
       }
-      <button type="button" class="outline" data-act="updates">Buscar actualizaciones</button><p id="updateResult" role="status"></p>
-      <p>CuyMan 0.28.0 · Código abierto bajo licencia MIT. Las colecciones y entornos se guardan en este navegador. El historial se borra al recargar.</p>`,
-        'Guardar',
+      <button type="button" class="outline" data-act="updates">${t('Buscar actualizaciones')}</button><p id="updateResult" role="status"></p>
+      <p>${t('CuyMan {version} · Código abierto bajo licencia MIT. Las colecciones y entornos se guardan en este navegador. El historial se borra al recargar.', {version: '0.28.0'})}</p>`,
+        t('Guardar'),
         () => {
           db.timeout = ctx.$('#timeout').valueAsNumber
           const toggle = ctx.$('#autoUpdates')
           if (toggle && !toggle.disabled)
             ctx.nativeUpdates
               .postMessage(toggle.checked ? 'enable' : 'disable')
-              .catch(() => notify('No se guardó la preferencia de actualizaciones.'))
+              .catch(() => notify(t('No se guardó la preferencia de actualizaciones.')))
           persist()
+          const choice = ctx.$('#language').value
+          if (choice !== languageChoice()) {
+            saveLanguageChoice(choice)
+            location.reload()
+          }
         }
       )
       ctx.loadUpdatePreference()

@@ -1,7 +1,11 @@
 import {graphqlBody} from './public/model.js'
 import {send} from './http.js'
+import {isMainThread} from 'node:worker_threads'
+import {setLanguage, t} from './public/i18n.js'
 
 const MiB = 1024 * 1024
+// Este módulo corre en el worker de scripts, que recibe el idioma de la interfaz por su entorno.
+if (!isMainThread && process.env.CUYMAN_LANGUAGE) setLanguage(process.env.CUYMAN_LANGUAGE)
 const pairs = rows =>
   Array.isArray(rows)
     ? rows.filter(row => !row.disabled && row.enabled !== false).map(row => [String(row.key), String(row.value ?? '')])
@@ -10,7 +14,7 @@ const pairs = rows =>
 function urlOf(url) {
   if (typeof url === 'string') return url
   if (url?.raw) return String(url.raw)
-  if (!url?.host) throw new Error('Falta la URL de pm.sendRequest.')
+  if (!url?.host) throw new Error(t('Falta la URL de pm.sendRequest.'))
   const host = Array.isArray(url.host) ? url.host.join('.') : url.host
   const path = Array.isArray(url.path) ? url.path.join('/') : url.path
   const query = new URLSearchParams(pairs(url.query)).toString()
@@ -42,7 +46,7 @@ function requestBody(body, headers) {
     if (body.options?.raw?.language === 'json') contentType('application/json')
     return String(body.raw ?? '')
   }
-  throw new Error('pm.sendRequest admite cuerpos de texto, raw, GraphQL o urlencoded.')
+  throw new Error(t('pm.sendRequest admite cuerpos de texto, raw, GraphQL o urlencoded.'))
 }
 
 // Los mensajes vienen del intérprete. Nunca se heredan credenciales de la solicitud principal.
@@ -51,11 +55,12 @@ export async function scriptRequest(config, timeout, signal) {
   const method = String(config?.method ?? 'GET').toUpperCase()
   const url = urlOf(config?.url)
   if (!/^https?:\/\//i.test(url) || /{{[^{}]+}}/.test(url))
-    throw new Error('Usa una URL HTTP o HTTPS con variables resueltas.')
-  if (config.auth && config.auth.type !== 'noauth') throw new Error('Usa la cabecera Authorization en pm.sendRequest.')
+    throw new Error(t('Usa una URL HTTP o HTTPS con variables resueltas.'))
+  if (config.auth && config.auth.type !== 'noauth')
+    throw new Error(t('Usa la cabecera Authorization en pm.sendRequest.'))
   const headers = pairs(config.header ?? config.headers)
   const body = requestBody(config.body, headers)
-  if (Buffer.byteLength(body) > 2 * MiB) throw new Error('El cuerpo de pm.sendRequest supera 2 MiB.')
+  if (Buffer.byteLength(body) > 2 * MiB) throw new Error(t('El cuerpo de pm.sendRequest supera 2 MiB.'))
   const result = await send({method, url, headers, body, timeout}, signal, 2 * MiB)
   return {
     status: result.status,

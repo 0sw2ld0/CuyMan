@@ -1,5 +1,6 @@
 import {request, methods, pair, part} from './model.js'
 import {html} from './html.js'
+import {t} from './i18n.js'
 
 // Analiza palabras y comillas de cURL sin invocar un intérprete.
 function words(input) {
@@ -17,7 +18,7 @@ function words(input) {
     const c = source[i],
       next = source[i + 1]
     if (quote !== "'" && c === '\\') {
-      if (next === undefined) throw new Error('Falta completar el comando.')
+      if (next === undefined) throw new Error(t('Falta completar el comando.'))
       if (next === '\n') {
         i++
         continue
@@ -29,36 +30,36 @@ function words(input) {
       continue
     }
     if (quote !== "'" && (c === '`' || (c === '$' && next === '(')))
-      throw new Error('No se admiten sustituciones de comandos.')
+      throw new Error(t('No se admiten sustituciones de comandos.'))
     if (quote) {
       if (c === quote) quote = ''
       else word += c
     } else if (c === '"' || c === "'") {
       quote = c
       active = true
-    } else if (/[\n;|<>]/.test(c) || (c === '&' && next === '&')) throw new Error('Pega solo un comando cURL.')
+    } else if (/[\n;|<>]/.test(c) || (c === '&' && next === '&')) throw new Error(t('Pega solo un comando cURL.'))
     else if (/\s/.test(c)) push()
     else {
       word += c
       active = true
     }
   }
-  if (quote) throw new Error('Revisa las comillas del comando.')
+  if (quote) throw new Error(t('Revisa las comillas del comando.'))
   push()
   return args
 }
 
 export function importCurl(text) {
   const args = words(text)
-  if (!/^(?:\/usr\/bin\/)?curl(?:\.exe)?$/i.test(args.shift())) throw new Error('El comando debe comenzar con curl.')
-  const r = request('Solicitud cURL')
+  if (!/^(?:\/usr\/bin\/)?curl(?:\.exe)?$/i.test(args.shift())) throw new Error(t('El comando debe comenzar con curl.'))
+  const r = request(t('Solicitud cURL'))
   const data = [],
     notes = new Set()
   let method,
     get = false
   const url = v => {
-    if (r.url) throw new Error('Importa una sola URL por solicitud.')
-    if (!/^(https?:\/\/|{{[^}]+}})/i.test(v)) throw new Error('Usa una URL HTTP o HTTPS.')
+    if (r.url) throw new Error(t('Importa una sola URL por solicitud.'))
+    if (!/^(https?:\/\/|{{[^}]+}})/i.test(v)) throw new Error(t('Usa una URL HTTP o HTTPS.'))
     r.url = v
   }
   while (args.length) {
@@ -84,18 +85,19 @@ export function importCurl(text) {
       continue
     }
     if (['-L', '--location', '-k', '--insecure'].includes(flag)) {
-      notes.add('Se omite ' + flag + '. Se mantienen las reglas de red de CuyMan.')
+      notes.add(t('Se omite {flag}. Se mantienen las reglas de red de CuyMan.', {flag}))
       continue
     }
     const v = match?.[2] ?? args.shift()
-    if (v === undefined) throw new Error('Falta el valor de ' + flag + '.')
+    if (v === undefined) throw new Error(t('Falta el valor de {flag}.', {flag}))
     if (flag === '--url') url(v)
     else if (['-X', '--request'].includes(flag)) method = v.toUpperCase()
     else if (['-H', '--header'].includes(flag)) {
       const i = v.indexOf(':'),
         key = v.slice(0, i).trim(),
         value = v.slice(i + 1).trim()
-      if (i <= 0 || !/^[\w!#$%&'*+.^`|~-]+$/.test(key) || /[\r\n]/.test(value)) throw new Error('Cabecera no válida.')
+      if (i <= 0 || !/^[\w!#$%&'*+.^`|~-]+$/.test(key) || /[\r\n]/.test(value))
+        throw new Error(t('Cabecera no válida.'))
       if (/^(host|connection|transfer-encoding|content-length|accept-encoding)$/i.test(key)) continue
       if (/^authorization$/i.test(key) && /^Bearer\s+/i.test(value))
         r.auth = {type: 'bearer', user: '', secret: value.replace(/^Bearer\s+/i, '')}
@@ -109,34 +111,34 @@ export function importCurl(text) {
         : ['-e', '--referer'].includes(flag)
           ? 'Referer'
           : 'User-Agent'
-      if (key === 'Cookie' && !v.includes('=')) throw new Error('No se leen archivos de cookies.')
+      if (key === 'Cookie' && !v.includes('=')) throw new Error(t('No se leen archivos de cookies.'))
       r.headers.push(pair(key, v))
     } else if (
       ['-d', '--data', '--data-raw', '--data-ascii', '--data-binary', '--data-urlencode', '--json'].includes(flag)
     ) {
       if (flag !== '--data-raw' && v.startsWith('@'))
-        throw new Error('No se leen archivos locales. Pega el contenido o usa un formulario.')
+        throw new Error(t('No se leen archivos locales. Pega el contenido o usa un formulario.'))
       if (flag === '--data-urlencode') {
         const i = v.indexOf('=')
-        if (i < 0 && v.includes('@')) throw new Error('No se leen archivos locales.')
+        if (i < 0 && v.includes('@')) throw new Error(t('No se leen archivos locales.'))
         data.push(v.slice(0, i + 1) + encodeURIComponent(v.slice(i + 1)))
       } else data.push(v)
       if (flag === '--json') r.format = 'JSON'
     } else if (['-F', '--form', '--form-string'].includes(flag)) {
       const i = v.indexOf('=')
-      if (i < 1) throw new Error('Usa campo=valor en el formulario.')
+      if (i < 1) throw new Error(t('Usa campo=valor en el formulario.'))
       const key = v.slice(0, i),
         value = v.slice(i + 1)
       if (flag !== '--form-string' && /^[@<]/.test(value)) {
         r.parts.push(part(key, 'file'))
-        notes.add('Vuelve a seleccionar los archivos antes de enviar.')
+        notes.add(t('Vuelve a seleccionar los archivos antes de enviar.'))
       } else r.parts.push(part(key, 'text', value))
-    } else throw new Error('Opción de cURL no admitida · ' + flag)
+    } else throw new Error(t('Opción de cURL no admitida · {flag}', {flag}))
   }
-  if (!r.url) throw new Error('Falta la URL.')
-  if (r.parts.length && (data.length || get)) throw new Error('Elige un formulario o un cuerpo de datos.')
+  if (!r.url) throw new Error(t('Falta la URL.'))
+  if (r.parts.length && (data.length || get)) throw new Error(t('Elige un formulario o un cuerpo de datos.'))
   r.method = method || (get ? 'GET' : r.parts.length || data.length ? 'POST' : 'GET')
-  if (!methods.includes(r.method)) throw new Error('Método HTTP no admitido.')
+  if (!methods.includes(r.method)) throw new Error(t('Método HTTP no admitido.'))
   if (get && data.length) r.url += (r.url.includes('?') ? '&' : '?') + data.join('&')
   if (r.parts.length) {
     r.format = 'form-data'
@@ -154,16 +156,16 @@ export function importCurl(text) {
     }
   }
   if (['GET', 'HEAD'].includes(r.method) && r.format !== 'Ninguno')
-    throw new Error('CuyMan no admite cuerpo en GET ni HEAD.')
+    throw new Error(t('CuyMan no admite cuerpo en GET ni HEAD.'))
   return {r, notes: [...notes]}
 }
 
 export function curlDialog({dialog, accept, initial = '', flow = false}) {
   dialog(
-    'Importar cURL',
-    html`<label>Comando cURL<textarea id="curlText" rows="7" spellcheck="false" placeholder="curl https://api.ejemplo.com/usuarios"></textarea></label>
-    <p id="curlResult" role="status"></p><p>Revisa los datos sensibles. El comando se interpreta localmente. ${flow ? 'Se reemplazará la configuración HTTP del paso.' : 'Se abrirá una pestaña sin enviar la solicitud.'}</p>`,
-    flow ? 'Aplicar al paso' : 'Abrir solicitud',
+    t('Importar cURL'),
+    html`<label>${t('Comando cURL')}<textarea id="curlText" rows="7" spellcheck="false" placeholder="${t('curl https://api.ejemplo.com/usuarios')}"></textarea></label>
+    <p id="curlResult" role="status"></p><p>${t('Revisa los datos sensibles. El comando se interpreta localmente.')} ${flow ? t('Se reemplazará la configuración HTTP del paso.') : t('Se abrirá una pestaña sin enviar la solicitud.')}</p>`,
+    flow ? t('Aplicar al paso') : t('Abrir solicitud'),
     () => {
       const {r} = importCurl(input.value)
       accept(r)
@@ -174,7 +176,8 @@ export function curlDialog({dialog, accept, initial = '', flow = false}) {
   input.oninput = () => {
     try {
       const {r, notes} = importCurl(input.value)
-      result.textContent = [r.method, r.format, r.headers.length + ' cabeceras', ...notes].join(' · ')
+      const headers = t(r.headers.length === 1 ? '{n} cabecera' : '{n} cabeceras', {n: r.headers.length})
+      result.textContent = [r.method, t(r.format), headers, ...notes].join(' · ')
     } catch (e) {
       result.textContent = input.value ? e.message : ''
     }

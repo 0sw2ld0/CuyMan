@@ -1,6 +1,7 @@
 // Editor de la solicitud: pestañas, parámetros, cabeceras, cuerpo, formulario y scripts.
 import {params, scriptGroups, pair, updateQuery, part, asyncExamples} from './model.js'
 import {html, joinHtml} from './html.js'
+import {t} from './i18n.js'
 
 export function requestEditor(ctx) {
   const {button, changed, collection, option, paintUrl} = ctx
@@ -21,22 +22,22 @@ export function requestEditor(ctx) {
     ctx.$('#fields').innerHTML = joinHtml(
       Object.entries(fields).map(
         ([name, count]) =>
-          html`<button data-act="field" data-id="${name}" class="${ctx.field === name ? 'selected' : ''}">${name}${count ? html`<small>${count}</small>` : ''}</button>`
+          html`<button data-act="field" data-id="${name}" class="${ctx.field === name ? 'selected' : ''}">${t(name)}${count ? html`<small>${count}</small>` : ''}</button>`
       )
     )
   }
 
   // Mantener el foco al añadir pares, incluso cuando el usuario escribe en la última fila.
-  function grid(container, rows, update, labels = ['Clave', 'Valor']) {
+  function grid(container, rows, update, labels = [t('Clave'), t('Valor')]) {
     container.innerHTML = html`<div class="grid"><div class="gridRow gridHead"><span></span><span>${labels[0]}</span><span>${labels[1]}</span><span></span></div></div>`
     const root = container.firstElementChild
     function add(row) {
       const line = document.createElement('div')
       line.className = 'gridRow'
-      line.innerHTML = html`<span><input type="checkbox" aria-label="Activar fila" ${row.enabled ? 'checked' : ''}></span>
+      line.innerHTML = html`<span><input type="checkbox" aria-label="${t('Activar fila')}" ${row.enabled ? 'checked' : ''}></span>
         <input aria-label="${labels[0]}" spellcheck="false" placeholder="${labels[0]}" value="${row.key}">
         <input aria-label="${labels[1]}" spellcheck="false" placeholder="${labels[1]}" value="${row.value}">
-        ${button('removeRow', 'trash', 'Quitar fila')}`
+        ${button('removeRow', 'trash', t('Quitar fila'))}`
       root.append(line)
       const [enabled, k, v] = line.querySelectorAll('input')
       line.oninput = e => {
@@ -76,7 +77,7 @@ export function requestEditor(ctx) {
       if (query && (r.pathVars?.length || /\/:\w/.test(r.url))) {
         el.insertAdjacentHTML(
           'beforeend',
-          html`<p class="notice">Variables de ruta · Usa :id en la URL y escribe id como clave.</p><div id="pathVars"></div>`
+          html`<p class="notice">${t('Variables de ruta · Usa :id en la URL y escribe id como clave.')}</p><div id="pathVars"></div>`
         )
         grid(
           ctx.$('#pathVars'),
@@ -86,7 +87,7 @@ export function requestEditor(ctx) {
             changed()
             renderFields()
           },
-          ['Variable', 'Valor']
+          ['Variable', t('Valor')]
         )
       }
     } else if (ctx.field === 'Scripts') {
@@ -94,24 +95,24 @@ export function requestEditor(ctx) {
     } else if (ctx.field === 'Cuerpo') {
       const allowed = !['GET', 'HEAD'].includes(r.method)
       el.innerHTML = allowed
-        ? html`<div class="bodyTools"><select id="format" aria-label="Tipo de cuerpo">${joinHtml(['Ninguno', 'JSON', 'Texto', 'form-data', 'urlencoded', 'graphql'].map(n => option(n, {urlencoded: 'x-www-form-urlencoded', graphql: 'GraphQL'}[n] ?? n, r.format)))}</select>
-        ${r.format === 'form-data' ? html`<button id="addText">+ Texto</button><button id="addFile">+ Archivo</button><small>25 MiB</small>` : ''}
-        ${r.format === 'JSON' ? html`<button data-act="pretty">Formatear JSON</button>` : ''}</div>
+        ? html`<div class="bodyTools"><select id="format" aria-label="${t('Tipo de cuerpo')}">${joinHtml(['Ninguno', 'JSON', 'Texto', 'form-data', 'urlencoded', 'graphql'].map(n => option(n, {urlencoded: 'x-www-form-urlencoded', graphql: 'GraphQL'}[n] ?? t(n), r.format)))}</select>
+        ${r.format === 'form-data' ? html`<button id="addText">${t('+ Texto')}</button><button id="addFile">${t('+ Archivo')}</button><small>25 MiB</small>` : ''}
+        ${r.format === 'JSON' ? html`<button data-act="pretty">${t('Formatear JSON')}</button>` : ''}</div>
         ${
           r.format === 'urlencoded'
             ? html`<div id="encoded"></div>`
             : r.format === 'graphql'
               ? html`<div class="graphEditor">
-          <label>Consulta GraphQL<textarea id="payload" spellcheck="false" placeholder="query Buscar($id: ID!) { usuario(id: $id) { nombre } }">${r.body}</textarea></label>
-          <label>Variables JSON<textarea id="graphVars" spellcheck="false" placeholder='{"id": 1}'>${r.graphVars}</textarea></label>
-          <label>Nombre de operación (opcional)<input id="operationName" value="${r.operationName}"></label></div>`
+          <label>${t('Consulta GraphQL')}<textarea id="payload" spellcheck="false" placeholder="${t('query Buscar($id: ID!) { usuario(id: $id) { nombre } }')}">${r.body}</textarea></label>
+          <label>${t('Variables JSON')}<textarea id="graphVars" spellcheck="false" placeholder='{"id": 1}'>${r.graphVars}</textarea></label>
+          <label>${t('Nombre de operación (opcional)')}<input id="operationName" value="${r.operationName}"></label></div>`
               : r.format === 'form-data'
                 ? html`<div id="parts"></div>`
                 : r.format === 'Ninguno'
                   ? ''
-                  : html`<textarea id="payload" spellcheck="false" aria-label="Cuerpo de solicitud">${r.body}</textarea>`
+                  : html`<textarea id="payload" spellcheck="false" aria-label="${t('Cuerpo de solicitud')}">${r.body}</textarea>`
         }`
-        : html`<p class="muted">El método ${r.method} se envía sin cuerpo.</p>`
+        : html`<p class="muted">${t('El método {method} se envía sin cuerpo.', {method: r.method})}</p>`
       if (allowed)
         ctx.$('#format').onchange = e => {
           r.format = e.target.value
@@ -141,16 +142,16 @@ export function requestEditor(ctx) {
           }
       }
     } else {
-      el.innerHTML = html`<div class="auth"><select id="auth" aria-label="Autorización">${joinHtml(
+      el.innerHTML = html`<div class="auth"><select id="auth" aria-label="${t('Autorización')}">${joinHtml(
         [
-          ['none', 'Sin autorización'],
+          ['none', t('Sin autorización')],
           ['bearer', 'Bearer Token'],
           ['basic', 'Basic Auth']
         ].map(([id, name]) => option(id, name, r.auth.type))
       )}</select>
-        ${r.auth.type === 'basic' ? html`<input id="user" placeholder="Usuario" value="${r.auth.user}">` : ''}
-        ${r.auth.type !== 'none' ? html`<input type="password" id="secret" autocomplete="off" placeholder="${r.auth.type === 'basic' ? 'Contraseña' : 'Token'} o {{variable}}" value="${r.auth.secret}">` : ''}${window.webkit?.messageHandlers?.cuymanVault ? html`<button class="outline" data-act="vault">Llavero</button>` : ''}</div>
-        <p class="muted">${r.auth.secret?.startsWith('{{vault:') ? html`Llavero · ${r.auth.secret.slice(8, -2)}` : 'Los tokens y contraseñas directos de este panel duran solo esta sesión. Puedes guardar una referencia como {{token}}.'}</p>`
+        ${r.auth.type === 'basic' ? html`<input id="user" placeholder="${t('Usuario')}" value="${r.auth.user}">` : ''}
+        ${r.auth.type !== 'none' ? html`<input type="password" id="secret" autocomplete="off" placeholder="${r.auth.type === 'basic' ? t('Contraseña o {{variable}}') : t('Token o {{variable}}')}" value="${r.auth.secret}">` : ''}${window.webkit?.messageHandlers?.cuymanVault ? html`<button class="outline" data-act="vault">${t('Llavero')}</button>` : ''}</div>
+        <p class="muted">${r.auth.secret?.startsWith('{{vault:') ? html`${t('Llavero')} · ${r.auth.secret.slice(8, -2)}` : t('Los tokens y contraseñas directos de este panel duran solo esta sesión. Puedes guardar una referencia como {{token}}.')}</p>`
       ctx.$('#auth').onchange = e => {
         r.auth = {type: e.target.value, secret: '', user: ''}
         changed()
@@ -174,11 +175,11 @@ export function requestEditor(ctx) {
         const row = document.createElement('div')
         row.className = 'part'
         const filenames = p.files.map(f => f.name).join(', ')
-        row.innerHTML = html`<input type="checkbox" aria-label="Activar campo" ${p.enabled ? 'checked' : ''}>
-          <input placeholder="Clave" aria-label="Clave del campo" value="${p.key}">
-          <select aria-label="Tipo de campo">${option('text', 'Texto', p.type)}${option('file', 'Archivo', p.type)}</select>
-          ${p.type === 'text' ? html`<input placeholder="Valor" aria-label="Valor del campo" value="${p.value}">` : html`<label class="pick"><input type="file" multiple aria-label="Adjuntar archivos"><span class="clip">${filenames || (p.src ? 'Elegir · ' + p.src : 'Elegir archivos…')}</span></label>`}
-          ${button('removePart', 'trash', 'Quitar campo')}`
+        row.innerHTML = html`<input type="checkbox" aria-label="${t('Activar campo')}" ${p.enabled ? 'checked' : ''}>
+          <input placeholder="${t('Clave')}" aria-label="${t('Clave del campo')}" value="${p.key}">
+          <select aria-label="${t('Tipo de campo')}">${option('text', t('Texto'), p.type)}${option('file', t('Archivo'), p.type)}</select>
+          ${p.type === 'text' ? html`<input placeholder="${t('Valor')}" aria-label="${t('Valor del campo')}" value="${p.value}">` : html`<label class="pick"><input type="file" multiple aria-label="${t('Adjuntar archivos')}"><span class="clip">${filenames || (p.src ? t('Elegir · {file}', {file: p.src}) : t('Elegir archivos…'))}</span></label>`}
+          ${button('removePart', 'trash', t('Quitar campo'))}`
         const [enabled, key, value] = row.querySelectorAll('input')
         enabled.onchange = () => {
           p.enabled = enabled.checked
@@ -210,7 +211,7 @@ export function requestEditor(ctx) {
         root.append(row)
       }
       if (!r.parts.length)
-        root.innerHTML = html`<p class="muted">Añade campos de texto o selecciona uno o varios archivos.</p>`
+        root.innerHTML = html`<p class="muted">${t('Añade campos de texto o selecciona uno o varios archivos.')}</p>`
     }
     function update() {
       changed()
@@ -237,12 +238,12 @@ export function requestEditor(ctx) {
       .flatMap(g => g.events.filter(e => e.listen === phase && !e.disabled).map(e => '// ' + g.label + '\n' + e.code))
     const current = requestEvents.filter(e => e.listen === phase && !e.disabled)
     el.innerHTML = html`<div class="scriptBar">
-      <select id="phase" aria-label="Fase del script">${option('prerequest', 'Antes de enviar', phase)}${option('test', 'Después de responder', phase)}</select>
-      <label><input type="checkbox" id="allow" ${tab.allowScripts ? 'checked' : ''}> Ejecutar scripts</label>
-      <button id="example">Ejemplo</button>
-      <button id="asyncExample" title="Insertar una consulta de ejemplo a la API de prueba con {{baseUrl}}">pm.sendRequest</button></div>
-      ${!tab.allowScripts && !tab.runWithout ? html`<p class="notice">Revisa ambas fases. Los scripts pueden leer y cambiar variables y enviar peticiones HTTP a otros destinos. <button id="skipScripts">Omitir scripts</button></p>` : ''}
-      ${inherited.length ? html`<details><summary>Ver scripts heredados (${inherited.length})</summary><pre>${inherited.join('\n\n')}</pre></details>` : ''}
+      <select id="phase" aria-label="${t('Fase del script')}">${option('prerequest', t('Antes de enviar'), phase)}${option('test', t('Después de responder'), phase)}</select>
+      <label><input type="checkbox" id="allow" ${tab.allowScripts ? 'checked' : ''}> ${t('Ejecutar scripts')}</label>
+      <button id="example">${t('Ejemplo')}</button>
+      <button id="asyncExample" title="${t('Insertar una consulta de ejemplo a la API de prueba con {{baseUrl}}')}">pm.sendRequest</button></div>
+      ${!tab.allowScripts && !tab.runWithout ? html`<p class="notice">${t('Revisa ambas fases. Los scripts pueden leer y cambiar variables y enviar peticiones HTTP a otros destinos.')} <button id="skipScripts">${t('Omitir scripts')}</button></p>` : ''}
+      ${inherited.length ? html`<details><summary>${t('Ver scripts heredados ({n})', {n: inherited.length})}</summary><pre>${inherited.join('\n\n')}</pre></details>` : ''}
       <textarea spellcheck="false" id="script" aria-label="JavaScript" placeholder="${phase === 'test' ? 'pm.test(…)' : 'pm.variables.set(…)'}">${current.map(e => e.code).join('\n')}</textarea>`
     ctx.$('#phase').onchange = e => {
       tab.phase = e.target.value
@@ -275,7 +276,9 @@ export function requestEditor(ctx) {
     ctx.$('#example').onclick = () =>
       appendExample(
         phase === 'test'
-          ? 'pm.test("Respuesta exitosa", () => {\n  pm.expect(pm.response.code).to.be.within(200, 299)\n})'
+          ? 'pm.test("' +
+              t('Respuesta exitosa') +
+              '", () => {\n  pm.expect(pm.response.code).to.be.within(200, 299)\n})'
           : 'pm.variables.set("ahora", Date.now())\npm.request.headers.upsert({ key: "X-Fecha", value: "{{ahora}}" })'
       )
   }

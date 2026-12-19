@@ -1,6 +1,11 @@
 import AppKit
 import WebKit
 
+/// Texto de la app según el idioma preferido del sistema: español si empieza por «es»; si no, inglés.
+func localized(_ spanish: String, _ english: String) -> String {
+    (Locale.preferredLanguages.first ?? "es").lowercased().hasPrefix("es") ? spanish : english
+}
+
 @MainActor
 final class Desktop: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDelegate, WKDownloadDelegate {
     private let origin = URL(string: "http://127.0.0.1:4177/")!
@@ -48,8 +53,10 @@ final class Desktop: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigation
             let status = child.terminationStatus
             DispatchQueue.main.async { [weak self] in
                 self?.fail(status == 2
-                    ? "El puerto 4177 está ocupado. Si ya iniciaste CuyMan en Terminal, ciérralo antes de abrir la app."
-                    : "Se detuvo el servidor local. Vuelve a abrir CuyMan.")
+                    ? localized("El puerto 4177 está ocupado. Si ya iniciaste CuyMan en Terminal, ciérralo antes de abrir la app.",
+                                "Port 4177 is in use. If you already started CuyMan in Terminal, quit it before opening the app.")
+                    : localized("Se detuvo el servidor local. Vuelve a abrir CuyMan.",
+                                "The local server stopped. Open CuyMan again."))
             }
         }
         do { try server.run() }
@@ -66,7 +73,8 @@ final class Desktop: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigation
             }
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 25) { [weak self] in
-            if self?.ready == false { self?.fail("El servidor local tardó demasiado en iniciarse.") }
+            if self?.ready == false { self?.fail(localized("El servidor local tardó demasiado en iniciarse.",
+                                                           "The local server took too long to start.")) }
         }
     }
 
@@ -95,10 +103,10 @@ final class Desktop: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigation
                 return
             }
             let alert = NSAlert()
-            alert.messageText = "¿Reiniciar CuyMan ahora?"
+            alert.messageText = localized("¿Reiniciar CuyMan ahora?", "Restart CuyMan now?")
             alert.informativeText = warning
-            alert.addButton(withTitle: "Volver a CuyMan")
-            alert.addButton(withTitle: "Reiniciar")
+            alert.addButton(withTitle: localized("Volver a CuyMan", "Back to CuyMan"))
+            alert.addButton(withTitle: localized("Reiniciar", "Restart"))
             alert.beginSheetModal(for: self.window) { choice in
                 sender.reply(toApplicationShouldTerminate: choice == .alertSecondButtonReturn)
             }
@@ -133,24 +141,25 @@ final class Desktop: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigation
             return menu
         }
         let app = submenu("CuyMan")
-        app.addItem(withTitle: "Acerca de CuyMan", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
-        app.addItem(withTitle: "Buscar actualizaciones…", action: #selector(Updates.check(_:)), keyEquivalent: "").target = updates
+        app.addItem(withTitle: localized("Acerca de CuyMan", "About CuyMan"), action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
+        app.addItem(withTitle: localized("Buscar actualizaciones…", "Check for Updates…"), action: #selector(Updates.check(_:)), keyEquivalent: "").target = updates
         app.addItem(.separator())
-        app.addItem(withTitle: "Ocultar CuyMan", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
-        app.addItem(withTitle: "Salir de CuyMan", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
-        let edit = submenu("Edición")
-        for (tag, title, key) in [(0, "Deshacer", "z"), (1, "Rehacer", "Z")] {
+        app.addItem(withTitle: localized("Ocultar CuyMan", "Hide CuyMan"), action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
+        app.addItem(withTitle: localized("Salir de CuyMan", "Quit CuyMan"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        let edit = submenu(localized("Edición", "Edit"))
+        for (tag, title, key) in [(0, localized("Deshacer", "Undo"), "z"), (1, localized("Rehacer", "Redo"), "Z")] {
             let item = edit.addItem(withTitle: title, action: #selector(editHistory(_:)), keyEquivalent: key)
             item.tag = tag
             item.target = self
         }
-        for (title, selector, key) in [("Cortar","cut:","x"), ("Copiar","copy:","c"),
-                                      ("Pegar","paste:","v"), ("Seleccionar todo","selectAll:","a")] {
+        for (title, selector, key) in [(localized("Cortar", "Cut"), "cut:", "x"), (localized("Copiar", "Copy"), "copy:", "c"),
+                                      (localized("Pegar", "Paste"), "paste:", "v"),
+                                      (localized("Seleccionar todo", "Select All"), "selectAll:", "a")] {
             edit.addItem(withTitle: title, action: NSSelectorFromString(selector), keyEquivalent: key)
         }
-        let windows = submenu("Ventana")
-        windows.addItem(withTitle: "Minimizar", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
-        windows.addItem(withTitle: "Cerrar", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
+        let windows = submenu(localized("Ventana", "Window"))
+        windows.addItem(withTitle: localized("Minimizar", "Minimize"), action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
+        windows.addItem(withTitle: localized("Cerrar", "Close"), action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
         NSApp.windowsMenu = windows
         NSApp.mainMenu = bar
     }

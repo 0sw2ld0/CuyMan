@@ -1,18 +1,19 @@
 import {checkInputs, executeFlow, validateFlow} from './workflows.js'
 import {loadPlan, maxRequests, fields} from './public/load-plan.js'
 import {runPlan, summarize} from './load-session.js'
+import {t} from './public/i18n.js'
 
 const isService = n => n.type === 'http' || n.type === 'bash' || (n.type === 'condition' && n.mode === 'refresh')
 const manual = flow => ({...flow, enabled: false, mac: false})
 
 export function validateFlowLoad(source, input, {allowBash = false} = {}) {
   const flow = manual(source)
-  if (Buffer.byteLength(JSON.stringify(flow)) > 2 * 1024 * 1024) throw Error('El flujo supera 2 MiB.')
+  if (Buffer.byteLength(JSON.stringify(flow)) > 2 * 1024 * 1024) throw Error(t('El flujo supera 2 MiB.'))
   validateFlow(flow)
   checkInputs(flow)
-  if (!flow.nodes.some(isService)) throw Error('Añade un servicio al flujo antes de medirlo.')
+  if (!flow.nodes.some(isService)) throw Error(t('Añade un servicio al flujo antes de medirlo.'))
   if (allowBash !== true && flow.nodes.some(n => n.type === 'bash')) {
-    throw Error('Revisa y autoriza explícitamente los comandos Bash de todas las ramas.')
+    throw Error(t('Revisa y autoriza explícitamente los comandos Bash de todas las ramas.'))
   }
   return loadPlan(input)
 }

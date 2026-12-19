@@ -2,11 +2,12 @@ import {agentSend} from './agent-access.js'
 import http from 'node:http'
 import https from 'node:https'
 import {methods} from './public/model.js'
+import {t} from './public/i18n.js'
 
 const MiB = 1024 * 1024
 
 const tooLarge = limit =>
-  Object.assign(new Error('Se excedió el límite de ' + limit / MiB + ' MiB.'), {code: 'CUY_SIZE'})
+  Object.assign(new Error(t('Se excedió el límite de {size} MiB.', {size: limit / MiB})), {code: 'CUY_SIZE'})
 
 export async function readBody(stream, limit, {discard = false} = {}) {
   if (Number(stream.headers['content-length']) > limit) {
@@ -29,17 +30,17 @@ export async function send(payload, signal, limit, options) {
 }
 
 export function validateHttp({method, url, headers, body, vault}) {
-  if (vault) throw Error('Usa el Llavero desde la app de CuyMan para Mac.')
+  if (vault) throw Error(t('Usa el Llavero desde la app de CuyMan para Mac.'))
   const target = new URL(url)
   if (!['http:', 'https:'].includes(target.protocol) || target.username || target.password) {
-    throw new Error('Usa HTTP o HTTPS y coloca las credenciales en Autorización.')
+    throw new Error(t('Usa HTTP o HTTPS y coloca las credenciales en Autorización.'))
   }
   if (!methods.includes(method) || !Array.isArray(headers) || !(typeof body === 'string' || Buffer.isBuffer(body))) {
-    throw new Error('Solicitud inválida.')
+    throw new Error(t('Solicitud inválida.'))
   }
   const fields = Object.create(null)
   for (const [key, value] of headers) {
-    if (typeof key !== 'string' || typeof value !== 'string') throw new Error('Cabecera inválida.')
+    if (typeof key !== 'string' || typeof value !== 'string') throw new Error(t('Cabecera inválida.'))
     http.validateHeaderName(key)
     http.validateHeaderValue(key, value)
     const name = key.toLowerCase()
@@ -55,11 +56,11 @@ export function validateHttp({method, url, headers, body, vault}) {
         'x-cuyman'
       ].includes(name)
     ) {
-      throw new Error('CuyMan gestiona automáticamente la cabecera ' + key)
+      throw new Error(t('CuyMan gestiona automáticamente la cabecera {header}', {header: key}))
     }
     ;(fields[name] ??= []).push(value)
   }
-  if (body && ['GET', 'HEAD'].includes(method)) throw new Error('Este método no admite cuerpo.')
+  if (body && ['GET', 'HEAD'].includes(method)) throw new Error(t('Este método no admite cuerpo.'))
   if (body) fields['content-length'] = Buffer.byteLength(body)
   return {target, fields}
 }
@@ -100,7 +101,9 @@ async function sendHttp(payload, signal, limit = 8 * MiB, {discard = false} = {}
     }
   } catch (error) {
     if (deadline.aborted)
-      throw Object.assign(new Error('Tiempo de espera agotado (' + duration + ' s).'), {code: 'CUY_TIMEOUT'})
+      throw Object.assign(new Error(t('Tiempo de espera agotado ({seconds} s).', {seconds: duration})), {
+        code: 'CUY_TIMEOUT'
+      })
     throw error
   }
 }

@@ -1,3 +1,5 @@
+import {t} from './i18n.js'
+
 export const sensitive = /authorization|cookie|token|secret|password|passwd|clave|api[-_]?key|signature|credential/i
 
 // Los flujos de 0.19 usaban los dos puertos HTTP para las ramas A y B.
@@ -54,8 +56,8 @@ export function requirements(n) {
     try {
       headers = Object.entries(JSON.parse(n.headers)).flat()
     } catch {}
-    for (const text of headers ?? [n.headers]) scan(String(text), 'Cabeceras')
-    if (!['GET', 'HEAD'].includes(n.method)) scan(n.body, 'Cuerpo')
+    for (const text of headers ?? [n.headers]) scan(String(text), t('Cabeceras'))
+    if (!['GET', 'HEAD'].includes(n.method)) scan(n.body, t('Cuerpo'))
   }
   return [...keys].map(([key, fields]) => ({
     key,
@@ -119,7 +121,7 @@ export function dependencies(flow) {
               .get(n.id)
               .map(p => p.name)
               .join(' / ')
-          : (provider?.name ?? (typeof binding?.label === 'string' ? binding.label : 'Valor fijo'))
+          : (provider?.name ?? (typeof binding?.label === 'string' ? binding.label : t('Valor fijo')))
         return {...item, binding, ready, origin}
       })
       return [n.id, {sources, needs, missing: needs.filter(i => !i.ready)}]
@@ -142,16 +144,16 @@ export const maxRetries = 20,
   maxRetryDelay = 3600000
 export function retryPolicy({retries = 0, retryDelayMs = 1000} = {}) {
   if (!Number.isInteger(retries) || retries < 0 || retries > maxRetries)
-    throw new Error('Usa de 0 a ' + maxRetries + ' reintentos.')
+    throw new Error(t('Usa de 0 a {max} reintentos.', {max: maxRetries}))
   if (!Number.isInteger(retryDelayMs) || retryDelayMs < 0 || retryDelayMs > maxRetryDelay) {
-    throw new Error('La espera debe ser de 0 a ' + maxRetryDelay + ' milisegundos.')
+    throw new Error(t('La espera debe ser de 0 a {max} milisegundos.', {max: maxRetryDelay}))
   }
   return {retries, retryDelayMs}
 }
 export function loopConcurrency(loop) {
   const value = loop?.concurrency === undefined ? 1 : loop.concurrency
   if (!Number.isInteger(value) || value < 1 || value > maxConcurrency) {
-    throw new Error('Elige ejecución secuencial o entre 2 y ' + maxConcurrency + ' ejecuciones simultáneas.')
+    throw new Error(t('Elige ejecución secuencial o entre 2 y {max} ejecuciones simultáneas.', {max: maxConcurrency}))
   }
   return value
 }
@@ -166,19 +168,22 @@ export function listLabel(path) {
 
 export function readList(loop, results) {
   const result = results.get(loop.from)
-  if (!result) throw new Error('Prueba primero el servicio que devuelve la lista.')
+  if (!result) throw new Error(t('Prueba primero el servicio que devuelve la lista.'))
   let root, items
   try {
     root = JSON.parse(result.jsonText ?? result.output)
     items = readField(root, loop.path)
     if (!Array.isArray(items)) throw new Error()
   } catch {
-    throw new Error('No se encontró la lista JSON «' + listLabel(loop.path) + '».')
+    throw new Error(t('No se encontró la lista JSON «{path}».', {path: listLabel(loop.path)}))
   }
   const limit = loop.limit ?? defaultLoopLimit
   if (items.length > limit)
     throw new Error(
-      'La lista tiene ' + items.length + ' elementos y supera el máximo de ' + limit + '. No se ejecutó el paso.'
+      t('La lista tiene {n} elementos y supera el máximo de {limit}. No se ejecutó el paso.', {
+        n: items.length,
+        limit
+      })
     )
   return {loop, root, items}
 }
@@ -226,11 +231,10 @@ export function resolveInputs(needs, results, previous, batch, index = 0) {
         return [key, b.encodeQuery ? encodeURIComponent(text) : text]
       } catch {
         throw new Error(
-          'No se pudo leer «' +
-            (loopField(b, batch?.loop) || pathLabel(b.path)) +
-            '» para {{' +
-            key +
-            '}} en la respuesta de origen.'
+          t('No se pudo leer «{path}» para {variable} en la respuesta de origen.', {
+            path: loopField(b, batch?.loop) || pathLabel(b.path),
+            variable: '{{' + key + '}}'
+          })
         )
       }
     })
@@ -247,7 +251,7 @@ export function downstream(flow, start) {
   function visit(id) {
     if (!id || ids.has(id)) return
     const n = nodes.get(id)
-    if (!n) throw new Error('Paso de inicio no disponible.')
+    if (!n) throw new Error(t('Paso de inicio no disponible.'))
     ids.add(id)
     for (const dest of destinations(n)) visit(dest)
   }

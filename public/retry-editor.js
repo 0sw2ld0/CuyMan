@@ -1,10 +1,11 @@
 import {loopField, requirements} from './flow-vars.js'
 import {bulkEditor} from './retry-bulk.js'
 import {html, joinHtml} from './html.js'
+import {t} from './i18n.js'
 
 const $ = selector => document.querySelector(selector)
 const pretty = value => JSON.stringify(value, null, 2)
-const formatCode = status => (status == null ? '—' : status === -1 ? 'Error' : String(status))
+const formatCode = status => (status == null ? '—' : status === -1 ? t('Error') : String(status))
 
 export function retryEditor({groups, preferred, flow, api, apply, dialog, esc, time, option, notify, modeLabel}) {
   const drafts = new Map()
@@ -15,20 +16,20 @@ export function retryEditor({groups, preferred, flow, api, apply, dialog, esc, t
     version = 0,
     busy = false
   dialog(
-    'Reejecutar fallidos',
-    html`<label>Servicio y ejecución<select id="wfBatch">
-    ${joinHtml(groups.map(g => option(g.id, g.name + ' · ' + time(g.time) + ' · ' + g.count + (g.count === 1 ? ' fallido' : ' fallidos'), preferred)))}
+    t('Reejecutar fallidos'),
+    html`<label>${t('Servicio y ejecución')}<select id="wfBatch">
+    ${joinHtml(groups.map(g => option(g.id, g.name + ' · ' + time(g.time) + ' · ' + t(g.count === 1 ? '{n} fallido' : '{n} fallidos', {n: g.count}), preferred)))}
     </select></label>
     <div id="wfBatchInfo"></div>
     <div id="retryEditor">
-      <section class="retryList"><label><input type="checkbox" id="retryAll">Seleccionar todos<span id="retryCount"></span></label>
-        <button type="button" id="retryBulk" disabled>Editar en lote</button>
+      <section class="retryList"><label><input type="checkbox" id="retryAll">${t('Seleccionar todos')}<span id="retryCount"></span></label>
+        <button type="button" id="retryBulk" disabled>${t('Editar en lote')}</button>
         <div id="retryRows"></div></section>
       <section id="retryDetail"></section>
     </div>
     <section id="bulkPanel" hidden></section>
-    <p id="retryHint">Solo se enviarán las filas marcadas, con sus cambios. Las demás seguirán pendientes con sus datos anteriores. Revisa que la operación se pueda repetir.</p>`,
-    'Reejecutar selección',
+    <p id="retryHint">${t('Solo se enviarán las filas marcadas, con sus cambios. Las demás seguirán pendientes con sus datos anteriores. Revisa que la operación se pueda repetir.')}</p>`,
+    t('Reejecutar selección'),
     () => {
       send()
       return false
@@ -57,20 +58,20 @@ export function retryEditor({groups, preferred, flow, api, apply, dialog, esc, t
     all.indeterminate = !!selected.size && selected.size < rows.length
     $('#retryCount').textContent = selected.size + '/' + rows.length
     bulk.disabled = selected.size < 2 || busy
-    bulk.title = selected.size < 2 ? 'Marca al menos dos elementos' : 'Editar un campo de los elementos marcados'
+    bulk.title = selected.size < 2 ? t('Marca al menos dos elementos') : t('Editar un campo de los elementos marcados')
     submit.disabled = !selected.size || busy || !panel.hidden
-    submit.textContent = busy ? 'Enviando…' : 'Reejecutar selección (' + selected.size + ')'
+    submit.textContent = busy ? t('Enviando…') : t('Reejecutar selección') + ' (' + selected.size + ')'
   }
   function rowState(position) {
     const el = list.querySelector('[data-row="' + position + '"]')
     const d = draft(position)
     const marker = el.querySelector('small')
     marker.textContent = d?.invalid
-      ? 'JSON inválido'
+      ? t('JSON inválido')
       : d
-        ? 'Editado'
+        ? t('Editado')
         : el.hasAttribute('data-incomplete')
-          ? 'Faltan datos'
+          ? t('Faltan datos')
           : ''
     marker.hidden = !marker.textContent
     marker.classList.toggle('invalid', !!d?.invalid)
@@ -79,8 +80,8 @@ export function retryEditor({groups, preferred, flow, api, apply, dialog, esc, t
     list.innerHTML = joinHtml(
       rows.map(
         r => html`<div data-row="${r.position}" ${r.incomplete ? 'data-incomplete' : ''}>
-      <input type="checkbox" aria-label="Seleccionar elemento ${r.position}" ${selected.has(r.position) ? 'checked' : ''}>
-      <button type="button"><span>Elemento ${r.position}</span><b>${formatCode(r.status)}</b>
+      <input type="checkbox" aria-label="${t('Seleccionar elemento {n}', {n: r.position})}" ${selected.has(r.position) ? 'checked' : ''}>
+      <button type="button"><span>${t('Elemento {n}', {n: r.position})}</span><b>${formatCode(r.status)}</b>
         <small hidden></small></button></div>`
       )
     )
@@ -109,7 +110,9 @@ export function retryEditor({groups, preferred, flow, api, apply, dialog, esc, t
     editor.hidden = select.disabled = submit.closest('.actions').hidden = open
     form.querySelector('.dialogError').hidden = true
     hint.textContent = open
-      ? 'La vista previa incluye tus ediciones individuales. Aplicar cambios solo actualiza los borradores. Podrás revisarlos antes de reejecutar.'
+      ? t(
+          'La vista previa incluye tus ediciones individuales. Aplicar cambios solo actualiza los borradores. Podrás revisarlos antes de reejecutar.'
+        )
       : defaultHint
     counts()
   }
@@ -119,11 +122,11 @@ export function retryEditor({groups, preferred, flow, api, apply, dialog, esc, t
     const invalid = positions.find(pos => draft(pos)?.invalid)
     if (invalid) {
       await show(invalid)
-      return notify('Corrige el JSON del elemento ' + invalid + ' antes de editar en lote.')
+      return notify(t('Corrige el JSON del elemento {n} antes de editar en lote.', {n: invalid}))
     }
     const v = ++version
     bulkMode(true)
-    panel.textContent = 'Cargando elementos…'
+    panel.textContent = t('Cargando elementos…')
     const back = position => {
       panel.replaceChildren()
       bulkMode(false)
@@ -133,7 +136,7 @@ export function retryEditor({groups, preferred, flow, api, apply, dialog, esc, t
       const {items} = await api('failures', {id: flow.id, group: group.id, positions})
       if (!current(v)) return
       if (items.length !== positions.length || items.some(r => !Object.hasOwn(r, 'item'))) {
-        throw new Error('Actualiza el agente de CuyMan para editar en lote.')
+        throw new Error(t('Actualiza el agente de CuyMan para editar en lote.'))
       }
       const originals = new Map(items.map(r => [r.position, r.item]))
       for (const row of items) {
@@ -173,7 +176,7 @@ export function retryEditor({groups, preferred, flow, api, apply, dialog, esc, t
     const row = list.querySelector('[data-row="' + position + '"]')
     row.classList.add('active')
     row.scrollIntoView({block: 'nearest'})
-    detail.textContent = 'Cargando elemento…'
+    detail.textContent = t('Cargando elemento…')
     try {
       const {failure: f, item, editable} = await api('failures', {id: flow.id, group: group.id, position})
       if (!current(v)) return
@@ -184,19 +187,19 @@ export function retryEditor({groups, preferred, flow, api, apply, dialog, esc, t
             .filter(Boolean)
         : []
       const initial = pretty(item)
-      detail.innerHTML = html`<div class="retryTitle"><strong>Elemento ${position} de ${group.total}</strong>
-        ${f ? html`<b>${formatCode(f.status)}</b><span>${f.ms} ms · Intento ${f.attempt}</span>` : ''}</div>
-        <p class="retryReason">${f?.message || 'Este lote anterior no conserva el detalle del fallo.'}</p>
-        <nav><button type="button" data-view="item">JSON del elemento</button>
-          <button type="button" data-view="request">Solicitud</button><button type="button" data-view="response">Respuesta</button></nav>
+      detail.innerHTML = html`<div class="retryTitle"><strong>${t('Elemento {n} de {total}', {n: position, total: group.total})}</strong>
+        ${f ? html`<b>${formatCode(f.status)}</b><span>${f.ms} ms · ${t('Intento {n}', {n: f.attempt})}</span>` : ''}</div>
+        <p class="retryReason">${f?.message || t('Este lote anterior no conserva el detalle del fallo.')}</p>
+        <nav><button type="button" data-view="item">${t('JSON del elemento')}</button>
+          <button type="button" data-view="request">${t('Solicitud')}</button><button type="button" data-view="response">${t('Respuesta')}</button></nav>
         <div class="retryInput">
           ${
             editable
-              ? html`<textarea id="retryJson" aria-label="JSON del elemento ${position}" spellcheck="false"></textarea>
+              ? html`<textarea id="retryJson" aria-label="${t('JSON del elemento {n}', {n: position})}" spellcheck="false"></textarea>
             <div class="retryTools"><span id="retryValidation" role="status"></span>
-            <button type="button" id="retryFormat">Formatear</button><button type="button" id="retryReset">Restaurar</button></div>
-            <p>${bindings.length ? html`Campos vinculados · ${bindings.join(', ')}.` : 'Este paso no usa campos individuales del elemento.'} ${initial.includes('"***"') ? 'Conserva los valores ocultos con ***.' : ''}</p>`
-              : html`<p>Este lote permite repetir las entradas originales, pero no contiene el JSON para editarlo.</p>`
+            <button type="button" id="retryFormat">${t('Formatear')}</button><button type="button" id="retryReset">${t('Restaurar')}</button></div>
+            <p>${bindings.length ? t('Campos vinculados · {fields}.', {fields: bindings.join(', ')}) : t('Este paso no usa campos individuales del elemento.')} ${initial.includes('"***"') ? t('Conserva los valores ocultos con ***.') : ''}</p>`
+              : html`<p>${t('Este lote permite repetir las entradas originales, pero no contiene el JSON para editarlo.')}</p>`
           }
         </div><pre id="retryRead" hidden></pre>`
       const read = $('#retryRead')
@@ -207,7 +210,7 @@ export function retryEditor({groups, preferred, flow, api, apply, dialog, esc, t
           const key = b.dataset.view
           detail.querySelector('.retryInput').hidden = key !== 'item'
           read.hidden = key === 'item'
-          read.textContent = key === 'item' ? '' : (pretty(f?.[key]) ?? 'No hay datos guardados.')
+          read.textContent = key === 'item' ? '' : (pretty(f?.[key]) ?? t('No hay datos guardados.'))
         }
       views[0].click()
       if (!editable) return
@@ -225,7 +228,7 @@ export function retryEditor({groups, preferred, flow, api, apply, dialog, esc, t
         const changes = drafts.get(group.id)
         if (initial === text) changes.delete(position)
         else changes.set(position, {text, invalid})
-        validation.textContent = invalid ? 'JSON inválido' : initial === text ? 'Sin cambios' : 'JSON válido'
+        validation.textContent = invalid ? t('JSON inválido') : initial === text ? t('Sin cambios') : t('JSON válido')
         validation.classList.toggle('invalid', invalid)
         rowState(position)
         $('#retryReset').disabled = initial === text
@@ -254,10 +257,10 @@ export function retryEditor({groups, preferred, flow, api, apply, dialog, esc, t
     const n = flow.nodes.find(n => n.id === group.node)
     const loop = n?.forEach
     $('#wfBatchInfo').innerHTML =
-      html`<b>${group.count} de ${group.total} elementos</b>${group.volatile ? ' · Solo en memoria' : ''}
-      ${loop ? html`<span>${modeLabel(loop.concurrency)} · Reintentos automáticos · ${loop.retries ?? 0}${loop.retries ? ' · Espera ' + (loop.retryDelayMs ?? 1000) + ' ms' : ''}</span>` : ''}
-      <code>${n?.type === 'bash' ? n.command : n ? n.method + ' ' + n.url : 'Paso no disponible'}</code>`
-    detail.textContent = 'Cargando fallidos…'
+      html`<b>${t('{n} de {total} elementos', {n: group.count, total: group.total})}</b>${group.volatile ? ' · ' + t('Solo en memoria') : ''}
+      ${loop ? html`<span>${modeLabel(loop.concurrency)} · ${t('Reintentos automáticos')} · ${loop.retries ?? 0}${loop.retries ? ' · ' + t('Espera {ms} ms', {ms: loop.retryDelayMs ?? 1000}) : ''}</span>` : ''}
+      <code>${n?.type === 'bash' ? n.command : n ? n.method + ' ' + n.url : t('Paso no disponible')}</code>`
+    detail.textContent = t('Cargando fallidos…')
     try {
       const {items} = await api('failures', {id: flow.id, group: group.id})
       if (!current(v)) return
@@ -278,7 +281,7 @@ export function retryEditor({groups, preferred, flow, api, apply, dialog, esc, t
       if (d?.invalid) {
         if (active !== position) await show(position)
         $('#retryJson')?.focus()
-        return notify('Corrige el JSON del elemento ' + position + ' antes de enviar.')
+        return notify(t('Corrige el JSON del elemento {n} antes de enviar.', {n: position}))
       }
       selection.push(d ? {position, item: JSON.parse(d.text)} : {position})
     }

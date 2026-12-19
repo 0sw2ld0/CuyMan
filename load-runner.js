@@ -3,13 +3,14 @@ import {runFlowLoad, validateFlowLoad} from './flow-load.js'
 export {summarize} from './load-session.js'
 import {send, validateHttp} from './http.js'
 import {checkTarget, loadPlan} from './public/load-plan.js'
+import {t} from './public/i18n.js'
 
 export function validateLoad(payload, input) {
   checkTarget(payload)
   validateHttp(payload)
   if (!Number.isInteger(payload.timeout) || payload.timeout < 1 || payload.timeout > 120)
-    throw Error('Solicitud inválida.')
-  if (Buffer.byteLength(JSON.stringify(payload)) > 256 * 1024) throw Error('La petición de carga supera 256 KiB.')
+    throw Error(t('Solicitud inválida.'))
+  if (Buffer.byteLength(JSON.stringify(payload)) > 256 * 1024) throw Error(t('La petición de carga supera 256 KiB.'))
   return loadPlan(input)
 }
 
@@ -41,12 +42,12 @@ export function loadEndpoint() {
       res.end()
       return
     }
-    if (current) throw Error('Ya hay una prueba de carga en ejecución.')
+    if (current) throw Error(t('Ya hay una prueba de carga en ejecución.'))
     if (action !== 'start' || typeof id !== 'string' || !/^[a-f0-9-]{36}$/.test(id) || command.confirmed !== true) {
-      throw Error('Confirma la prueba de carga antes de empezar.')
+      throw Error(t('Confirma la prueba de carga antes de empezar.'))
     }
     const isFlow = command.flow !== undefined
-    if (isFlow && payload !== undefined) throw Error('Elige un solo destino de carga.')
+    if (isFlow && payload !== undefined) throw Error(t('Elige un solo destino de carga.'))
     const target = isFlow ? command.flow : payload
     const run = isFlow ? runFlowLoad : runLoad
     const allowBash = command.allowBash === true
@@ -63,7 +64,7 @@ export function loadEndpoint() {
       write(await run(target, plan, {signal: controller.signal, onProgress: write, allowBash}))
     } catch {
       controller.abort()
-      write({error: 'No se pudo terminar la prueba de carga.'})
+      write({error: t('No se pudo terminar la prueba de carga.')})
     } finally {
       current = undefined
       res.end()

@@ -1,0 +1,5 @@
+{
+  "description": "Local HTTP client with scripts, Postman collections and multipart forms.",
+  "command.open": "Open HTTP client",
+  "command.selection": "Open selected URL in CuyMan"
+}

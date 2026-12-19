@@ -1,3 +1,5 @@
+import {t} from './i18n.js'
+
 // Comparación por rutas JSON, con orden de claves indiferente y arrays por posición.
 export function differences(left, right, limit = 250) {
   const rows = []
@@ -33,13 +35,18 @@ export function differences(left, right, limit = 250) {
         if (truncated) break
       }
     } else
-      rows.push({path, left: a, right: b, kind: a === undefined ? 'Añadido' : b === undefined ? 'Eliminado' : 'Cambio'})
+      rows.push({
+        path,
+        left: a,
+        right: b,
+        kind: a === undefined ? t('Añadido') : b === undefined ? t('Eliminado') : t('Cambio')
+      })
   }
   try {
     walk(JSON.parse(left), JSON.parse(right), '$', 0)
   } catch {
     rows.length = 0
-    rows.push({path: 'Cuerpo', left, right, kind: 'Cambio'})
+    rows.push({path: t('Cuerpo'), left, right, kind: t('Cambio')})
   }
   return {rows, truncated}
 }

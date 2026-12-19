@@ -1,3 +1,5 @@
+import {t} from './i18n.js'
+
 const MiB = 1024 * 1024
 
 // El prefijo JSON lleva la configuración. Se preservan los bytes multipart del navegador.
@@ -11,7 +13,7 @@ export function multipart(parts) {
     }
     for (const file of p.files) {
       size += file.size
-      if (size > 25 * MiB) throw new Error('Los archivos superan 25 MiB en total.')
+      if (size > 25 * MiB) throw new Error(t('Los archivos superan 25 MiB en total.'))
       form.append(p.key, p.contentType ? file.slice(0, file.size, p.contentType) : file, file.name)
     }
   }

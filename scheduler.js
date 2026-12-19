@@ -5,6 +5,7 @@ import {join} from 'node:path'
 import {pathToFileURL} from 'node:url'
 import {readBody} from './http.js'
 import {workflows, restoreCanvas} from './workflows.js'
+import {language, setLanguage, t} from './public/i18n.js'
 
 export const label = 'com.cuycoders.cuyman.cron'
 export const plist = join(homedir(), 'Library', 'LaunchAgents', label + '.plist')
@@ -17,7 +18,7 @@ export async function readFlowCommand(req) {
   const bytes = await readBody(req, 25 * 1024 * 1024)
   const command = JSON.parse(bytes)
   if (bytes.length > 2 * 1024 * 1024 && !['retry', 'previewFrom', 'runFrom'].includes(command.action))
-    throw new Error('Se excedió el límite de 2 MiB.')
+    throw new Error(t('Se excedió el límite de {size} MiB.', {size: 2}))
   return command
 }
 
@@ -47,7 +48,7 @@ export function connectScheduler(port, dir = dataDir) {
         // El agente de 0.20 acepta el flujo pero ignora el límite de concurrencia.
         const status = await this.handle({action: 'status'})
         if ((auto && !status.branchAutoRetry) || !Array.isArray(status.branchRetries))
-          throw Error('Actualiza el agente de cron con cuyman background install para limitar y reintentar ramas.')
+          throw Error(t('Actualiza el agente de cron con cuyman background install para limitar y reintentar ramas.'))
       }
       return new Promise((resolve, reject) => {
         const req = http.request(
@@ -60,13 +61,13 @@ export function connectScheduler(port, dir = dataDir) {
                 !data.parallelBranches &&
                 command.flow?.nodes?.some(n => n.type === 'parallel' && n.branches)
               ) {
-                throw Error('Actualiza el agente de cron con cuyman background install para usar las ramas nuevas.')
+                throw Error(t('Actualiza el agente de cron con cuyman background install para usar las ramas nuevas.'))
               }
               if (
-                data.error === 'Tipo de paso desconocido.' &&
+                ['Tipo de paso desconocido.', t('Tipo de paso desconocido.')].includes(data.error) &&
                 command.flow?.nodes?.some(n => ['condition', 'parallel', 'join'].includes(n.type))
               ) {
-                throw Error('Actualiza el agente de cron con cuyman background install para ejecutar estos nodos.')
+                throw Error(t('Actualiza el agente de cron con cuyman background install para ejecutar estos nodos.'))
               }
               if (data.error) throw new Error(data.error)
               freeCanvas = data.freeCanvas === true
@@ -77,9 +78,10 @@ export function connectScheduler(port, dir = dataDir) {
             }
           }
         )
-        req.setTimeout(10000, () => req.destroy(new Error('Sin respuesta del agente.')))
-        req.on('error', () => reject(new Error('Agente sin conexión. Revisa cuyman background status.')))
-        req.end(JSON.stringify(freeCanvas ? command : legacyCommand(command)))
+        req.setTimeout(10000, () => req.destroy(new Error(t('Sin respuesta del agente.'))))
+        req.on('error', () => reject(new Error(t('Agente sin conexión. Revisa cuyman background status.'))))
+        // El agente es otro proceso: recibe el idioma para sus errores, su historial y sus avisos.
+        req.end(JSON.stringify({...(freeCanvas ? command : legacyCommand(command)), language: language()}))
       })
     }
   }
@@ -99,8 +101,9 @@ export function startAgent(dir = dataDir) {
   const server = http.createServer(async (req, res) => {
     try {
       const port = Number(req.url.slice(1))
-      if (req.method !== 'POST' || !ports.includes(port)) throw new Error('Canal desconocido.')
+      if (req.method !== 'POST' || !ports.includes(port)) throw new Error(t('Canal desconocido.'))
       const command = await readFlowCommand(req)
+      if (command.language) setLanguage(command.language)
       if (Array.isArray(command.flow?.nodes)) restoreCanvas(command.flow)
       res.end(
         JSON.stringify({

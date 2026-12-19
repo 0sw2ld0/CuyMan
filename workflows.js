@@ -23,18 +23,20 @@ import {
   sensitive
 } from './public/flow-vars.js'
 import {single} from './client.js'
+import {t} from './public/i18n.js'
 
 const preview = value => String(value ?? '').slice(0, 8192)
 const validId = id => typeof id === 'string' && /^[a-zA-Z0-9_-]{1,80}$/.test(id)
-const states = {
-  recovered: 'Recuperado',
-  start: 'Inicio',
-  success: 'Finalizado',
-  error: 'Finalizado con error',
-  cancelled: 'Cancelado',
-  skipped: 'Omitido',
-  slow: 'Servicio lento'
-}
+// El idioma puede cambiar en cada petición: los textos se traducen al usarlos.
+const states = () => ({
+  recovered: t('Recuperado'),
+  start: t('Inicio'),
+  success: t('Finalizado'),
+  error: t('Finalizado con error'),
+  cancelled: t('Cancelado'),
+  skipped: t('Omitido'),
+  slow: t('Servicio lento')
+})
 function bodyLog(value) {
   if (!value) return ''
   try {
@@ -52,7 +54,7 @@ function publicUrl(raw) {
     for (const key of [...url.searchParams.keys()]) if (sensitive.test(key)) url.searchParams.set(key, '***')
     return url.href
   } catch {
-    return 'URL inválida'
+    return t('URL inválida')
   }
 }
 
@@ -61,14 +63,14 @@ export function macNotification(title, message, onError) {
   // Los argumentos no forman parte del código AppleScript.
   const source = 'on run argv\ndisplay notification (item 2 of argv) with title (item 1 of argv)\nend run'
   execFile('/usr/bin/osascript', ['-e', source, '--', title, message], {timeout: 5000}, err => {
-    if (err) onError('macOS no pudo enviar el aviso. Revisa los permisos de notificaciones.')
+    if (err) onError(t('macOS no pudo enviar el aviso. Revisa los permisos de notificaciones.'))
   })
 }
 
 function schedule(flow, trigger) {
   if (!flow.enabled) return
   if (typeof flow.cron !== 'string' || flow.cron.trim().split(/\s+/).length !== 5) {
-    throw new Error('Cron requiere cinco campos, por ejemplo 0 9 * * 1-5.')
+    throw new Error(t('Cron requiere cinco campos, por ejemplo 0 9 * * 1-5.'))
   }
   try {
     const job = new Cron(flow.cron.trim(), {timezone: flow.zone, unref: true, paused: !trigger}, trigger)
@@ -78,7 +80,7 @@ function schedule(flow, trigger) {
     }
     return job
   } catch {
-    throw new Error('Revisa la expresión cron y la zona horaria.')
+    throw new Error(t('Revisa la expresión cron y la zona horaria.'))
   }
 }
 
@@ -96,12 +98,12 @@ export function restoreCanvas(flow) {
 
 export function validateFlow(flow, {partial = false} = {}) {
   if (!validId(flow?.id) || typeof flow.name !== 'string' || !flow.name.trim() || flow.name.length > 100)
-    throw new Error('Indica el nombre del flujo.')
+    throw new Error(t('Indica el nombre del flujo.'))
   if (!Array.isArray(flow.nodes) || !flow.nodes.length || flow.nodes.length > 60)
-    throw new Error('Cada flujo admite entre 1 y 60 pasos.')
-  if (typeof flow.enabled !== 'boolean' || typeof flow.zone !== 'string') throw new Error('Programación inválida.')
+    throw new Error(t('Cada flujo admite entre 1 y 60 pasos.'))
+  if (typeof flow.enabled !== 'boolean' || typeof flow.zone !== 'string') throw new Error(t('Programación inválida.'))
   if (!Number.isInteger(flow.timeout) || flow.timeout < 1 || flow.timeout > 3600)
-    throw new Error('El tiempo por paso debe ser de 1 a 3600 segundos.')
+    throw new Error(t('El tiempo por paso debe ser de 1 a 3600 segundos.'))
   const nodes = new Map()
   for (const n of flow.nodes) {
     if (
@@ -112,15 +114,15 @@ export function validateFlow(flow, {partial = false} = {}) {
       n.name.length > 100 ||
       ![n.x, n.y].every(Number.isFinite)
     )
-      throw new Error('Paso inválido o duplicado.')
+      throw new Error(t('Paso inválido o duplicado.'))
     if (n.type === 'bash') {
       if (typeof n.command !== 'string' || !n.command.trim() || n.command.length > 64000)
-        throw new Error('Revisa el comando de ' + n.name)
+        throw new Error(t('Revisa el comando de {name}', {name: n.name}))
       if (n.cwd && (typeof n.cwd !== 'string' || !n.cwd.startsWith('/')))
-        throw new Error('El directorio de trabajo debe ser una ruta absoluta.')
+        throw new Error(t('El directorio de trabajo debe ser una ruta absoluta.'))
     } else if (n.type === 'http' || (n.type === 'condition' && n.mode === 'refresh')) {
       if (n.threshold != null && (!Number.isInteger(n.threshold) || n.threshold < 0 || n.threshold > 3600000)) {
-        throw new Error('El umbral debe ser un número entero de milisegundos. Usa 0 para desactivarlo.')
+        throw new Error(t('El umbral debe ser un número entero de milisegundos. Usa 0 para desactivarlo.'))
       }
       if (
         !methods.includes(n.method) ||
@@ -129,11 +131,11 @@ export function validateFlow(flow, {partial = false} = {}) {
         typeof n.body !== 'string' ||
         typeof n.headers !== 'string'
       )
-        throw new Error('Revisa la solicitud de ' + n.name)
+        throw new Error(t('Revisa la solicitud de {name}', {name: n.name}))
       const h = JSON.parse(n.headers || '{}')
       if (!h || Array.isArray(h) || typeof h !== 'object' || Object.values(h).some(v => typeof v !== 'string'))
-        throw new Error('Usa un objeto JSON de cabeceras con valores de texto.')
-    } else if (!['condition', 'parallel', 'join'].includes(n.type)) throw new Error('Tipo de paso desconocido.')
+        throw new Error(t('Usa un objeto JSON de cabeceras con valores de texto.'))
+    } else if (!['condition', 'parallel', 'join'].includes(n.type)) throw new Error(t('Tipo de paso desconocido.'))
     if (n.type === 'parallel') {
       const branches = routes(n)
       if (
@@ -145,7 +147,7 @@ export function validateFlow(flow, {partial = false} = {}) {
         Object.keys(branches).length > flow.nodes.length ||
         Object.entries(branches).some(([key, id]) => !/^[A-Z]{1,2}$/.test(key) || !validId(id))
       ) {
-        throw Error(n.name + ' · Conecta dos o más ramas independientes con claves A, B, C…')
+        throw Error(n.name + ' · ' + t('Conecta dos o más ramas independientes con claves A, B, C…'))
       }
     }
     nodes.set(n.id, n)
@@ -154,9 +156,9 @@ export function validateFlow(flow, {partial = false} = {}) {
     visited = new Set()
   function visit(id) {
     if (visited.has(id)) return
-    if (visiting.has(id)) throw new Error('El flujo contiene un ciclo. Usa cron para repetirlo.')
+    if (visiting.has(id)) throw new Error(t('El flujo contiene un ciclo. Usa cron para repetirlo.'))
     const node = nodes.get(id)
-    if (!node) throw new Error('Falta el paso inicial o el destino de una conexión.')
+    if (!node) throw new Error(t('Falta el paso inicial o el destino de una conexión.'))
     visiting.add(id)
     for (const dest of destinations(node)) if (dest) visit(dest)
     visiting.delete(id)
@@ -165,7 +167,8 @@ export function validateFlow(flow, {partial = false} = {}) {
   visit(flow.entry)
   // El borrador puede tener ramas sueltas. También comprobamos sus referencias y ciclos.
   if (partial) for (const id of nodes.keys()) visit(id)
-  if (visited.size !== nodes.size) throw new Error('Conecta todos los pasos con el inicio o elimina los que no uses.')
+  if (visited.size !== nodes.size)
+    throw new Error(t('Conecta todos los pasos con el inicio o elimina los que no uses.'))
   validateControls(flow, nodes)
   const plan = dependencies(flow)
   for (const n of flow.nodes) {
@@ -181,7 +184,7 @@ export function validateFlow(flow, {partial = false} = {}) {
       limit < 1 ||
       !plan.get(n.id).sources.some(s => s.id === loop.from && s.type === 'http')
     ) {
-      throw new Error(n.name + ' · Revisa la lista de origen y el máximo de elementos.')
+      throw new Error(n.name + ' · ' + t('Revisa la lista de origen y el máximo de elementos.'))
     }
   }
   if (flow.enabled) checkInputs(flow)
@@ -194,7 +197,8 @@ export function checkInputs(flow, ids) {
   for (const n of flow.nodes) {
     if (ids && !ids.has(n.id)) continue
     const {missing} = plan.get(n.id)
-    if (missing.length) throw new Error(n.name + ' · Faltan variables: ' + missing.map(m => m.key).join(', '))
+    if (missing.length)
+      throw new Error(n.name + ' · ' + t('Faltan variables: {keys}', {keys: missing.map(m => m.key).join(', ')}))
   }
   return plan
 }
@@ -353,7 +357,7 @@ export async function executeFlow(
               : 'network'
     }
     if (deadline.aborted) {
-      result = {...result, ok: false, status: -1, output: 'Tiempo de espera agotado.'}
+      result = {...result, ok: false, status: -1, output: t('Tiempo de espera agotado.')}
       if (measure) result.issue = 'timeout'
     }
     result.started = started
@@ -417,7 +421,7 @@ export async function executeFlow(
           status,
           ms: Date.now() - started,
           next: c.error,
-          details: {error: 'No se pudo renovar la sesión. Revisa el servicio y la ruta JSON del token.'}
+          details: {error: t('No se pudo renovar la sesión. Revisa el servicio y la ruta JSON del token.')}
         })
         break
       }
@@ -428,7 +432,10 @@ export async function executeFlow(
         status,
         ms: Date.now() - started,
         next: n.id,
-        details: {action: refresh ? 'Token renovado para el reintento' : 'Espera completada', recordBody: false}
+        details: {
+          action: refresh ? t('Token renovado para el reintento') : t('Espera completada'),
+          recordBody: false
+        }
       })
       result = await runStep(n, batch, index, iteration, row, previous, bearer)
       if (result.ok) return {...result, recovered: true}
@@ -498,12 +505,17 @@ export async function executeFlow(
         continue
       }
       if (n.type === 'condition') {
-        if (recovery(n)) throw Error('Ejecuta la recuperación desde el servicio original.')
+        if (recovery(n)) throw Error(t('Ejecuta la recuperación desde el servicio original.'))
         const yes = matches(n, previous)
         emit('start', n, {})
         next = yes ? n.success : n.error
         results.set(n.id, previous)
-        emit('success', n, {status: previous.status, ms: 0, next, details: {matched: yes, route: yes ? 'Sí' : 'No'}})
+        emit('success', n, {
+          status: previous.status,
+          ms: 0,
+          next,
+          details: {matched: yes, route: yes ? t('Sí') : t('No')}
+        })
         continue
       }
       const c = recovery(nodes.get(n.error)) ? nodes.get(n.error) : null
@@ -522,7 +534,7 @@ export async function executeFlow(
           continue
         }
         if (!batch.items.length) {
-          emit('skipped', n, {total: 0, ms: 0, details: {reason: 'Lista vacía'}})
+          emit('skipped', n, {total: 0, ms: 0, details: {reason: t('Lista vacía')}})
           break
         }
       }
@@ -618,7 +630,7 @@ export async function executeFlow(
       const saved = {...previous}
       if (jsonSources.has(n.id) && outcome.jsonText != null) {
         jsonBytes += Buffer.byteLength(outcome.jsonText) - Buffer.byteLength(results.get(n.id)?.jsonText ?? '')
-        if (jsonBytes > 24 * 1024 * 1024) throw new Error('Se superaron 24 MiB de respuestas enlazadas.')
+        if (jsonBytes > 24 * 1024 * 1024) throw new Error(t('Se superaron 24 MiB de respuestas enlazadas.'))
         saved.jsonText = outcome.jsonText
       }
       results.set(n.id, saved)
@@ -745,7 +757,7 @@ export function workflows({dir = join(homedir(), '.cuyman'), port, notify = macN
             ? ' · ' + detail.status
             : '')
       if (flow.mac !== false)
-        notify('CuyMan · ' + states[detail?.slow ? 'slow' : state], text, s => {
+        notify('CuyMan · ' + states()[detail?.slow ? 'slow' : state], text, s => {
           warning = s
         })
       try {
@@ -760,7 +772,7 @@ export function workflows({dir = join(homedir(), '.cuyman'), port, notify = macN
     const run = randomUUID()
     if (running.has(flow.id)) {
       if (source === 'cron') return record(flow, run, source, 'skipped')
-      throw new Error('El flujo ya está en ejecución.')
+      throw new Error(t('El flujo ya está en ejecución.'))
     }
     const parallel = groupId ? undefined : queue.beginBranches(flow, run, branchRequest)
     if (resume && parallel) for (const [id, result] of resume.results) parallel.results.set(id, result)
@@ -777,7 +789,7 @@ export function workflows({dir = join(homedir(), '.cuyman'), port, notify = macN
         session.finish()
         parallel?.finish()
       } catch (e) {
-        warning = 'No se pudo conservar el reintento. ' + e.message
+        warning = t('No se pudo conservar el reintento. {error}', {error: e.message})
       }
       running.delete(flow.id)
       emit(state, null, {started, ms: Date.now() - started, output: error?.message})
@@ -810,7 +822,7 @@ export function workflows({dir = join(homedir(), '.cuyman'), port, notify = macN
     } catch (e) {
       for (const job of jobs.values()) job.stop()
       invalid = true
-      warning = 'No se pudo cargar el archivo de flujos. ' + e.message
+      warning = t('No se pudo cargar el archivo de flujos. {error}', {error: e.message})
     }
   }
   return {
@@ -822,7 +834,7 @@ export function workflows({dir = join(homedir(), '.cuyman'), port, notify = macN
       if (action === 'failures') return queue.inspect(id, group, position, positions)
       if (action === 'detail') {
         const event = events.find(e => e.id === id)
-        if (!event) throw new Error('Registro no disponible.')
+        if (!event) throw new Error(t('Registro no disponible.'))
         const steps = events
           .filter(e => e.run === event.run && e.node && e.state !== 'start')
           .reverse()
@@ -834,7 +846,7 @@ export function workflows({dir = join(homedir(), '.cuyman'), port, notify = macN
           validateFlow(flow)
           id = flow.id
         }
-        if (running.has(id)) throw new Error('Detén el flujo antes de editarlo.')
+        if (running.has(id)) throw new Error(t('Detén el flujo antes de editarlo.'))
         const old = flows.get(id)
         if (action === 'save') flows.set(id, flow)
         else flows.delete(id)
@@ -852,27 +864,27 @@ export function workflows({dir = join(homedir(), '.cuyman'), port, notify = macN
           jobs.delete(id)
         }
       } else if (action === 'runFrom' || action === 'previewFrom') {
-        if (!validId(start) || !flow || flow.id !== id) throw new Error('Elige un paso del flujo.')
+        if (!validId(start) || !flow || flow.id !== id) throw new Error(t('Elige un paso del flujo.'))
         const manual = {...flow, enabled: false}
         validateFlow(manual, {partial: true})
         const resume = resumeInputs(manual, start, samples, events, details)
         if (action === 'previewFrom') return {sources: resume.sources}
         if (expectedSources && JSON.stringify(expectedSources) !== JSON.stringify(resume.sources)) {
-          throw new Error('Han cambiado las respuestas anteriores. Revisa de nuevo la ejecución.')
+          throw new Error(t('Han cambiado las respuestas anteriores. Revisa de nuevo la ejecución.'))
         }
         launch(manual, 'partial', undefined, undefined, resume)
       } else if (action === 'retryBranches') {
         if (!flows.has(id) || !validId(group) || !validId(start))
-          throw Error('Elige un paralelo y una ejecución pendiente.')
+          throw Error(t('Elige un paralelo y una ejecución pendiente.'))
         launch(flows.get(id), 'branches', undefined, undefined, undefined, {group, node: start, selection})
       } else if (action === 'retry') {
-        if (!flows.has(id) || !validId(group)) throw new Error('Elige un lote de fallidos.')
+        if (!flows.has(id) || !validId(group)) throw new Error(t('Elige un lote de fallidos.'))
         launch(flows.get(id), 'retry', group, selection)
       } else if (action === 'run') {
-        if (!flows.has(id)) throw new Error('Guarda el flujo primero.')
+        if (!flows.has(id)) throw new Error(t('Guarda el flujo primero.'))
         launch(flows.get(id), 'manual')
       } else if (action === 'stop') running.get(id)?.abort()
-      else if (!['list', 'status'].includes(action)) throw new Error('Acción inválida.')
+      else if (!['list', 'status'].includes(action)) throw new Error(t('Acción inválida.'))
       const index = since && events.findIndex(e => e.id === since)
       return {
         zone,
@@ -901,7 +913,7 @@ function resumeInputs(flow, start, samples, events, details) {
     validateControls(flow, new Map(flow.nodes.map(n => [n.id, n]))).has(start) ||
     flow.nodes.find(n => n.id === start)?.type === 'condition'
   ) {
-    throw Error('Ejecuta desde el servicio anterior o desde el inicio del bloque paralelo.')
+    throw Error(t('Ejecuta desde el servicio anterior o desde el inicio del bloque paralelo.'))
   }
   const reachable = downstream(flow, start)
   const plan = checkInputs(flow, reachable)
@@ -954,10 +966,10 @@ function resumeInputs(flow, start, samples, events, details) {
   }
   function use(n, body, found = find(n)) {
     if (!found || (body && found.jsonText === undefined))
-      throw new Error('Falta la respuesta de «' + n.name + '». Prueba ese paso antes de continuar.')
+      throw new Error(t('Falta la respuesta de «{name}». Prueba ese paso antes de continuar.', {name: n.name}))
     if (!results.has(n.id)) {
       bytes += Buffer.byteLength(found.jsonText ?? '')
-      if (bytes > 24 * 1024 * 1024) throw new Error('Las respuestas anteriores superan 24 MiB.')
+      if (bytes > 24 * 1024 * 1024) throw new Error(t('Las respuestas anteriores superan 24 MiB.'))
       sources.push({name: n.name, event: found.event, time: found.time, test: !!found.test})
       results.set(n.id, found)
     }
@@ -975,7 +987,7 @@ function resumeInputs(flow, start, samples, events, details) {
       .map(n => ({n, s: find(n)}))
       .filter(p => p.s)
       .sort((a, b) => b.s.time - a.s.time)[0]
-    if (!last) throw new Error('Falta la respuesta del paso anterior.')
+    if (!last) throw new Error(t('Falta la respuesta del paso anterior.'))
     previous = use(
       last.n,
       automatic.some(i => i.key === 'previousOutput'),
@@ -989,7 +1001,7 @@ function resumeInputs(flow, start, samples, events, details) {
       const check = values => {
         if (Object.values(values).some(v => v.includes('***'))) {
           throw new Error(
-            'El historial contiene valores ocultos. Prueba el servicio de origen para obtener una respuesta nueva.'
+            t('El historial contiene valores ocultos. Prueba el servicio de origen para obtener una respuesta nueva.')
           )
         }
       }
