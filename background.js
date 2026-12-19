@@ -57,25 +57,50 @@ export function definition(runtime) {
 `
 }
 
-async function inspect() {
+async function inspect({ports, connect, warn}) {
   for (const port of ports) {
-    const {running, warning, pending, branchRetries} = await connectScheduler(port).handle({action: 'status'})
+    const {running, warning, pending, branchRetries} = await connect(port).handle({action: 'status'})
     if (pending?.some(g => g.volatile) || branchRetries?.some(g => g.volatile))
       throw new Error('Recupera primero los fallidos que solo están en memoria en ' + port + '.')
     if (running.length) throw new Error('Espera a que terminen los flujos en ' + port + '.')
-    if (warning) console.warn(port + ' · ' + warning)
+    if (warning) warn(port + ' · ' + warning)
   }
 }
 
-export async function background(action, ...extra) {
-  if (process.platform !== 'darwin') throw new Error('El agente de inicio de sesión requiere macOS.')
+const launchctl = args => spawnSync('/bin/launchctl', args, {encoding: 'utf8'})
+
+export function background(action, ...extra) {
+  return manageAgent(action, extra)
+}
+
+// Las dependencias del sistema se pueden sustituir para probar la instalación sin tocar launchd ni tu sesión.
+export async function manageAgent(
+  action,
+  extra = [],
+  {
+    platform = process.platform,
+    uid = process.getuid?.(),
+    run = launchctl,
+    plist: plistPath = plist,
+    dataDir: data = dataDir,
+    ports: agentPorts = ports,
+    connect = connectScheduler,
+    log = console.log,
+    warn = console.warn
+  } = {}
+) {
+  if (platform !== 'darwin') throw new Error('El agente de inicio de sesión requiere macOS.')
   if (extra.length || !['install', 'uninstall', 'status'].includes(action))
     throw new Error('Uso: cuyman background install|status|uninstall')
-  const domain = 'gui/' + process.getuid(),
+  const domain = 'gui/' + uid,
     target = domain + '/' + label
-  const runtime = join(dataDir, 'cron-runtime')
-  const loaded = () => spawnSync('/bin/launchctl', ['print', target], {stdio: 'ignore'}).status === 0
-  const ctl = (...args) => execFileSync('/bin/launchctl', args)
+  const runtime = join(data, 'cron-runtime')
+  const loaded = () => run(['print', target]).status === 0
+  const ctl = (...args) => {
+    const result = run(args)
+    if (result.status !== 0) throw new Error(result.stderr?.trim() || 'launchctl ' + args[0] + ' falló.')
+  }
+  const system = {ports: agentPorts, connect, warn}
   // bootout puede volver antes de que launchd libere el nombre del servicio.
   async function unload() {
     ctl('bootout', target)
@@ -87,19 +112,19 @@ export async function background(action, ...extra) {
   }
   async function bootstrap() {
     for (let i = 0; i < 6; i++) {
-      const result = spawnSync('/bin/launchctl', ['bootstrap', domain, plist], {encoding: 'utf8'})
+      const result = run(['bootstrap', domain, plistPath])
       if (result.status === 0 || loaded()) return
       if (result.status !== 5 || i === 5) throw new Error(result.stderr?.trim() || 'macOS no pudo iniciar el agente.')
       await wait(250 * (i + 1))
     }
   }
-  const installed = existsSync(plist)
+  const installed = existsSync(plistPath)
   if (action === 'status') {
-    if (!installed) return console.log('Cron local · Agente sin instalar.')
+    if (!installed) return log('Cron local · Agente sin instalar.')
     if (!loaded()) throw new Error('Agente instalado e inactivo. Ejecuta cuyman background install.')
-    for (const port of ports) {
-      const {next, running, warning} = await connectScheduler(port).handle({action: 'status'})
-      console.log(
+    for (const port of agentPorts) {
+      const {next, running, warning} = await connect(port).handle({action: 'status'})
+      log(
         'Segundo plano activo · ' +
           port +
           ' · ' +
@@ -108,18 +133,18 @@ export async function background(action, ...extra) {
           running.length +
           ' en ejecución'
       )
-      if (warning) console.warn(warning)
+      if (warning) warn(warning)
     }
     return
   }
-  if (action === 'uninstall' && !installed) return console.log('Agente sin instalar.')
+  if (action === 'uninstall' && !installed) return log('Agente sin instalar.')
   const locks = []
   let staging,
     keepBackup = false
   try {
     // Al actualizar un agente ya activo, sus clientes usan el socket y se reconectan.
     const updating = action === 'install' && installed && loaded()
-    for (const port of updating ? [] : ports) {
+    for (const port of updating ? [] : agentPorts) {
       const lock = createServer(socket => socket.destroy())
       lock.listen(port, '127.0.0.1')
       try {
@@ -129,18 +154,18 @@ export async function background(action, ...extra) {
       }
       locks.push(lock)
     }
-    const previous = installed && readFileSync(plist)
+    const previous = installed && readFileSync(plistPath)
     if (installed && !previous.toString().includes(label))
       throw new Error('El archivo de inicio existente no pertenece a CuyMan.')
-    if (loaded()) await inspect()
+    if (loaded()) await inspect(system)
     if (action === 'uninstall') {
       if (loaded()) await unload()
-      unlinkSync(plist)
-      console.log('Inicio automático desactivado. Se conservan los flujos y el historial.')
+      unlinkSync(plistPath)
+      log('Inicio automático desactivado. Se conservan los flujos y el historial.')
       return
     }
-    mkdirSync(dirname(plist), {recursive: true})
-    mkdirSync(dataDir, {recursive: true, mode: 0o700})
+    mkdirSync(dirname(plistPath), {recursive: true})
+    mkdirSync(data, {recursive: true, mode: 0o700})
     if (
       existsSync(runtime) &&
       (!existsSync(join(runtime, 'scheduler.js')) ||
@@ -148,7 +173,7 @@ export async function background(action, ...extra) {
     ) {
       throw new Error('El directorio del agente ya está ocupado por otra aplicación.')
     }
-    staging = mkdtempSync(join(dataDir, 'install-'))
+    staging = mkdtempSync(join(data, 'install-'))
     const next = join(staging, 'next'),
       backup = join(staging, 'backup')
     stageRuntime(next)
@@ -157,17 +182,17 @@ export async function background(action, ...extra) {
     execFileSync('/usr/bin/plutil', ['-lint', file])
     const active = loaded()
     if (active) {
-      await inspect()
+      await inspect(system)
       await unload()
     }
     try {
       if (existsSync(runtime)) renameSync(runtime, backup)
       renameSync(next, runtime)
-      renameSync(file, plist)
+      renameSync(file, plistPath)
       await bootstrap()
       for (let i = 0; i < 50; i++) {
         try {
-          await connectScheduler(4177).handle({action: 'status'})
+          await connect(agentPorts[0]).handle({action: 'status'})
           break
         } catch (e) {
           if (i === 49) throw e
@@ -179,13 +204,13 @@ export async function background(action, ...extra) {
       if (loaded()) await unload()
       if (!existsSync(next)) renameSync(runtime, next)
       if (existsSync(backup)) renameSync(backup, runtime)
-      if (previous) writeFileSync(plist, previous, {mode: 0o600})
-      else if (existsSync(plist)) unlinkSync(plist)
+      if (previous) writeFileSync(plistPath, previous, {mode: 0o600})
+      else if (existsSync(plistPath)) unlinkSync(plistPath)
       if (active) await bootstrap()
       keepBackup = false
       throw error
     }
-    console.log('Cron activo en segundo plano. Se iniciará al entrar en tu sesión de macOS.')
+    log('Cron activo en segundo plano. Se iniciará al entrar en tu sesión de macOS.')
   } finally {
     for (const lock of locks) lock.close()
     if (staging && !keepBackup) rmSync(staging, {recursive: true, force: true})

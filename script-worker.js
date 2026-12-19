@@ -379,7 +379,9 @@ function sandbox(input, generate) {
         }
       } catch (e) {
         if (skipped) break
-        return {error: script.label + ' · ' + String(e)}
+        // QuickJS corta el script con «InternalError: interrupted» al agotar el tiempo de CPU.
+        const message = String(e) === 'InternalError: interrupted' ? 'Se agotó el tiempo del script.' : String(e)
+        return {error: script.label + ' · ' + message}
       }
       if (skipped) break
     }
