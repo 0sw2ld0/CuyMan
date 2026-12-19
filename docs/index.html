@@ -6,9 +6,11 @@
     <title>CuyMan · Cliente HTTP de código abierto para Mac | CuyCoders</title>
     <meta
       name="description"
-      content="Prueba tus APIs, simula respuestas y conecta solicitudes HTTP y tareas Bash en un canvas. CuyMan funciona en tu Mac sin cuenta."
+      content="Prueba tus APIs, genera pruebas, simula respuestas y programa flujos de HTTP y Bash que te avisan si algo falla. CuyMan funciona en tu Mac sin cuenta, en español e inglés."
     />
     <link rel="canonical" href="https://cuyman.cuycoders.dev/" />
+    <link rel="alternate" hreflang="es" href="https://cuyman.cuycoders.dev/" />
+    <link rel="alternate" hreflang="en" href="https://cuyman.cuycoders.dev/en/" />
     <link rel="icon" href="cuyturo.png" />
     <meta name="theme-color" content="#fffaf5" />
     <meta property="og:title" content="CuyMan · Prueba tus APIs en tu Mac" />
@@ -23,19 +25,19 @@
     <header class="wrap">
       <a class="brand" href="./"><img src="cuyturo.png" alt="" width="43" height="43" />CuyMan</a>
       <nav aria-label="Principal">
+        <a href="#funciones">Funciones</a>
         <a href="#recorrido">Recorrido</a>
-        <a href="#productos">CuyCoders</a>
+        <a href="en/" hreflang="en" lang="en">English</a>
         <a class="repo" href="https://github.com/0sw2ld0/CuyMan">GitHub <span aria-hidden="true">↗</span></a>
       </nav>
     </header>
     <main>
       <section class="hero wrap">
         <div>
-          <p class="eyebrow">Cliente HTTP · Código abierto</p>
           <h1>Prueba tus APIs.<br /><em>En tu Mac.</em></h1>
           <p class="lead">
-            Envía solicitudes, simula respuestas y conecta servicios en un canvas. Trabaja con tus colecciones de
-            Postman sin crear una cuenta.
+            Envía solicitudes, genera pruebas y conecta servicios en un canvas que se ejecuta solo y te avisa si algo
+            falla. Trabaja con tus colecciones de Postman sin crear una cuenta.
           </p>
           <a class="button" href="https://github.com/0sw2ld0/CuyMan/releases/latest/download/CuyMan.dmg">
             <svg
@@ -53,7 +55,7 @@
             </svg>
             Descargar para Mac
           </a>
-          <p class="meta">macOS 13 o superior · Apple Silicon e Intel</p>
+          <p class="meta">Gratis y de código abierto · macOS 13 o superior · Apple Silicon e Intel</p>
           <div class="links">
             <a href="https://github.com/0sw2ld0/CuyMan/releases/latest/download/CuyMan.vsix">Extensión de VS Code</a
             ><a href="https://github.com/0sw2ld0/CuyMan/releases">Versiones y SHA-256</a>
@@ -82,10 +84,61 @@
           <p>Simulación en tu navegador. Tras dos fallos, el servicio responde. CuyMan espera 500 ms entre intentos.</p>
         </article>
       </section>
+      <section id="funciones" class="wrap all">
+        <h2>Todo en tu Mac, de la primera petición al monitor</h2>
+        <div class="groups">
+          <div>
+            <h3>Probar</h3>
+            <dl>
+              <dt>Solicitudes y colecciones</dt>
+              <dd>Variables, entornos, autorización, archivos multipart y scripts con <code>pm</code>.</dd>
+              <dt>Importar sin rehacer nada</dt>
+              <dd>Colecciones y entornos de Postman, contratos OpenAPI o Swagger y comandos cURL.</dd>
+              <dt>Pruebas generadas</dt>
+              <dd>Desde una respuesta o del contrato: estado, tipo de contenido, estructura JSON y tiempo máximo.</dd>
+              <dt>Pruebas de carga</dt>
+              <dd>Usuarios simultáneos con p50, p95, p99 y errores, también sobre un flujo completo.</dd>
+              <dt>Comparar entornos</dt>
+              <dd>La misma solicitud en hasta ocho entornos, con los campos que cambian marcados.</dd>
+              <dt>Secretos en el Llavero</dt>
+              <dd>Los tokens viven en el Llavero de macOS; la colección solo guarda una referencia.</dd>
+            </dl>
+          </div>
+          <div>
+            <h3>Automatizar</h3>
+            <dl>
+              <dt>Flujos visuales</dt>
+              <dd>Conecta HTTP y Bash con rutas de éxito y error, condiciones y ramas en paralelo.</dd>
+              <dt>Monitores con cron</dt>
+              <dd>Programa un flujo en segundo plano y recibe un aviso si falla o si un servicio se pone lento.</dd>
+              <dt>Por cada elemento</dt>
+              <dd>Recorre una lista del JSON en serie o en paralelo, con reintentos automáticos.</dd>
+              <dt>Recuperar lo que falló</dt>
+              <dd>Corrige los elementos fallidos uno a uno o en lote y vuelve a ejecutar solo esos.</dd>
+              <dt>Depurar paso a paso</dt>
+              <dd>Ejecuta desde cualquier paso y revisa el historial con los datos de cada servicio.</dd>
+            </dl>
+          </div>
+          <div>
+            <h3>Compartir y conectar</h3>
+            <dl>
+              <dt>Flujos para tu equipo</dt>
+              <dd>Comparte un flujo en un archivo. CuyMan cambia tus credenciales por variables.</dd>
+              <dt>Servidor simulado</dt>
+              <dd>Rutas con respuestas, demoras y fallos temporales para practicar reintentos.</dd>
+              <dt>Desde tu código</dt>
+              <dd>Encuentra los endpoints de Express, NestJS, Spring Boot o FastAPI y arma la colección.</dd>
+              <dt>VS Code, terminal y MCP</dt>
+              <dd>Extensión para VS Code, CLI para ejecutar flujos y servidor MCP para Codex y otros agentes.</dd>
+              <dt>Español e inglés</dt>
+              <dd>La interfaz sigue el idioma de tu sistema o el que elijas en Preferencias.</dd>
+            </dl>
+          </div>
+        </div>
+      </section>
       <section id="recorrido">
         <div class="wrap tour">
           <div>
-            <p class="eyebrow">Dentro de CuyMan</p>
             <h2>De una petición a un flujo completo</h2>
             <div class="features">
               <button
@@ -93,24 +146,31 @@
                 data-shot="cuyman.png"
                 data-alt="Editor de una petición GET con su respuesta JSON"
               >
-                <strong>01 &nbsp; Solicitudes HTTP</strong>Importa colecciones, usa variables y prueba scripts con
-                pm.sendRequest.
+                <strong>Solicitudes HTTP</strong>Importa colecciones, usa variables y prueba scripts con pm.sendRequest.
               </button>
               <button
                 aria-pressed="false"
                 data-shot="canvas-ampliado.png"
                 data-alt="Canvas con rutas de éxito y error conectadas a dos tareas Bash"
               >
-                <strong>02 &nbsp; Flujos visuales</strong>Conecta HTTP y Bash. Decide qué hacer ante un error y programa
-                el flujo con cron.
+                <strong>Flujos visuales</strong>Conecta HTTP y Bash. Decide qué hacer ante un error y programa el flujo
+                con cron.
               </button>
               <button
                 aria-pressed="false"
                 data-shot="paralelo.png"
                 data-alt="Selector de campos JSON y control de concurrencia"
               >
-                <strong>03 &nbsp; Ejecución en paralelo</strong>Elige campos del JSON, recorre listas y vuelve a
-                ejecutar solo lo que falló.
+                <strong>Ejecución en paralelo</strong>Elige campos del JSON, recorre listas y vuelve a ejecutar solo lo
+                que falló.
+              </button>
+              <button
+                aria-pressed="false"
+                data-shot="editar-fallidos.png"
+                data-alt="Editor de fallidos con un elemento corregido listo para reejecutar"
+              >
+                <strong>Recuperar fallidos</strong>Corrige el JSON de cada elemento que falló y reejecuta solo tu
+                selección.
               </button>
             </div>
           </div>
@@ -134,7 +194,7 @@
         </p>
         <div class="links">
           <a download href="UUID.cuyman.flow.json">Descargar flujo de ejemplo ↓</a
-          ><a href="https://github.com/0sw2ld0/CuyMan#readme">Guía de la app, CLI y MCP ↗</a>
+          ><a href="https://github.com/0sw2ld0/CuyMan#readme">Guía completa de la app, CLI y MCP ↗</a>
         </div>
       </section>
     </main>

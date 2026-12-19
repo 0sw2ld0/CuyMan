@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>CuyMan · Open-source HTTP client for Mac | CuyCoders</title>
+    <meta
+      name="description"
+      content="Test your APIs, generate tests, mock responses and schedule HTTP and Bash flows that alert you when something breaks. CuyMan runs on your Mac with no account, in English and Spanish."
+    />
+    <link rel="canonical" href="https://cuyman.cuycoders.dev/en/" />
+    <link rel="alternate" hreflang="es" href="https://cuyman.cuycoders.dev/" />
+    <link rel="alternate" hreflang="en" href="https://cuyman.cuycoders.dev/en/" />
+    <link rel="icon" href="../cuyturo.png" />
+    <meta name="theme-color" content="#fffaf5" />
+    <meta property="og:title" content="CuyMan · Test your APIs on your Mac" />
+    <meta property="og:description" content="HTTP client, mocks and visual flows. Open source by CuyCoders." />
+    <meta property="og:image" content="https://cuyman.cuycoders.dev/cuyman.png" />
+    <meta property="og:url" content="https://cuyman.cuycoders.dev/en/" />
+    <meta property="og:type" content="website" />
+    <link rel="stylesheet" href="../sitio.css" />
+    <script src="../demo.js" defer></script>
+  </head>
+  <body>
+    <header class="wrap">
+      <a class="brand" href="./"><img src="../cuyturo.png" alt="" width="43" height="43" />CuyMan</a>
+      <nav aria-label="Main">
+        <a href="#features">Features</a>
+        <a href="#tour">Tour</a>
+        <a href="../" hreflang="es" lang="es">Español</a>
+        <a class="repo" href="https://github.com/0sw2ld0/CuyMan">GitHub <span aria-hidden="true">↗</span></a>
+      </nav>
+    </header>
+    <main>
+      <section class="hero wrap">
+        <div>
+          <h1>Test your APIs.<br /><em>On your Mac.</em></h1>
+          <p class="lead">
+            Send requests, generate tests and connect services on a canvas that runs on its own and alerts you when
+            something breaks. Work with your Postman collections without creating an account.
+          </p>
+          <a class="button" href="https://github.com/0sw2ld0/CuyMan/releases/latest/download/CuyMan.dmg">
+            <svg
+              aria-hidden="true"
+              width="21"
+              height="21"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              stroke-width="2"
+            >
+              <path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4" />
+            </svg>
+            Download for Mac
+          </a>
+          <p class="meta">Free and open source · macOS 13 or later · Apple Silicon and Intel</p>
+          <div class="links">
+            <a href="https://github.com/0sw2ld0/CuyMan/releases/latest/download/CuyMan.vsix">VS Code extension</a
+            ><a href="https://github.com/0sw2ld0/CuyMan/releases">Releases and SHA-256</a>
+          </div>
+        </div>
+        <article class="demo" aria-label="Interactive mock example">
+          <div class="bar">
+            <span aria-hidden="true"><i></i><i></i><i></i></span>Mock · Inventory
+          </div>
+          <div class="request">
+            <code><b>GET</b> /inventory</code><button id="run" hidden>Run <span aria-hidden="true">▶</span></button>
+          </div>
+          <div class="timeline" aria-hidden="true">
+            <span>503<small>Attempt 1</small></span>
+            <span>503<small>Attempt 2</small></span>
+            <span>200<small>Attempt 3</small></span>
+          </div>
+          <div class="response" role="status" aria-live="polite" aria-atomic="true">
+            <div id="result">200 OK · 2 retries</div>
+            <pre id="body">
+{
+  "available": true
+}</pre>
+          </div>
+          <p>
+            Simulated in your browser. After two failures, the service responds. CuyMan waits 500 ms between attempts.
+          </p>
+        </article>
+      </section>
+      <section id="features" class="wrap all">
+        <h2>Everything on your Mac, from the first request to the monitor</h2>
+        <div class="groups">
+          <div>
+            <h3>Test</h3>
+            <dl>
+              <dt>Requests and collections</dt>
+              <dd>Variables, environments, authorization, multipart files and scripts with <code>pm</code>.</dd>
+              <dt>Import without starting over</dt>
+              <dd>Postman collections and environments, OpenAPI or Swagger contracts and cURL commands.</dd>
+              <dt>Generated tests</dt>
+              <dd>From a response or the contract: status, content type, JSON structure and maximum time.</dd>
+              <dt>Load tests</dt>
+              <dd>Concurrent users with p50, p95, p99 and errors, also across a whole flow.</dd>
+              <dt>Compare environments</dt>
+              <dd>The same request across up to eight environments, with changed fields highlighted.</dd>
+              <dt>Secrets in the Keychain</dt>
+              <dd>Tokens live in the macOS Keychain; the collection only stores a reference.</dd>
+            </dl>
+          </div>
+          <div>
+            <h3>Automate</h3>
+            <dl>
+              <dt>Visual flows</dt>
+              <dd>Connect HTTP and Bash with success and error paths, conditions and parallel branches.</dd>
+              <dt>Cron monitors</dt>
+              <dd>Schedule a flow in the background and get an alert when it fails or a service gets slow.</dd>
+              <dt>For each item</dt>
+              <dd>Walk through a JSON list in sequence or in parallel, with automatic retries.</dd>
+              <dt>Recover what failed</dt>
+              <dd>Fix failed items one by one or in bulk and rerun only those.</dd>
+              <dt>Debug step by step</dt>
+              <dd>Run from any step and check the history with each service’s data.</dd>
+            </dl>
+          </div>
+          <div>
+            <h3>Share and connect</h3>
+            <dl>
+              <dt>Flows for your team</dt>
+              <dd>Share a flow as a single file. CuyMan swaps your credentials for variables.</dd>
+              <dt>Mock server</dt>
+              <dd>Routes with responses, delays and temporary failures to practice retries.</dd>
+              <dt>From your code</dt>
+              <dd>Finds the endpoints in Express, NestJS, Spring Boot or FastAPI and builds the collection.</dd>
+              <dt>VS Code, terminal and MCP</dt>
+              <dd>A VS Code extension, a CLI to run flows and an MCP server for Codex and other agents.</dd>
+              <dt>English and Spanish</dt>
+              <dd>The interface follows your system language or the one you pick in Settings.</dd>
+            </dl>
+          </div>
+        </div>
+      </section>
+      <section id="tour">
+        <div class="wrap tour">
+          <div>
+            <h2>From one request to a complete flow</h2>
+            <div class="features">
+              <button
+                aria-pressed="true"
+                data-shot="../cuyman.png"
+                data-alt="Editor for a GET request with its JSON response"
+              >
+                <strong>HTTP requests</strong>Import collections, use variables and try scripts with pm.sendRequest.
+              </button>
+              <button
+                aria-pressed="false"
+                data-shot="../canvas-ampliado.png"
+                data-alt="Canvas with success and error paths connected to two Bash tasks"
+              >
+                <strong>Visual flows</strong>Connect HTTP and Bash. Decide what happens on an error and schedule the
+                flow with cron.
+              </button>
+              <button
+                aria-pressed="false"
+                data-shot="../paralelo.png"
+                data-alt="JSON field picker and concurrency control"
+              >
+                <strong>Parallel runs</strong>Pick fields from the JSON, walk through lists and rerun only what failed.
+              </button>
+              <button
+                aria-pressed="false"
+                data-shot="../editar-fallidos.png"
+                data-alt="Failed items editor with a fixed item ready to rerun"
+              >
+                <strong>Recover failed items</strong>Fix the JSON of each failed item and rerun only your selection.
+              </button>
+            </div>
+          </div>
+          <a id="zoom" href="../cuyman.png"
+            ><img
+              id="shot"
+              src="../cuyman.png"
+              alt="Editor for a GET request with its JSON response"
+              width="1400"
+              height="920"
+            /><span>Enlarge screenshot ↗</span></a
+          >
+        </div>
+      </section>
+      <section class="quick wrap">
+        <h2>Your first local flow</h2>
+        <p>
+          Download the sample and open it in <strong>Import → CuyMan flow</strong>. Review the file, import it and click
+          <strong>Run</strong> to generate an ID and send it to CuyMan’s echo service on port 4177.
+        </p>
+        <div class="links">
+          <a download href="../UUID.cuyman.flow.json">Download the sample flow ↓</a
+          ><a href="https://github.com/0sw2ld0/CuyMan/blob/main/README.en.md">Guide to the app, CLI and MCP ↗</a>
+        </div>
+      </section>
+    </main>
+    <footer id="productos">
+      <div class="wrap">
+        <h2>More products from <a href="https://cuycoders.dev/#proyectos">CuyCoders ↗</a></h2>
+        <nav aria-label="CuyCoders products">
+          <a href="https://alfalfacode.cuycoders.dev/">AlfalfaCode</a>
+          <a href="https://cuysalud.cuycoders.dev/">CuySalud</a>
+          <a href="https://cuysecreto.cuycoders.dev/">CuySecreto</a>
+          <a href="https://cuymercado.cuycoders.dev/">CuyMercado</a>
+          <a href="https://aguacerca.cuycoders.dev/">Agua Cerca</a>
+          <a href="https://github.com/0sw2ld0/CuySearch">CuySearch</a>
+        </nav>
+      </div>
+    </footer>
+  </body>
+</html>

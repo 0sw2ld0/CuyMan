@@ -1,10 +1,57 @@
 # CuyMan
 
-Cliente HTTP local en español para probar APIs, subir archivos e intercambiar colecciones JSON con Postman. El código tiene [licencia MIT](LICENSE). La aplicación y la extensión de Visual Studio Code funcionan sin cuenta.
+[English](README.en.md) · Español
+
+Cliente HTTP local de código abierto para probar APIs, encadenar servicios en flujos e intercambiar colecciones JSON con Postman. Funciona como app de Mac, en el navegador y como extensión de Visual Studio Code, en español o en inglés. El código tiene [licencia MIT](LICENSE). La aplicación y la extensión de Visual Studio Code funcionan sin cuenta.
 
 ![CuyMan con una respuesta de la API de ejemplo](docs/cuyman.png)
 
 [![Seguridad de CuyMan](https://github.com/0sw2ld0/CuyMan/actions/workflows/security.yml/badge.svg)](https://github.com/0sw2ld0/CuyMan/actions/workflows/security.yml)
+
+## Qué puedes hacer con CuyMan
+
+- Enviar solicitudes HTTP con parámetros, cabeceras, JSON, formularios, GraphQL y archivos, y organizarlas en [colecciones y entornos](#solicitudes-y-colecciones).
+- Importar [colecciones de Postman](#importar-y-exportar-en-formato-postman), [contratos OpenAPI o Swagger](#openapi-y-swagger) y [comandos cURL](#importar-curl), y exportar en formato Postman v2.1.
+- Escribir [scripts compatibles con Postman](#scripts) con `pm.test`, `pm.expect` y `pm.sendRequest`.
+- [Generar pruebas](#generar-pruebas) a partir de una respuesta o de un contrato.
+- Medir la carga de [una solicitud](#pruebas-de-carga) o de [un flujo completo](#pruebas-de-carga-de-flujos), con el p95 y los errores de cada servicio en directo sobre el canvas.
+- [Comparar una solicitud](#comparar-entornos) en varios entornos y simular una API local con el [servidor simulado](#servidor-simulado).
+- Encadenar servicios HTTP y tareas Bash en [flujos visuales](#flujos-cron-y-alertas-de-lentitud) con [condiciones y ramas paralelas](#condiciones-recuperación-y-ramas-paralelas), [listas](#ejecutar-un-servicio-por-cada-elemento-de-una-lista) y [reintentos](#reintentos-y-recuperación-de-fallidos).
+- [Programar flujos con cron](#crear-y-programar-un-flujo) y recibir avisos de lentitud, también [con la app cerrada](#segundo-plano-en-macos).
+- [Compartir flujos](#ejecución-manual-y-flujos-compartidos) como archivos JSON legibles y [depurarlos](#depurar-un-flujo) paso a paso.
+- Ver el [mapa de dependencias y el impacto](#mapa-e-impacto) de un cambio de respuesta, y [crear colecciones desde el código](#crear-una-colección-desde-código).
+- Automatizar desde la [terminal](#terminal) o con agentes de IA por [MCP](#mcp-para-codex-y-otros-clientes), con [permisos por agente](#permisos-mcp).
+- Guardar credenciales en el [Llavero de macOS](#llavero-de-macos) y trabajar desde [Visual Studio Code](#visual-studio-code-para-mac).
+
+## Índice
+
+- [Descargar para Mac](#descargar-para-mac) · [Actualizaciones desde la app](#actualizaciones-desde-la-app)
+- [Ejecutar desde el código fuente](#ejecutar-desde-el-código-fuente)
+- [Primeros pasos](#primeros-pasos) · [Primera solicitud](#primera-solicitud) · [Primer flujo](#primer-flujo)
+- [Idioma](#idioma)
+- [Solicitudes y colecciones](#solicitudes-y-colecciones) · [Atajos de teclado](#atajos-de-teclado) · [Preferencias](#preferencias)
+- [Importar y exportar en formato Postman](#importar-y-exportar-en-formato-postman)
+- [Importar cURL](#importar-curl)
+- [Subir archivos](#subir-archivos)
+- [Scripts](#scripts) · [Control de la colección](#control-de-la-colección) · [Solicitudes asíncronas](#solicitudes-asíncronas)
+- [Borradores locales](#borradores-locales)
+- [Herramientas de prueba](#herramientas-de-prueba)
+  - [Generar pruebas](#generar-pruebas) · [Pruebas de carga](#pruebas-de-carga) · [Pruebas de carga de flujos](#pruebas-de-carga-de-flujos)
+  - [Llavero de macOS](#llavero-de-macos) · [Comparar entornos](#comparar-entornos) · [OpenAPI y Swagger](#openapi-y-swagger) · [Servidor simulado](#servidor-simulado)
+- [Flujos, cron y alertas de lentitud](#flujos-cron-y-alertas-de-lentitud)
+  - [Crear y programar un flujo](#crear-y-programar-un-flujo) · [Ejecución manual y flujos compartidos](#ejecución-manual-y-flujos-compartidos) · [Canvas](#ampliar-y-navegar-por-el-canvas)
+  - [Conectar servicios](#conectar-servicios) · [Elegir campos de una respuesta](#elegir-campos-de-una-respuesta)
+  - [Condiciones](#condiciones-recuperación-y-ramas-paralelas) · [Ramas paralelas](#ramas-paralelas-y-uniones-anidadas) · [Reintentos por rama](#reintentos-automáticos-por-rama) · [Reejecutar ramas](#limitar-y-reejecutar-ramas-fallidas)
+  - [Por cada elemento](#ejecutar-un-servicio-por-cada-elemento-de-una-lista) · [Reintentos y fallidos](#reintentos-y-recuperación-de-fallidos)
+  - [Depurar un flujo](#depurar-un-flujo) · [Ejecutar desde un paso](#ejecutar-desde-un-paso) · [Segundo plano en macOS](#segundo-plano-en-macos) · [Historial](#historial-y-datos-de-cada-paso)
+- [Agentes y servicios](#agentes-y-servicios) · [Mapa e impacto](#mapa-e-impacto) · [Desde código](#crear-una-colección-desde-código) · [Skills](#instalar-habilidades) · [Permisos MCP](#permisos-mcp)
+- [Terminal](#terminal) · [Ejecutar flujos desde la terminal](#ejecutar-flujos-desde-la-terminal)
+- [MCP para Codex y otros clientes](#mcp-para-codex-y-otros-clientes)
+- [Visual Studio Code para Mac](#visual-studio-code-para-mac)
+- [Datos y límites](#datos-y-límites)
+- [Auditorías de seguridad](#auditorías-de-seguridad)
+- [Desarrollo](#desarrollo)
+- [Licencia](#licencia)
 
 ## Descargar para Mac
 
@@ -49,9 +96,199 @@ npm start
 
 Abre [CuyMan en tu navegador](http://127.0.0.1:4177). Detén el servidor con Ctrl+C. Si el puerto está ocupado, puedes elegir otro con `CUYMAN_PORT=4180 node server.js` en macOS o Linux. Cada origen tiene su propio almacenamiento.
 
-Selecciona **API de usuarios → Listar usuarios**, cambia `limite` a `2` y pulsa **Enviar**. El servicio local tiene datos de prueba que se reinician al cerrar el servidor. La primera vista sin datos guardados envía únicamente el GET de demostración local. Para probar tu API, pulsa **+**, introduce la URL, configura la solicitud y pulsa **Guardar**.
+También puedes usar `node cli.js serve --open`, que abre el navegador en macOS. Sigue con la [primera solicitud](#primera-solicitud).
+
+## Primeros pasos
+
+Elige dónde usar CuyMan. Las colecciones y los entornos de cada opción se guardan por separado.
+
+| Opción | Cómo empezar | Puerto local |
+| --- | --- | --- |
+| App de Mac | [Descarga el DMG](#descargar-para-mac) y abre CuyMan desde Aplicaciones | 4177 |
+| Navegador | [Inicia el código fuente](#ejecutar-desde-el-código-fuente) y abre `http://127.0.0.1:4177` | 4177 |
+| Visual Studio Code | [Instala la extensión](#visual-studio-code-para-mac) y ejecuta **CuyMan: Abrir cliente HTTP** | 4178 |
+
+### Primera solicitud
+
+La primera vez se crean las colecciones de ejemplo **API de usuarios** y **Pruebas HTTP** y el entorno **Local**, cuya variable `baseUrl` apunta a la API de prueba integrada.
+
+1. Selecciona **API de usuarios → Listar usuarios**.
+2. En **Parámetros**, cambia `limite` a `2` y pulsa **Enviar** o ⌘ + Enter.
+3. En **Respuesta** revisa el estado, el tiempo, el tamaño, el cuerpo y las cabeceras.
+4. Para probar tu API, pulsa **+**, introduce la URL, configura la solicitud y pulsa **Guardar**.
+
+La primera vista sin datos guardados envía únicamente el GET de demostración local. La API de prueba responde en `/api` del mismo puerto. Sus datos son ficticios y se reinician al cerrar el servidor.
+
+| Ruta | Qué hace |
+| --- | --- |
+| `GET /api/usuarios?pagina=1&limite=3` | Lista usuarios por páginas |
+| `POST /api/usuarios` | Crea un usuario a partir de un objeto JSON y responde 201 |
+| `GET`, `PUT`, `PATCH` o `DELETE` en `/api/usuarios/:id` | Consulta, reemplaza, actualiza o elimina un usuario |
+| `GET /api/uuid` | Devuelve un UUID nuevo |
+| Cualquier método en `/api/eco` | Devuelve el método, los parámetros, las cabeceras y el cuerpo recibidos. En multipart, los campos y los archivos |
+
+### Primer flujo
+
+1. Guarda el [flujo de ejemplo UUID y eco local](docs/UUID.cuyman.flow.json) en tu equipo.
+2. Abre **Importar → Flujo de CuyMan**. Elige el archivo o pega el JSON y pulsa **Revisar flujo**.
+3. Comprueba las URL y pulsa **Abrir como borrador**.
+4. Pulsa **Ejecutar**. El primer paso obtiene un UUID y el segundo lo envía como parámetro `referencia` al servicio de eco. Selecciona una fila del **Historial de ejecución** para ver el detalle.
+
+Los dos pasos llaman al puerto 4177, así que usa la app de Mac o el navegador. También puedes abrir **Flujos → Ejemplos**: cada guía crea una copia editable que usa la API local. Para empezar de cero pulsa **Nuevo** y sigue con [Crear y programar un flujo](#crear-y-programar-un-flujo).
+
+## Idioma
+
+La interfaz está en español y en inglés. Abre **Preferencias** en la barra inferior, elige **Idioma** y pulsa **Guardar**. La ventana se recarga con el idioma nuevo.
+
+- **Automático (idioma del sistema)** es la opción inicial. Usa español si el primer idioma preferido es una variante de español y, en otro caso, inglés. En la app de Mac sigue el idioma del sistema.
+- **Español** y **English** fijan el idioma. La preferencia se guarda en cada cliente, así que la app de Mac, el navegador y VS Code se configuran por separado.
+- También se traducen los mensajes del servidor local, como los errores, la importación, el servidor simulado, el depurador y los agentes, y los avisos de los flujos programados, incluidas las notificaciones de macOS.
+- Los menús de la app de Mac siguen el idioma del sistema. Los comandos y mensajes de la extensión de VS Code siguen el idioma del editor: en inglés verás **CuyMan: Open HTTP client**.
+- Las colecciones de ejemplo y los ejemplos de **Flujos** se crean en el idioma activo. Los datos que ya guardaste no cambian.
+- Siguen en español los datos de la API de prueba, como `/api/usuarios` o los campos `nombre` y `ciudad`, la CLI y el servidor MCP.
+
+## Solicitudes y colecciones
+
+La barra superior cambia entre **Solicitudes** y **Flujos** y da acceso a **Agentes**, **Mock**, **VS Code**, **Importar** y **Exportar**. A la derecha eliges el entorno activo, abres **Gestionar entornos** y cambias entre el tema claro y el oscuro con el icono de luna o sol.
+
+- **Panel lateral.** **Colecciones** muestra las solicitudes guardadas por colección y carpeta. **Historial** reúne las solicitudes enviadas en la sesión y **Limpiar historial** lo vacía. Usa el buscador para filtrar, **+** para abrir una solicitud nueva y **Nueva colección** para crear otra. El icono de panel oculta o muestra esta columna.
+- **Opciones de colección.** Cambia el nombre, edita las **Variables de colección**, añade una **Nueva solicitud**, pulsa **Exportar a Postman** o **Eliminar**. Las opciones de una solicitud permiten **Duplicar** o **Eliminar solicitud**.
+- **Pestañas.** Cada solicitud abierta tiene su pestaña. Un punto indica cambios sin guardar.
+- **Editor.** Elige el método, escribe la URL y completa **Parámetros**, **Cabeceras**, **Cuerpo**, **Autorización** y **Scripts**. Las variables `{{nombre}}` de la URL se resaltan y se marcan aparte si no existen en el entorno, la colección ni las globales. El cuerpo admite **Ninguno**, JSON, **Texto**, form-data, x-www-form-urlencoded y GraphQL. **Formatear JSON** ordena el cuerpo. **Autorización** admite **Bearer Token** y **Basic Auth**.
+- **Barra de la solicitud.** **Pruebas** abre [Generar pruebas](#generar-pruebas) y la [prueba de carga](#pruebas-de-carga). **Comparar** abre el [comparador de entornos](#comparar-entornos). **Importar cURL** convierte un comando y **cURL** muestra el comando equivalente para copiarlo. **Guardar** pide el nombre y la colección, o crea una con **+ Nueva colección**.
+- **Respuesta.** Muestra el estado, el tiempo y el tamaño, con las pestañas **Cuerpo**, **Cabeceras** y, si se ejecutaron scripts, **Pruebas**. En JSON puedes elegir la vista formateada u **Original** y **Ajustar líneas**. Los botones permiten **Copiar respuesta**, **Descargar respuesta** y **Ampliar respuesta**. Arrastra la barra entre el editor y la respuesta para cambiar su tamaño.
+
+Para crear o editar entornos pulsa **Gestionar entornos**. Puedes añadir un **Nuevo entorno**, cambiar sus variables o eliminarlo y pulsar **Guardar y activar**. El entorno activo tiene prioridad sobre las variables de la colección.
+
+### Atajos de teclado
+
+Usa ⌘ en Mac o Ctrl en Windows y Linux. Pulsa **Atajos** en la barra inferior para recordarlos.
+
+| Atajo | Acción |
+| --- | --- |
+| ⌘ + Enter | Enviar o cancelar |
+| ⌘ + S | Guardar solicitud |
+| ⌘ + K | Buscar solicitudes |
+| ⌘ + O | Nueva solicitud |
+
+Los atajos del canvas de flujos están en [Ampliar y navegar por el canvas](#ampliar-y-navegar-por-el-canvas) y [Deshacer y rehacer](#deshacer-y-rehacer).
+
+### Preferencias
+
+Abre **Preferencias** en la barra inferior. Puedes elegir el [idioma](#idioma) y el **Tiempo de espera en segundos** de cada solicitud, de 1 a 120. El valor inicial es 30. En la app de Mac también puedes activar **Buscar actualizaciones al abrir CuyMan**. **Buscar actualizaciones** consulta la última versión. Pulsa **Guardar** para aplicar los cambios.
+
+## Importar y exportar en formato Postman
+
+- **Importar** muestra una tarjeta por origen: **Postman**, **OpenAPI / Swagger**, **Pegar cURL** y **Flujo de CuyMan**. **Postman** abre una colección Postman JSON v2 o un entorno. Se añade una copia. Activa el entorno desde el selector superior.
+- **Exportar** en la barra superior, o **Exportar a Postman** en las opciones de una colección, permite elegir una colección guardada o un entorno, revisar la **Vista previa del JSON** y pulsar **Descargar JSON**. Para abrirlo en Postman importa el `.postman_collection.json` y, si corresponde, el `.postman_environment.json`. Activa el entorno. En la vista **Flujos**, **Exportar** abre [Compartir](#ejecución-manual-y-flujos-compartidos).
+- Para descargar únicamente los bytes de una respuesta, usa el icono de descarga de **Respuesta**.
+
+| Ejemplo | Contenido |
+| --- | --- |
+| [Usuarios](ejemplos/Usuarios.postman_collection.json) | Consultas y cambios de usuarios ficticios |
+| [Compatibilidad local](ejemplos/Compatibilidad.postman_collection.json) | Variables de ruta, formularios, GraphQL, saltos y omisiones |
+| [Pruebas HTTP](ejemplos/Pruebas.postman_collection.json) | Archivos, scripts, pruebas de respuesta y eco HTTP |
+| [UUID y eco local](ejemplos/UUID.cuyman.flow.json) | Flujo HTTP de dos pasos para la app, la CLI y MCP |
+| [Entorno Local](ejemplos/Local.postman_environment.json) | `baseUrl` del servicio local de CuyMan |
+
+Los archivos de colección siguen el [esquema Postman v2.1](https://schema.postman.com/collection/json/v2.1.0/draft-07/collection.json). El importador y el exportador usan código propio, sin paquetes de Postman. Conservan carpetas con solicitudes aunque compartan nombre, eventos de scripts, descripciones de colección, carpeta y solicitud, identificadores de solicitud, variables, parámetros, cabeceras y referencias Basic y Bearer. La autorización heredada se aplica a cada solicitud importada. Conserva el original para los ejemplos de respuesta, carpetas vacías, cuerpos desactivados y tipos de autenticación o cuerpo no admitidos.
+
+En **Parámetros** puedes completar `:id` en `/usuarios/:id` con una clave `id` y un valor como `{{usuario}}`. El valor se codifica como un solo segmento. En **Cuerpo** puedes editar texto, JSON, form-data, x-www-form-urlencoded y GraphQL. Para GraphQL escribe la consulta, las variables como objeto JSON y, si corresponde, el nombre de la operación. El canvas admite la copia de solicitudes simples con texto o JSON y sin variables de ruta.
+
+## Importar cURL
+
+Pega un comando en la barra de URL, pulsa **Importar cURL** en la barra de la solicitud o elige **Importar → Pegar cURL**. Revisa el resumen y pulsa **Abrir solicitud**. Se crea una pestaña editable. Para enviar la solicitud pulsa **Enviar**.
+
+```sh
+curl 'https://api.ejemplo.com/usuarios' \
+  -H 'Authorization: Bearer {{token}}' \
+  --json '{"nombre":"Ada"}'
+```
+
+El importador interpreta un solo comando localmente, sin invocar la shell ni leer archivos. Admite métodos, cabeceras, autenticación básica y Bearer, datos de texto, JSON y formularios. Para `-F archivo=@foto.png` tendrás que elegir el archivo en **Solicitudes**. Revisa los avisos por opciones omitidas o no compatibles.
+
+En un paso HTTP del canvas pulsa **cURL** o pega el comando en el campo URL. **Aplicar al paso** sustituye método, URL, cabeceras y cuerpo. Usa variables como `{{token}}` para credenciales y configura su origen en el paso. Los formularios con archivos se importan desde **Solicitudes**.
+
+## Subir archivos
+
+En **Pruebas HTTP → Subir archivos → Cuerpo** selecciona uno o varios archivos y pulsa **Enviar**. El servicio de eco devuelve los nombres, tamaños y tipos recibidos. Para usar tu API selecciona **POST → Cuerpo → form-data** y agrega campos de texto y de archivo. Se admiten claves repetidas y hasta 25 MiB de archivos por solicitud. CuyMan genera la cabecera multipart con su separador.
+
+El contenido de cada archivo solo se utiliza en la pestaña activa. Se guarda el nombre como referencia. Al reabrir una solicitud o importar la colección debes seleccionar los archivos de nuevo. Para ejecutar el cURL generado, coloca los archivos en el directorio de ejecución o ajusta sus rutas.
+
+## Scripts
+
+Abre **Scripts** para editar JavaScript de la solicitud en dos fases. Los scripts importados requieren activación por pestaña. Revisa ambas fases, incluidos los scripts heredados, antes de activarlos. También puedes omitirlos. Los eventos se ejecutan en orden de colección, carpetas y solicitud en cada fase, como en el [orden de ejecución de Postman](https://learning.postman.com/docs/tests-and-scripts/write-scripts/intro-to-scripts/).
+
+Ejemplo para **Antes de enviar**.
+
+```js
+pm.variables.set("hora", Date.now())
+pm.request.headers.upsert({ key: "X-Hora", value: "{{hora}}" })
+```
+
+Ejemplo para **Después de responder** al listar usuarios.
+
+```js
+pm.test("Lista disponible", () => {
+  pm.response.to.have.status(200)
+  pm.expect(pm.response.json().usuarios).to.be.an("array")
+})
+console.log(pm.response.responseTime)
+```
+
+En **Respuesta → Pruebas** verás aciertos, fallos, pruebas omitidas y mensajes de consola. Un error de ejecución previo detiene el envío. Los fallos de una prueba se muestran junto a la respuesta HTTP.
+
+### Control de la colección
+
+Con la API local de CuyMan abierta, prueba la [colección de ejemplo](ejemplos/Compatibilidad.postman_collection.json) desde la raíz del proyecto.
+
+```sh
+cuyman run ejemplos/Compatibilidad.postman_collection.json --scripts
+cuyman run ejemplos/Compatibilidad.postman_collection.json -r "Omitir antes de enviar" --scripts
+```
+
+El primer comando hace tres envíos. El formulario salta directamente a la consulta GraphQL. El segundo marca la solicitud como omitida sin hacer ninguna llamada HTTP.
+
+- En una colección completa desde CLI o MCP, `pm.execution.setNextRequest("Nombre o ID")` elige el siguiente paso y `pm.execution.setNextRequest(null)` termina la ejecución. El último destino indicado prevalece. Usa un ID si hay nombres repetidos. La ejecución se detiene ante destinos ambiguos o inexistentes, más de 10 visitas por solicitud o más de 100 pasos adicionales.
+- En **Enviar** o al elegir una sola solicitud, los saltos se ignoran. En cualquier modo, `pm.execution.skipRequest()` en el script previo omite el envío y la fase posterior.
+- Antes de enviar puedes editar `pm.request.url.query`, `pm.request.url.variables`, `pm.request.body.urlencoded` y `pm.request.body.graphql`. Por ejemplo, `pm.request.url.query.upsert({key:"modo",value:"demo"})`.
+- Para generar datos de prueba se admiten `{{$guid}}`, `{{$randomUUID}}`, `{{$timestamp}}`, `{{$isoTimestamp}}`, `{{$randomInt}}` y `{{$randomBoolean}}`. Para reutilizar el mismo valor, guárdalo una vez con `pm.variables.set("traza", pm.variables.replaceIn("{{$guid}}"))`. Evita usarlos para contraseñas o claves.
+- En scripts antiguos puedes usar `tests["OK"] = responseCode.code === 200`, `responseTime`, `postman.setNextRequest` y los métodos de entorno y globales como `postman.setEnvironmentVariable`.
+
+### Solicitudes asíncronas
+
+En **Pruebas HTTP → Peticiones asíncronas** pulsa **Enviar**. Si ya tienes colecciones guardadas, importa [el ejemplo actualizado](ejemplos/Pruebas.postman_collection.json). El script previo obtiene un UUID, el servicio de eco recibe el identificador y una prueba posterior consulta otra ruta.
+
+![Pruebas asíncronas en CuyMan](docs/async.png)
+
+```js
+const respuesta = await pm.sendRequest("{{baseUrl}}/uuid")
+pm.request.headers.upsert({ key: "X-Id", value: respuesta.json().uuid })
+
+pm.test("Consulta secundaria", function (done) {
+  pm.sendRequest("{{baseUrl}}/usuarios/1", (error, res) => {
+    if (error) return done(error)
+    pm.expect(res.code).to.equal(200)
+    done()
+  })
+})
+```
+
+Se admite [pm.sendRequest](https://learning.postman.com/docs/tests-and-scripts/write-scripts/postman-sandbox-reference/pm-send-request/) con URL o configuración, callbacks, `await`, `Promise.all`, pruebas asíncronas, `done` y `setTimeout` con `clearTimeout`. Las solicitudes secundarias aceptan cabeceras explícitas, texto, raw, urlencoded y GraphQL. Para autenticar una llamada secundaria agrega `Authorization` en `header`. Los estados 4xx y 5xx llegan como respuestas. Los errores de transporte rechazan la promesa o pasan al primer argumento del callback.
+
+Las aserciones de `pm.expect` y `pm.response` usan Chai 6.3.0 dentro de QuickJS. También puedes usar `chai.assert` directamente. Cada fase se inicia con una instancia nueva de Chai, así que las extensiones registradas durante la preparación de la solicitud quedan limitadas a esa fase.
+
+El intérprete QuickJS usa 48 MiB, con 1,2 segundos de ejecución activa y el tiempo de espera configurado por fase. Cada fase permite 16 solicitudes secundarias, 64 temporizadores y respuestas de hasta 2 MiB cada una, con 8 MiB en total. La compatibilidad con Postman es parcial. No se admiten paquetes externos, `setInterval` ni adjuntos en `pm.sendRequest`. Los formularios con archivos se envían desde la petición principal.
+
+## Borradores locales
+
+Los cambios de solicitudes y flujos se recuperan al volver a abrir el mismo cliente y origen. En **Flujos**, el punto del selector identifica borradores. La **×** junto a **Borrador** permite descartarlo. **Guardar** aplica los cambios al flujo y a su programación. El cron sigue usando la última versión guardada mientras editas.
+
+Los borradores se guardan sin cifrar en el almacenamiento local del cliente. Evita secretos en URL, comandos, cuerpos y valores fijos. En solicitudes se omiten archivos, secretos de autenticación directos y valores literales de cabeceras sensibles conocidas. Revisa estos campos y habilita los scripts de confianza al recuperar una pestaña. Si aparece un aviso de espacio insuficiente, guarda tus cambios antes de cerrar.
 
 ## Herramientas de prueba
+
+En la barra de cada solicitud, **Pruebas** reúne **Generar pruebas** y **Prueba de carga**, y **Comparar** contrasta la solicitud en varios entornos. El Llavero está en **Autorización**, la importación de contratos en **Importar** y el servidor simulado en **Mock**, en la barra superior.
 
 ### Generar pruebas
 
@@ -129,7 +366,7 @@ En la app de Mac abre **Autorización**, elige **Bearer Token** o **Basic Auth**
 
 ### Comparar entornos
 
-Configura al menos dos entornos en **Gestionar entornos**. Por ejemplo, usa `{{baseUrl}}/usuarios/1` con un servidor diferente en cada entorno. Pulsa **Comparar** y marca de dos a ocho entornos. El primero marcado en la lista sirve de referencia. Verás el estado HTTP, el tiempo, el tamaño y los campos añadidos, eliminados o modificados en cada respuesta. Los arrays se comparan por posición y el orden de las claves de un objeto se ignora.
+Configura al menos dos entornos en **Gestionar entornos**. Por ejemplo, usa `{{baseUrl}}/usuarios/1` con un servidor diferente en cada entorno. Pulsa **Comparar** y marca de dos a ocho entornos. El primero marcado en la lista sirve de referencia. Confirma los envíos y pulsa **Comparar respuestas**. Verás el estado HTTP, el tiempo, el tamaño y los campos añadidos, eliminados o modificados en cada respuesta. Los arrays se comparan por posición y el orden de las claves de un objeto se ignora.
 
 Cada envío es real. Si la solicitud puede modificar datos o usa scripts activos, confirma antes de ejecutarla. Las variables de los scripts se aíslan por entorno y sus cambios no se guardan. **Cancelar** interrumpe los envíos pendientes. La tabla muestra hasta 250 diferencias por comparación y acorta los valores extensos.
 
@@ -141,7 +378,7 @@ CuyMan convierte Swagger 2.0 y OpenAPI 3.x en colecciones de hasta 1000 solicitu
 
 ### Servidor simulado
 
-En **Mock → Guía rápida** puedes crear y probar un servicio sin usar una API externa.
+En **Mock → Guía rápida · Tu primer mock** puedes crear y probar un servicio sin usar una API externa.
 
 1. Elige **Consultar usuario**. La ruta `GET /usuarios/:id` acepta un identificador como `/usuarios/1`. Edita el nombre en **Respuesta normal**. El JSON es fijo, independientemente del identificador.
 2. Deja el puerto en 0 y pulsa **Iniciar servidor**. **Probar ruta** hace una llamada real al servidor local y muestra el código, la duración y el cuerpo. **Crear solicitud** abre una pestaña editable para cambiar el identificador y pulsar **Enviar**.
@@ -161,31 +398,97 @@ Para probar la colección de OpenAPI del apartado anterior usa el puerto 49180 y
 
 Pulsa **Iniciar servidor**. Si el puerto está ocupado, elige 0 y copia la dirección asignada al importar la colección. **Crear solicitud** abre una pestaña sin enviar nada. **Actualizar** muestra las últimas 20 llamadas por ruta y estado. Para cambiar una respuesta, edítala y pulsa **Aplicar cambios**.
 
-El servidor escucha en `127.0.0.1` y acepta solicitudes de procesos locales. No uses datos sensibles en las respuestas. La configuración es temporal y admite hasta 100 rutas con 1 MiB por respuesta. **Detener** cierra el puerto. Al salir de CuyMan se descartan los datos del simulador.
-
-## Importar cURL
-
-Pega un comando en la barra de URL o elige **Importar → Pegar cURL**. Revisa el resumen y pulsa **Abrir solicitud**. Se crea una pestaña editable. Para enviar la solicitud pulsa **Enviar**.
-
-```sh
-curl 'https://api.ejemplo.com/usuarios' \
-  -H 'Authorization: Bearer {{token}}' \
-  --json '{"nombre":"Ada"}'
-```
-
-El importador interpreta un solo comando localmente, sin invocar la shell ni leer archivos. Admite métodos, cabeceras, autenticación básica y Bearer, datos de texto, JSON y formularios. Para `-F archivo=@foto.png` tendrás que elegir el archivo en **Solicitudes**. Revisa los avisos por opciones omitidas o no compatibles.
-
-En un paso HTTP del canvas pulsa **cURL** o pega el comando en el campo URL. **Aplicar al paso** sustituye método, URL, cabeceras y cuerpo. Usa variables como `{{token}}` para credenciales y configura su origen en el paso. Los formularios con archivos se importan desde **Solicitudes**.
-
-## Borradores locales
-
-Los cambios de solicitudes y flujos se recuperan al volver a abrir el mismo cliente y origen. En **Flujos**, el punto del selector identifica borradores. La **×** junto a **Borrador** permite descartarlo. **Guardar** aplica los cambios al flujo y a su programación. El cron sigue usando la última versión guardada mientras editas.
-
-Los borradores se guardan sin cifrar en el almacenamiento local del cliente. Evita secretos en URL, comandos, cuerpos y valores fijos. En solicitudes se omiten archivos, secretos de autenticación directos y valores literales de cabeceras sensibles conocidas. Revisa estos campos y habilita los scripts de confianza al recuperar una pestaña. Si aparece un aviso de espacio insuficiente, guarda tus cambios antes de cerrar.
+El servidor escucha en `127.0.0.1` y acepta solicitudes de procesos locales. No uses datos sensibles en las respuestas. La configuración es temporal y admite hasta 100 rutas, con estados de 200 a 599, demoras de hasta 60000 ms y 1 MiB por respuesta. **Detener** cierra el puerto. Al salir de CuyMan se descartan los datos del simulador.
 
 ## Flujos, cron y alertas de lentitud
 
 Abre **Flujos** para ver el ejemplo **Monitor de API**. Consulta el servicio local de UUID y conecta el resultado con dos tareas Bash. El ejemplo se abre sin programación activa. Usa **Nuevo** para empezar con un solo comando Bash.
+
+La barra superior de la vista tiene el selector de flujos, **Nuevo**, el nombre, **Deshacer** y **Rehacer**, la papelera para eliminar el flujo, **Compartir**, **Programar**, **Guardar** y **Ejecutar**. Sobre el canvas están **+ HTTP**, **+ Bash**, **+ Condición**, **+ Paralelo**, **Ejemplos**, **Depurar**, **Carga** y **Ordenar**. Debajo, el **Historial de ejecución** muestra cada ejecución y sus pasos.
+
+**Bash ejecuta comandos reales con los permisos de tu usuario.** Revisa todas las ramas, incluidas las anidadas. La ejecución local usa `/bin/bash` sin perfiles y con un entorno reducido. El directorio predeterminado es la carpeta personal. Las exportaciones Postman excluyen los comandos. La CLI y MCP requieren autorización explícita para ejecutar flujos que contengan Bash. Solo se permiten grafos sin ciclos y con todos los pasos conectados.
+
+### Crear y programar un flujo
+
+1. Añade pasos con **+ HTTP** o **+ Bash**. Arrastra las tarjetas para organizarlas. Arrastra desde el punto de salida o pulsa **Éxito** o **Error** y luego el destino. También puedes seleccionar los destinos en el panel de la derecha.
+2. En cada paso HTTP ajusta **Umbral de respuesta lenta (ms)**. Por ejemplo, con `800` recibirás un aviso cuando el servicio tarde más de 800 ms, incluida la descarga del cuerpo. Usa `0` para desactivarlo. Activa **Usar la ruta de error si supera el umbral** para que la lentitud cuente como fallo incluso con HTTP 200.
+3. Revisa los comandos y pulsa **Ejecutar** para probar. Los códigos de salida Bash distintos de cero, los estados HTTP desde 400, los errores de red y los tiempos agotados siguen la rama de error. Si se registra un fallo, el flujo queda marcado con error aunque su rama de recuperación termine bien.
+4. En **Programar** selecciona la zona horaria, el tiempo máximo por paso y los avisos de macOS. Escribe la **Expresión cron** o elige **Cada 5 min**, **Cada hora** o **Lun–vie 9:00**. Marca **Activar horario**, pulsa **Aplicar** y luego **Guardar**. El encabezado mostrará el próximo inicio. Para pausar el horario, desmarca la opción y vuelve a aplicar y guardar.
+
+| Expresión cron | Frecuencia en la zona seleccionada |
+| --- | --- |
+| `*/5 * * * *` | Cada cinco minutos |
+| `0 9 * * 1-5` | De lunes a viernes a las 9 a. m. |
+| `30 22 * * *` | Cada día a las 10:30 p. m. |
+
+### Ejecución manual y flujos compartidos
+
+Puedes ejecutar un flujo bajo demanda sin definir horarios ni instalar el agente de cron. En **Flujos** pulsa **Ejecutar** para guardar y ejecutar una vez desde el inicio. Si contiene Bash, CuyMan pide revisar los comandos. **Ejecutar desde aquí** permite iniciar una rama del borrador. **Programar** es opcional.
+
+1. Abre el flujo o borrador y pulsa **Compartir**. En la vista de flujos también puedes usar **Exportar**.
+2. Revisa los pasos y la vista previa. Pulsa **Descargar JSON** para obtener un archivo `.cuyman.flow.json` o **Copiar JSON** para compartir el texto por el medio que elijas.
+3. En el otro equipo abre **Importar → Flujo de CuyMan**. Elige el archivo o pega el JSON y pulsa **Revisar flujo**.
+4. Comprueba las URL, los comandos Bash y las variables que falten. Pulsa **Abrir como borrador** para crear una copia independiente. Completa los valores locales, revisa las rutas de archivos y ejecuta cuando corresponda.
+
+Para practicar, importa el [flujo de ejemplo UUID y eco local](docs/UUID.cuyman.flow.json) como se explica en [Primer flujo](#primer-flujo).
+
+La copia incluye las posiciones, conexiones, asignaciones entre pasos, listas, concurrencia, reintentos y umbrales. Por defecto se comparte para ejecución manual. Si el original tiene cron activo, puedes incluir su horario como referencia. Al importar, la programación siempre queda desactivada.
+
+El formato es propio de CuyMan. Las cabeceras y los cuerpos JSON se guardan como objetos para que la vista previa, Git y los diffs muestren claves y valores legibles. Los cuerpos que cambiarían al convertirlos, como números enormes o claves repetidas, se mantienen como texto. CuyMan importa también los archivos anteriores, con esos campos como texto. No incluye colecciones, historial, respuestas, lotes pendientes ni valores fijos de variables. La aplicación sustituye credenciales reconocidas en cabeceras, parámetros y campos JSON por variables para completar. **Revisa el JSON antes de enviarlo.** Los comandos, directorios, URL y cuerpos pueden contener otros datos privados. Importar una copia no ejecuta los pasos ni sobrescribe otro flujo.
+
+### Ampliar y navegar por el canvas
+
+El canvas admite coordenadas positivas y negativas en ambos ejes. Puedes arrastrar una tarjeta en cualquier dirección y mantener el puntero cerca del borde para desplazar la vista sin soltarla. Si pierdes de vista los pasos, pulsa **1** fuera de los campos de texto para encuadrar todo el flujo.
+
+Pulsa **Ampliar** para ocupar la ventana y **Restaurar** o **Esc** para volver. Puedes mantener el canvas ampliado y abrir el editor con el icono de panel o con doble clic en un servicio.
+
+| Acción | Control |
+| --- | --- |
+| Acercar o alejar | **+** y **−**, gesto de pinza o **⌘/Ctrl** con la rueda sobre el canvas |
+| Recuperar el 100 % | Pulsa el porcentaje o la tecla **0** |
+| Ver todo el flujo | Pulsa el icono de encuadre o la tecla **1** |
+| Desplazar la vista | Arrastra el fondo o desliza dos dedos sobre el trackpad |
+
+El encuadre y el zoom conservan las posiciones de los servicios. **Ordenar** sí reorganiza los pasos del flujo.
+
+![Canvas ampliado al 150 % con sus rutas de éxito y error](docs/canvas-ampliado.png)
+
+### Conectar servicios al arrastrar
+
+Arrastra el punto verde de **Éxito** o el rojo de **Error** hasta cualquier parte de la tarjeta de destino. La línea punteada sigue el puntero y el borde del destino se ilumina con el color de la ruta. Al soltar, solo cambia esa salida. Pulsa **Guardar** para conservar el flujo.
+
+Suelta en el fondo para crear un **Servicio HTTP** o una **Tarea Bash** ya conectada. Pulsa **Esc** mientras arrastras o cierra el selector para conservar la conexión anterior. CuyMan rechaza conexiones a la misma tarjeta y rutas que formen un ciclo. Para desconectar una salida elige **Finalizar** en el editor del paso.
+
+![La ruta de error se arrastra hasta otro servicio con el canvas al 150 %](docs/conectar-arrastrando.png)
+
+### Deshacer y rehacer
+
+Usa los botones de flecha del canvas o **⌘Z** y **⇧⌘Z** en Mac. También funcionan **Ctrl+Z** y **Ctrl+Y**. Dentro de los campos de texto se conserva la edición nativa. Cada arrastre cuenta como un cambio. El historial de edición mantiene hasta 60 estados en memoria y se reinicia al cambiar de flujo o recargar. Deshacer una edición no revierte solicitudes o comandos ya ejecutados.
+
+### Conectar servicios
+
+Cada tarjeta muestra las variables que necesita o las que faltan. Selecciona el paso para ver dónde se usa cada nombre y qué otros pasos consumen sus resultados. **Mis colecciones** copia solicitudes simples conservando las plantillas de URL, cabeceras y cuerpo. Se excluyen scripts, archivos y autorización automática. Las copias antiguas que ya tienen valores sustituidos requieren copiar de nuevo la solicitud para recuperar los nombres.
+
+1. Escribe `{{baseUrl}}/usuarios/{{id}}` en el destino HTTP. Para Bash, usa por ejemplo `"$CUYMAN_VAR_id"`. La detección de Bash reconoce referencias escritas literalmente con el prefijo `CUYMAN_VAR_`.
+2. En **Variables del paso** asigna a `baseUrl` un valor fijo o una copia del entorno, la colección o las variables globales. Los cambios posteriores en el entorno no modifican la copia.
+3. En `id` elige un paso anterior y **Campo JSON → Elegir en JSON**. Despliega los objetos o listas y marca los campos. También puedes escribir una ruta como `cliente.id`, usar el código de estado o elegir la salida de texto.
+
+### Elegir campos de una respuesta
+
+1. Conecta **Listar usuarios** con **Consultar usuario**. En el segundo servicio puedes usar una URL como `{{baseUrl}}/usuarios/{{id}}`.
+2. Selecciona el primer paso y pulsa **Probar servicio**. Se envía una solicitud HTTP real sin guardar el flujo, ejecutar las demás tareas ni activar cron. Para probar varios servicios encadenados, pruébalos en orden. Las muestras de prueba se mantienen temporalmente en memoria y se descartan al cambiar de flujo o recargar la página.
+3. Abre `usuarios`, despliega `[0]` y marca `id`. Puedes seleccionar varios campos, elegir el destino y asignar cada uno a una variable existente. También puedes crear parámetros de URL y cabeceras HTTP. Evita poner credenciales en la URL.
+4. Pulsa **Vincular campos** y **Guardar**. En cada ejecución, el destino recibe los valores de la respuesta nueva. Los índices se refieren a posiciones en la lista.
+
+![Selección de id y ciudad en la primera fila de una lista JSON](docs/campos-json.png)
+
+Usa **Ver JSON** en el paso o **Ver JSON y vincular campos** en el historial para reutilizar una respuesta guardada sin repetir la petición. Si desactivaste **Guardar cuerpos en el historial**, usa una prueba individual. Los valores de claves sensibles habituales se ocultan en el selector. El flujo usa la respuesta real al ejecutarse.
+
+Solo se ofrecen pasos presentes en todas las rutas que llegan al destino. Puedes guardar un flujo incompleto sin horario. Antes de ejecutar o programar, completa las asignaciones. Si en ejecución falta un campo JSON se toma la rama de error sin enviar la solicitud de destino.
+
+Para el paso inmediatamente anterior puedes usar `{{previousStatus}}` y `{{previousOutput}}` en HTTP, o `"$CUYMAN_PREVIOUS_STATUS"` y `"$CUYMAN_PREVIOUS_OUTPUT"` en Bash. El texto transferido se limita a 8192 caracteres. La extracción JSON de HTTP admite respuestas completas hasta 24 MiB acumulados por ejecución.
+
+![Variables vinculadas a un entorno y a un campo JSON del paso anterior](docs/variables.png)
 
 ### Condiciones, recuperación y ramas paralelas
 
@@ -249,124 +552,6 @@ cuyman flow run ejemplos/Paralelo-anidado.cuyman.flow.json --env ejemplos/Local.
 cuyman flow run ejemplos/Renovar-401.cuyman.flow.json --env ejemplos/Local.postman_environment.json --outputs
 ```
 
-### Ejecución manual y flujos compartidos
-
-Puedes ejecutar un flujo bajo demanda sin definir horarios ni instalar el agente de cron. En **Flujos** pulsa **Ejecutar** para guardar y ejecutar una vez desde el inicio. Si contiene Bash, CuyMan pide revisar los comandos. **Ejecutar desde aquí** permite iniciar una rama del borrador. **Programar** es opcional.
-
-1. Abre el flujo o borrador y pulsa **Compartir**. En la vista de flujos también puedes usar **Exportar**.
-2. Revisa los pasos y la vista previa. Pulsa **Descargar JSON** para obtener un archivo `.cuyman.flow.json` o **Copiar JSON** para compartir el texto por el medio que elijas.
-3. En el otro equipo abre **Importar → Flujo de CuyMan**. Elige el archivo o pega el JSON y pulsa **Revisar flujo**.
-4. Comprueba las URL, los comandos Bash y las variables que falten. Pulsa **Abrir como borrador** para crear una copia independiente. Completa los valores locales, revisa las rutas de archivos y ejecuta cuando corresponda.
-
-Prueba el [flujo de ejemplo UUID y eco local](docs/UUID.cuyman.flow.json) en la app de Mac. Importa el archivo y pulsa **Ejecutar**. El primer paso obtiene un UUID y el segundo lo envía como parámetro `referencia` al servicio de eco. Ambos servicios de prueba se ejecutan en el puerto local 4177.
-
-La copia incluye las posiciones, conexiones, asignaciones entre pasos, listas, concurrencia, reintentos y umbrales. Por defecto se comparte para ejecución manual. Si el original tiene cron activo, puedes incluir su horario como referencia. Al importar, la programación siempre queda desactivada.
-
-El formato es propio de CuyMan. Las cabeceras y los cuerpos JSON se guardan como objetos para leerlos y compararlos en Git; también se aceptan archivos anteriores con esos campos como texto. No incluye colecciones, historial, respuestas, lotes pendientes ni valores fijos de variables. La aplicación sustituye credenciales reconocidas en cabeceras, parámetros y campos JSON por variables para completar. **Revisa el JSON antes de enviarlo.** Los comandos, directorios, URL y cuerpos pueden contener otros datos privados. Importar una copia no ejecuta los pasos ni sobrescribe otro flujo.
-
-### Ampliar y navegar por el canvas
-
-El canvas admite coordenadas positivas y negativas en ambos ejes. Puedes arrastrar una tarjeta en cualquier dirección y mantener el puntero cerca del borde para desplazar la vista sin soltarla. Si pierdes de vista los pasos, pulsa **1** fuera de los campos de texto para encuadrar todo el flujo.
-
-Pulsa **Ampliar** para ocupar la ventana y **Restaurar** o **Esc** para volver. Puedes mantener el canvas ampliado y abrir el editor con el icono de panel o con doble clic en un servicio.
-
-| Acción | Control |
-| --- | --- |
-| Acercar o alejar | **+** y **−**, gesto de pinza o **⌘/Ctrl** con la rueda sobre el canvas |
-| Recuperar el 100 % | Pulsa el porcentaje o la tecla **0** |
-| Ver todo el flujo | Pulsa el icono de encuadre o la tecla **1** |
-| Desplazar la vista | Arrastra el fondo o desliza dos dedos sobre el trackpad |
-
-El encuadre y el zoom conservan las posiciones de los servicios. **Ordenar** sí reorganiza los pasos del flujo.
-
-![Canvas ampliado al 150 % con sus rutas de éxito y error](docs/canvas-ampliado.png)
-
-### Conectar servicios al arrastrar
-
-Arrastra el punto verde de **Éxito** o el rojo de **Error** hasta cualquier parte de la tarjeta de destino. La línea punteada sigue el puntero y el borde del destino se ilumina con el color de la ruta. Al soltar, solo cambia esa salida. Pulsa **Guardar** para conservar el flujo.
-
-Suelta en el fondo para crear un **Servicio HTTP** o una **Tarea Bash** ya conectada. Pulsa **Esc** mientras arrastras o cierra el selector para conservar la conexión anterior. CuyMan rechaza conexiones a la misma tarjeta y rutas que formen un ciclo. Para desconectar una salida elige **Finalizar** en el editor del paso.
-
-![La ruta de error se arrastra hasta otro servicio con el canvas al 150 %](docs/conectar-arrastrando.png)
-
-### Deshacer y rehacer
-
-Usa los botones de flecha del canvas o **⌘Z** y **⇧⌘Z** en Mac. También funcionan **Ctrl+Z** y **Ctrl+Y**. Dentro de los campos de texto se conserva la edición nativa. Cada arrastre cuenta como un cambio. El historial de edición mantiene hasta 60 estados en memoria y se reinicia al cambiar de flujo o recargar. Deshacer una edición no revierte solicitudes o comandos ya ejecutados.
-
-### Depurar un flujo
-
-En **Flujos**, marca el punto junto al método HTTP o Bash de los pasos donde quieras detenerte. Abre **Depurar** y revisa las ramas y los comandos antes de iniciar. Los puntos también se pueden cambiar desde el depurador y se conservan durante la sesión de edición.
-
-- La ejecución se pausa antes del primer paso. **Paso a paso** ejecuta el paso actual y pausa antes del siguiente. **Continuar** avanza hasta otro punto de interrupción o el final. **Detener** y cerrar el diálogo cancelan la sesión.
-- Inspecciona las variables de entrada, el estado, la salida y la duración de los últimos pasos. Las claves sensibles conocidas aparecen ocultas. La vista recorta las salidas a 4096 caracteres y conserva los últimos 80 resultados en memoria.
-- Una lista se procesa como un paso con su concurrencia y reintentos habituales. Se muestran las entradas de los diez primeros elementos. Las pausas no consumen el tiempo de espera del paso.
-- El depurador ejecuta una copia temporal sin modificar el horario ni el historial del cron. Las peticiones y comandos son reales. Si hay un cron activo, seguirá funcionando de manera independiente.
-
-### Ejecutar desde un paso
-
-Selecciona la tarjeta de partida y pulsa **Ejecutar desde aquí**. Revisa las respuestas previas, los destinos posibles y los comandos Bash antes de confirmar. Se ejecuta el borrador desde ese nodo siguiendo las rutas de éxito o error, con sus listas y reintentos. Esta acción queda en el historial como **Desde nodo** y conserva el flujo guardado y su horario.
-
-Las entradas que vienen de pasos omitidos se toman de **Probar servicio** o del historial compatible generado desde la versión 0.13.0. Si varios pasos llegan al nodo inicial, `previousStatus` y `previousOutput` usan la respuesta disponible más reciente de sus predecesores directos. Si faltan datos, el cuerpo estaba desactivado o se ocultó un valor necesario, vuelve a probar el servicio de origen antes de continuar. Para usar esta función con cron en segundo plano actualiza el agente con `cuyman background install`.
-
-### Crear y programar un flujo
-
-1. Añade pasos con **+ HTTP** o **+ Bash**. Arrastra las tarjetas para organizarlas. Arrastra desde el punto de salida o pulsa **Éxito** o **Error** y luego el destino. También puedes seleccionar los destinos en el panel de la derecha.
-2. En cada paso HTTP ajusta **Umbral de respuesta lenta (ms)**. Por ejemplo, con `800` recibirás un aviso cuando el servicio tarde más de 800 ms, incluida la descarga del cuerpo. Usa `0` para desactivarlo. Activa **Usar la ruta de error si supera el umbral** para que la lentitud cuente como fallo incluso con HTTP 200.
-3. Revisa los comandos y pulsa **Ejecutar** para probar. Los códigos de salida Bash distintos de cero, los estados HTTP desde 400, los errores de red y los tiempos agotados siguen la rama de error. Si se registra un fallo, el flujo queda marcado con error aunque su rama de recuperación termine bien.
-4. En **Programar** selecciona la zona horaria, el tiempo máximo por paso y los avisos de macOS. Marca **Activar horario**, pulsa **Aplicar** y luego **Guardar**. El encabezado mostrará el próximo inicio. Para pausar el horario, desmarca la opción y vuelve a aplicar y guardar.
-
-| Expresión cron | Frecuencia en la zona seleccionada |
-| --- | --- |
-| `*/5 * * * *` | Cada cinco minutos |
-| `0 9 * * 1-5` | De lunes a viernes a las 9 a. m. |
-| `30 22 * * *` | Cada día a las 10:30 p. m. |
-
-### Segundo plano en macOS
-
-El agente de tu usuario inicia el cron al entrar en la sesión de macOS después de encender o reiniciar la Mac. Funciona con el navegador, la Terminal y VS Code cerrados. Para la primera instalación, cierra los servidores de CuyMan y la extensión. Si el agente ya está activo puedes actualizarlo con las ventanas abiertas cuando no haya ejecuciones en curso ni fallidos pendientes que solo estén en memoria. Desde la carpeta del proyecto ejecuta lo siguiente.
-
-```sh
-node cli.js background install
-node cli.js background status
-```
-
-Al volver a abrir **Flujos** verás **Segundo plano activo**. El agente usa un socket local privado y mantiene separados los flujos del navegador (4177) y de la extensión (4178). Instala la extensión 0.5.0 o posterior antes de utilizar el agente. Usar versiones anteriores a la vez podría duplicar ejecuciones. Vuelve a ejecutar `install` al actualizar CuyMan o cambiar la ubicación de Node. Para desactivar el inicio automático usa `node cli.js background uninstall`. Se conservan tus datos.
-
-La Mac debe estar despierta y tu sesión iniciada. Los servicios que invoques también deben estar disponibles, incluidas las API de ejemplo que dependen de `cuyman serve`. Se omiten los turnos perdidos y las ejecuciones simultáneas del mismo flujo. Sin el agente o en puertos personalizados, mantén abierto el servidor local.
-
-Los avisos aparecen en CuyMan al iniciar, finalizar, fallar o superar el umbral. Para los avisos del sistema, permite las notificaciones de Editor de Scripts en macOS. CuyMan usa `osascript` y envía solo los nombres y el estado o el tiempo, según el evento.
-
-### Historial y datos de cada paso
-
-Selecciona una fila del **Historial de ejecución** para consultar el origen manual o cron, zona horaria, inicio, fin, duración, umbral, rama tomada y resultado. Las filas del flujo agrupan los pasos de la ejecución. Las filas HTTP incluyen URL, método, cabeceras, cuerpos, estado y bytes. Para Bash se muestran directorio, comando, salida estándar, errores y código de salida. Puedes descargar el registro como JSON.
-
-Los flujos y las últimas 200 entradas se almacenan por puerto en `~/.cuyman/flows-<puerto>.json` con permisos de lectura y escritura para tu usuario. Los detalles conservan hasta 24 MiB en total. La salida Bash se limita a 8192 caracteres por canal. En el historial se enmascaran claves sensibles habituales, pero puede haber otros secretos. Puedes desactivar **Guardar cuerpos en el historial**. Los datos necesarios para ejecutar los pasos se guardan en texto plano.
-
-### Conectar servicios
-
-Cada tarjeta muestra las variables que necesita o las que faltan. Selecciona el paso para ver dónde se usa cada nombre y qué otros pasos consumen sus resultados. **Mis colecciones** copia solicitudes simples conservando las plantillas de URL, cabeceras y cuerpo. Se excluyen scripts, archivos y autorización automática. Las copias antiguas que ya tienen valores sustituidos requieren copiar de nuevo la solicitud para recuperar los nombres.
-
-1. Escribe `{{baseUrl}}/usuarios/{{id}}` en el destino HTTP. Para Bash, usa por ejemplo `"$CUYMAN_VAR_id"`. La detección de Bash reconoce referencias escritas literalmente con el prefijo `CUYMAN_VAR_`.
-2. En **Variables del paso** asigna a `baseUrl` un valor fijo o una copia del entorno, la colección o las variables globales. Los cambios posteriores en el entorno no modifican la copia.
-3. En `id` elige un paso anterior y **Campo JSON → Elegir en JSON**. Despliega los objetos o listas y marca los campos. También puedes escribir una ruta como `cliente.id`, usar el código de estado o elegir la salida de texto.
-
-### Elegir campos de una respuesta
-
-1. Conecta **Listar usuarios** con **Consultar usuario**. En el segundo servicio puedes usar una URL como `{{baseUrl}}/usuarios/{{id}}`.
-2. Selecciona el primer paso y pulsa **Probar servicio**. Se envía una solicitud HTTP real sin guardar el flujo, ejecutar las demás tareas ni activar cron. Para probar varios servicios encadenados, pruébalos en orden. Las muestras de prueba se mantienen temporalmente en memoria y se descartan al cambiar de flujo o recargar la página.
-3. Abre `usuarios`, despliega `[0]` y marca `id`. Puedes seleccionar varios campos, elegir el destino y asignar cada uno a una variable existente. También puedes crear parámetros de URL y cabeceras HTTP. Evita poner credenciales en la URL.
-4. Pulsa **Vincular campos** y **Guardar**. En cada ejecución, el destino recibe los valores de la respuesta nueva. Los índices se refieren a posiciones en la lista.
-
-![Selección de id y ciudad en la primera fila de una lista JSON](docs/campos-json.png)
-
-Usa **Ver JSON** en el paso o **Ver JSON y vincular campos** en el historial para reutilizar una respuesta guardada sin repetir la petición. Si desactivaste **Guardar cuerpos en el historial**, usa una prueba individual. Los valores de claves sensibles habituales se ocultan en el selector. El flujo usa la respuesta real al ejecutarse.
-
-Solo se ofrecen pasos presentes en todas las rutas que llegan al destino. Puedes guardar un flujo incompleto sin horario. Antes de ejecutar o programar, completa las asignaciones. Si en ejecución falta un campo JSON se toma la rama de error sin enviar la solicitud de destino.
-
-Para el paso inmediatamente anterior puedes usar `{{previousStatus}}` y `{{previousOutput}}` en HTTP, o `"$CUYMAN_PREVIOUS_STATUS"` y `"$CUYMAN_PREVIOUS_OUTPUT"` en Bash. El texto transferido se limita a 8192 caracteres. La extracción JSON de HTTP admite respuestas completas hasta 24 MiB acumulados por ejecución.
-
-![Variables vinculadas a un entorno y a un campo JSON del paso anterior](docs/variables.png)
-
 ### Ejecutar un servicio por cada elemento de una lista
 
 1. Desde el paso de origen abre **Probar servicio** o **Ver JSON** y elige el destino.
@@ -415,67 +600,45 @@ Si falta un campo en algunas filas, activa **Crear el campo donde falte** para a
 
 Para usar la edición en lote en segundo plano actualiza el agente de macOS a la versión 0.11.0 o posterior mediante `cuyman background install`.
 
-**Bash ejecuta comandos reales con los permisos de tu usuario.** Revisa todas las ramas, incluidas las anidadas. La ejecución local usa `/bin/bash` sin perfiles y con un entorno reducido. El directorio predeterminado es la carpeta personal. Las exportaciones Postman excluyen los comandos. La CLI y MCP requieren autorización explícita para ejecutar flujos que contengan Bash. Solo se permiten grafos sin ciclos y con todos los pasos conectados.
+### Depurar un flujo
 
-## Auditorías de seguridad
+En **Flujos**, marca el punto junto al método HTTP o Bash de los pasos donde quieras detenerte. Abre **Depurar** y revisa las ramas y los comandos antes de iniciar. Los puntos también se pueden cambiar desde el depurador y se conservan durante la sesión de edición.
 
-[GitHub Actions](https://github.com/0sw2ld0/CuyMan/actions/workflows/security.yml) ejecuta los controles a diario a las 07:17 de Lima, con cada envío a `main`, en las propuestas de cambio y bajo demanda con **Run workflow**.
+- La ejecución se pausa antes del primer paso. **Paso a paso** ejecuta el paso actual y pausa antes del siguiente. **Continuar** avanza hasta otro punto de interrupción o el final. **Detener** y cerrar el diálogo cancelan la sesión.
+- Inspecciona las variables de entrada, el estado, la salida y la duración de los últimos pasos. Las claves sensibles conocidas aparecen ocultas. La vista recorta las salidas a 4096 caracteres y conserva los últimos 80 resultados en memoria.
+- Una lista se procesa como un paso con su concurrencia y reintentos habituales. Se muestran las entradas de los diez primeros elementos. Las pausas no consumen el tiempo de espera del paso.
+- El depurador ejecuta una copia temporal sin modificar el horario ni el historial del cron. Las peticiones y comandos son reales. Si hay un cron activo, seguirá funcionando de manera independiente.
 
-- **Paquetes npm.** El análisis incluye el árbol de producción y desarrollo del archivo de bloqueo. Una vulnerabilidad desde gravedad baja hace fallar el control. También se ejecuta la suite de pruebas.
-- **Node.js para macOS.** El control lee la versión de [macos/build.sh](macos/build.sh) y comprueba los [avisos de Node.js](https://github.com/nodejs/security-wg/blob/main/vuln/core/index.json), los [parches de seguridad de la rama](https://nodejs.org/dist/index.json) y el [fin de soporte](https://github.com/nodejs/Release/blob/main/schedule.json). No inspecciona el Node instalado por cada usuario ni el de VS Code. Los resultados de `main` se publican en [Code scanning](https://github.com/0sw2ld0/CuyMan/security/code-scanning). Si falla una fuente, el control falla y las alertas anteriores se conservan.
-- **Dependabot.** Consulta [las alertas del repositorio](https://github.com/0sw2ld0/CuyMan/security/dependabot). Las correcciones de seguridad y las actualizaciones semanales de npm y GitHub Actions se proponen para revisión. No hay fusión automática.
+### Ejecutar desde un paso
 
-Para reproducir las comprobaciones desde la raíz usa una versión actualizada de Node.js y ejecuta lo siguiente.
+Selecciona la tarjeta de partida y pulsa **Ejecutar desde aquí**. Revisa las respuestas previas, los destinos posibles y los comandos Bash antes de confirmar. Se ejecuta el borrador desde ese nodo siguiendo las rutas de éxito o error, con sus listas y reintentos. Esta acción queda en el historial como **Desde nodo** y conserva el flujo guardado y su horario.
 
-```sh
-npm ci --ignore-scripts
-npm audit --include=dev --audit-level=low
-npm run audit:node
-npm test
-```
+Las entradas que vienen de pasos omitidos se toman de **Probar servicio** o del historial compatible generado desde la versión 0.13.0. Si varios pasos llegan al nodo inicial, `previousStatus` y `previousOutput` usan la respuesta disponible más reciente de sus predecesores directos. Si faltan datos, el cuerpo estaba desactivado o se ocultó un valor necesario, vuelve a probar el servicio de origen antes de continuar. Para usar esta función con cron en segundo plano actualiza el agente con `cuyman background install`.
 
-Si aparece una alerta de Node.js, sigue la [guía de compilación para macOS](macos/README.md#compilar) para actualizar la versión y la suma SHA-256. Repite la auditoría antes de distribuir una nueva compilación.
+### Segundo plano en macOS
 
-## Terminal
-
-Usa el parche de seguridad más reciente de una rama LTS compatible de Node.js. En macOS, si instalaste la app en Aplicaciones, puedes usar su versión de Node en esta terminal con `export PATH="/Applications/CuyMan.app/Contents/MacOS:$PATH"`. Ejecuta `node -v` para comprobarlo. El agente de cron y el servidor MCP conservan la ruta del ejecutable con el que se registraron. Para cambiarla, vuelve a instalar el agente con `cuyman background install` y registra de nuevo el MCP con el ejecutable elegido.
-
-Después de instalar las dependencias, ejecuta `node cli.js --help`. Para tener `cuyman` en tu PATH puedes usar `npm link --ignore-scripts` en esta carpeta. Las peticiones a otras APIs funcionan sin abrir CuyMan. Para los ejemplos locales inicia `cuyman serve` y abre otra terminal en el proyecto.
+El agente de tu usuario inicia el cron al entrar en la sesión de macOS después de encender o reiniciar la Mac. Funciona con el navegador, la Terminal y VS Code cerrados. Para la primera instalación, cierra los servidores de CuyMan y la extensión. Si el agente ya está activo puedes actualizarlo con las ventanas abiertas cuando no haya ejecuciones en curso ni fallidos pendientes que solo estén en memoria. Desde la carpeta del proyecto ejecuta lo siguiente.
 
 ```sh
-cuyman GET http://127.0.0.1:4177/api/uuid
-cuyman POST http://127.0.0.1:4177/api/eco -H 'X-Prueba: hola' -d '{"id":1}'
-cuyman POST http://127.0.0.1:4177/api/eco -F titulo=demo -F archivo=@README.md
-cuyman list ejemplos/Pruebas.postman_collection.json
-cuyman run ejemplos/Pruebas.postman_collection.json \
-  -r 'Peticiones asíncronas' -e ejemplos/Local.postman_environment.json --scripts --json
-cuyman export GET '{{baseUrl}}/uuid' > mi-api.postman_collection.json
+node cli.js background install
+node cli.js background status
 ```
 
-`run` ejecuta la colección en orden. Selecciona una solicitud con `-r`. Usa `--scripts` para código revisado o `--skip-scripts` para omitirlo. En una petición individual puedes pasar archivos JavaScript con `--pre` y `--test`. Las variables de `--var clave=valor` prevalecen sobre el entorno. Los cambios de variables duran esa ejecución.
+Al volver a abrir **Flujos** verás **Segundo plano activo**. El agente usa un socket local privado y mantiene separados los flujos del navegador (4177) y de la extensión (4178). Instala la extensión 0.5.0 o posterior antes de utilizar el agente. Usar versiones anteriores a la vez podría duplicar ejecuciones. Vuelve a ejecutar `install` al actualizar CuyMan o cambiar la ubicación de Node. Para desactivar el inicio automático usa `node cli.js background uninstall`. Se conservan tus datos.
 
-`--json` produce un informe apto para automatización. Sin esa opción, redirige la salida de una petición individual para guardar los bytes de respuesta. Un estado HTTP de 400 o superior, una prueba fallida o un error de ejecución producen el código de salida 1. Los errores de argumentos o configuración devuelven 2 y la cancelación devuelve 130. Usa `--fail-fast` para detener la colección al primer fallo.
+La Mac debe estar despierta y tu sesión iniciada. Los servicios que invoques también deben estar disponibles, incluidas las API de ejemplo que dependen de `cuyman serve`. Se omiten los turnos perdidos y las ejecuciones simultáneas del mismo flujo. Sin el agente o en puertos personalizados, mantén abierto el servidor local.
 
-### Ejecutar flujos desde la terminal
+Los avisos aparecen en CuyMan al iniciar, finalizar, fallar o superar el umbral. Para los avisos del sistema, permite las notificaciones de Editor de Scripts en macOS. CuyMan usa `osascript` y envía solo los nombres y el estado o el tiempo, según el evento.
 
-Con la app abierta en el puerto 4177 o `cuyman serve` en otra terminal, prueba el flujo que genera un UUID y se lo pasa al siguiente servicio.
+### Historial y datos de cada paso
 
-```sh
-cuyman flow list --dir ejemplos
-cuyman flow describe ejemplos/UUID.cuyman.flow.json
-cuyman flow run ejemplos/UUID.cuyman.flow.json --json --outputs
-```
+Selecciona una fila del **Historial de ejecución** para consultar el origen manual o cron, zona horaria, inicio, fin, duración, umbral, rama tomada y resultado. Las filas del flujo agrupan los pasos de la ejecución. Las filas HTTP incluyen URL, método, cabeceras, cuerpos, estado y bytes. Para Bash se muestran directorio, comando, salida estándar, errores y código de salida. Puedes descargar el registro como JSON.
 
-Para un flujo guardado, usa su ID o su nombre exacto si es único. Por ejemplo, `cuyman flow run "Monitor de API" --var region=lima`. El puerto predeterminado de los flujos guardados es 4177. Agrega `--port 4178` para los de VS Code. Los archivos compartidos también admiten la forma corta `cuyman run archivo.cuyman.flow.json`.
-
-- `describe` muestra los pasos, las rutas de éxito y error y las variables pendientes. Para completar valores usa `-e entorno.postman_environment.json` o repite `--var clave=valor`. Las variables explícitas tienen prioridad sobre el entorno y los valores fijos. Los enlaces a pasos anteriores y las variables automáticas se conservan.
-- `run` realiza una sola ejecución con las ramas, iteraciones, límites de concurrencia y reintentos del flujo. Puede modificar datos en los servicios de destino. Deja intactos el horario, el historial y la cola de fallidos de la app.
-- `--json` incluye estado, tiempos y resultados por paso. Si hay más de 500 registros conserva los 250 primeros y los 250 últimos. `--outputs` agrega cuerpos HTTP y salida estándar de Bash cuando el paso permite registrarlos. Puede incluir datos sensibles y se limita a 131 072 caracteres en total.
-- Si alguna rama contiene Bash, revisa los comandos en el archivo o en el editor antes de añadir `--allow-bash`. La opción `--scripts` para Postman es independiente.
+Los flujos y las últimas 200 entradas se almacenan por puerto en `~/.cuyman/flows-<puerto>.json` con permisos de lectura y escritura para tu usuario. Los detalles conservan hasta 24 MiB en total. La salida Bash se limita a 8192 caracteres por canal. En el historial se enmascaran claves sensibles habituales, pero puede haber otros secretos. Puedes desactivar **Guardar cuerpos en el historial**. Los datos necesarios para ejecutar los pasos se guardan en texto plano.
 
 ## Agentes y servicios
 
-Abre **Agentes** en la barra superior. Las cinco herramientas funcionan localmente con código propio y sin paquetes de Postman. No es necesario tener un modelo de IA para usar el mapa, el análisis ni el generador.
+Abre **Agentes** en la barra superior. Las cinco herramientas, **Mapa**, **Impacto**, **Desde código**, **Skills** y **Permisos MCP**, funcionan localmente con código propio y sin paquetes de Postman. No es necesario tener un modelo de IA para usar el mapa, el análisis ni el generador.
 
 ### Mapa e impacto
 
@@ -517,6 +680,43 @@ Para usar una credencial Bearer, configura por separado la variable de proceso `
 
 La política y la auditoría residen en `~/.cuyman/agents`. El registro contiene fechas, identificadores, decisiones, origen, método, estado y tiempos, sin cuerpos ni tokens. La interfaz muestra hasta 60 eventos recientes. El nombre del agente identifica la configuración del proceso. No autentica a usuarios del sistema operativo. La política se limita al transporte MCP y no restringe la app interactiva, el cron, la CLI directa ni otras herramientas con acceso a la máquina.
 
+## Terminal
+
+Usa el parche de seguridad más reciente de una rama LTS compatible de Node.js. En macOS, si instalaste la app en Aplicaciones, puedes usar su versión de Node en esta terminal con `export PATH="/Applications/CuyMan.app/Contents/MacOS:$PATH"`. Ejecuta `node -v` para comprobarlo. El agente de cron y el servidor MCP conservan la ruta del ejecutable con el que se registraron. Para cambiarla, vuelve a instalar el agente con `cuyman background install` y registra de nuevo el MCP con el ejecutable elegido.
+
+Después de instalar las dependencias, ejecuta `node cli.js --help`. Para tener `cuyman` en tu PATH puedes usar `npm link --ignore-scripts` en esta carpeta. Las peticiones a otras APIs funcionan sin abrir CuyMan. Para los ejemplos locales inicia `cuyman serve` y abre otra terminal en el proyecto. `serve` acepta `--port` y, en macOS, `--open` para abrir el navegador. La CLI muestra sus mensajes en español.
+
+```sh
+cuyman GET http://127.0.0.1:4177/api/uuid
+cuyman POST http://127.0.0.1:4177/api/eco -H 'X-Prueba: hola' -d '{"id":1}'
+cuyman POST http://127.0.0.1:4177/api/eco -F titulo=demo -F archivo=@README.md
+cuyman list ejemplos/Pruebas.postman_collection.json
+cuyman run ejemplos/Pruebas.postman_collection.json \
+  -r 'Peticiones asíncronas' -e ejemplos/Local.postman_environment.json --scripts --json
+cuyman export GET '{{baseUrl}}/uuid' > mi-api.postman_collection.json
+```
+
+`run` ejecuta la colección en orden. Selecciona una solicitud con `-r`. Usa `--scripts` para código revisado o `--skip-scripts` para omitirlo. En una petición individual puedes pasar archivos JavaScript con `--pre` y `--test`. Las variables de `--var clave=valor` prevalecen sobre el entorno. Los cambios de variables duran esa ejecución.
+
+`--json` produce un informe apto para automatización. Sin esa opción, redirige la salida de una petición individual para guardar los bytes de respuesta. Un estado HTTP de 400 o superior, una prueba fallida o un error de ejecución producen el código de salida 1. Los errores de argumentos o configuración devuelven 2 y la cancelación devuelve 130. Usa `--fail-fast` para detener la colección al primer fallo.
+
+### Ejecutar flujos desde la terminal
+
+Con la app abierta en el puerto 4177 o `cuyman serve` en otra terminal, prueba el flujo que genera un UUID y se lo pasa al siguiente servicio.
+
+```sh
+cuyman flow list --dir ejemplos
+cuyman flow describe ejemplos/UUID.cuyman.flow.json
+cuyman flow run ejemplos/UUID.cuyman.flow.json --json --outputs
+```
+
+Para un flujo guardado, usa su ID o su nombre exacto si es único. Por ejemplo, `cuyman flow run "Monitor de API" --var region=lima`. El puerto predeterminado de los flujos guardados es 4177. Agrega `--port 4178` para los de VS Code. Los archivos compartidos también admiten la forma corta `cuyman run archivo.cuyman.flow.json`.
+
+- `describe` muestra los pasos, las rutas de éxito y error y las variables pendientes. Para completar valores usa `-e entorno.postman_environment.json` o repite `--var clave=valor`. Las variables explícitas tienen prioridad sobre el entorno y los valores fijos. Los enlaces a pasos anteriores y las variables automáticas se conservan.
+- `run` realiza una sola ejecución con las ramas, iteraciones, límites de concurrencia y reintentos del flujo. Puede modificar datos en los servicios de destino. Deja intactos el horario, el historial y la cola de fallidos de la app.
+- `--json` incluye estado, tiempos y resultados por paso. Si hay más de 500 registros conserva los 250 primeros y los 250 últimos. `--outputs` agrega cuerpos HTTP y salida estándar de Bash cuando el paso permite registrarlos. Puede incluir datos sensibles y se limita a 131 072 caracteres en total.
+- Si alguna rama contiene Bash, revisa los comandos en el archivo o en el editor antes de añadir `--allow-bash`. La opción `--scripts` para Postman es independiente.
+
 ## MCP para Codex y otros clientes
 
 `cuyman mcp` inicia un servidor local por entrada y salida estándar. Lee los JSON de `ejemplos` por defecto. Para registrar solo el catálogo de ejemplos en Codex, desde la raíz del proyecto y tras revisar sus scripts, ejecuta lo siguiente.
@@ -551,7 +751,7 @@ El catálogo admite archivos regulares `.postman_collection.json`, `.postman_env
 
 1. En la barra superior de CuyMan abre **VS Code → Instalar en VS Code**. El instalador usa la aplicación de la carpeta `/Applications`.
 2. También puedes [descargar CuyMan.vsix](https://github.com/0sw2ld0/CuyMan/raw/main/dist/CuyMan.vsix) y usar **Extensiones → Instalar desde VSIX** en el editor.
-3. En un espacio de confianza abre la paleta con ⌘⇧P y ejecuta **CuyMan: Abrir cliente HTTP**. También puedes seleccionar una URL y abrirla desde el menú contextual. La petición espera a que pulses **Enviar**.
+3. En un espacio de confianza abre la paleta con ⌘⇧P y ejecuta **CuyMan: Abrir cliente HTTP**. También puedes seleccionar una URL y abrirla desde el menú contextual. La petición espera a que pulses **Enviar**. Si VS Code no está en español, los comandos se llaman **CuyMan: Open HTTP client** y **CuyMan: Open selected URL in CuyMan**.
 
 Al abrir una versión nueva de la app instalada en Mac, CuyMan consulta en segundo plano la versión de `cuycoders.cuyman` en el perfil predeterminado de Visual Studio Code. Esto funciona tanto al reiniciar después de una actualización como al reemplazar la app desde el DMG. Si la extensión está instalada y es anterior, CuyMan aplica el VSIX incluido en la app y verifica el resultado. Si la desinstalaste o ya tienes una versión igual o posterior, la deja como está.
 
@@ -559,103 +759,33 @@ Si VS Code estaba abierto, recarga su ventana para usar la nueva versión. Si fa
 
 El [plugin](vscode/README.md) incluye su propio servidor en el puerto local 4178. Usa la exportación e importación de Postman para compartir datos entre la app y el editor. Si importas el entorno de ejemplo del navegador en VS Code, ajusta `baseUrl` al puerto 4178.
 
-## Importar y exportar en formato Postman
-
-- **Importar → Postman** abre una colección Postman JSON v2 o un entorno. Se añade una copia. Activa el entorno desde el selector superior.
-- **Guardar → Exportar** permite elegir una colección guardada o un entorno, revisar el JSON y descargarlo. Para abrirlo en Postman importa el `.postman_collection.json` y, si corresponde, el `.postman_environment.json`. Activa el entorno.
-- Para descargar únicamente los bytes de una respuesta, usa el icono de descarga de **Respuesta**.
-
-| Ejemplo | Contenido |
-| --- | --- |
-| [Usuarios](ejemplos/Usuarios.postman_collection.json) | Consultas y cambios de usuarios ficticios |
-| [Compatibilidad local](ejemplos/Compatibilidad.postman_collection.json) | Variables de ruta, formularios, GraphQL, saltos y omisiones |
-| [Pruebas HTTP](ejemplos/Pruebas.postman_collection.json) | Archivos, scripts, pruebas de respuesta y eco HTTP |
-| [UUID y eco local](ejemplos/UUID.cuyman.flow.json) | Flujo HTTP de dos pasos para la app, la CLI y MCP |
-| [Entorno Local](ejemplos/Local.postman_environment.json) | `baseUrl` del servicio local de CuyMan |
-
-Los archivos de colección siguen el [esquema Postman v2.1](https://schema.postman.com/collection/json/v2.1.0/draft-07/collection.json). El importador y el exportador usan código propio, sin paquetes de Postman. Conservan carpetas con solicitudes aunque compartan nombre, eventos de scripts, descripciones de colección, carpeta y solicitud, identificadores de solicitud, variables, parámetros, cabeceras y referencias Basic y Bearer. La autorización heredada se aplica a cada solicitud importada. Conserva el original para los ejemplos de respuesta, carpetas vacías, cuerpos desactivados y tipos de autenticación o cuerpo no admitidos.
-
-En **Parámetros** puedes completar `:id` en `/usuarios/:id` con una clave `id` y un valor como `{{usuario}}`. El valor se codifica como un solo segmento. En **Cuerpo** puedes editar texto, JSON, form-data, x-www-form-urlencoded y GraphQL. Para GraphQL escribe la consulta, las variables como objeto JSON y, si corresponde, el nombre de la operación. El canvas admite la copia de solicitudes simples con texto o JSON y sin variables de ruta.
-
-## Subir archivos
-
-En **Pruebas HTTP → Subir archivos → Cuerpo** selecciona uno o varios archivos y pulsa **Enviar**. El servicio de eco devuelve los nombres, tamaños y tipos recibidos. Para usar tu API selecciona **POST → Cuerpo → form-data** y agrega campos de texto y de archivo. Se admiten claves repetidas y hasta 25 MiB de archivos por solicitud. CuyMan genera la cabecera multipart con su separador.
-
-El contenido de cada archivo solo se utiliza en la pestaña activa. Se guarda el nombre como referencia. Al reabrir una solicitud o importar la colección debes seleccionar los archivos de nuevo. Para ejecutar el cURL generado, coloca los archivos en el directorio de ejecución o ajusta sus rutas.
-
-## Scripts
-
-Abre **Scripts** para editar JavaScript de la solicitud en dos fases. Los scripts importados requieren activación por pestaña. Revisa ambas fases, incluidos los scripts heredados, antes de activarlos. También puedes omitirlos. Los eventos se ejecutan en orden de colección, carpetas y solicitud en cada fase, como en el [orden de ejecución de Postman](https://learning.postman.com/docs/tests-and-scripts/write-scripts/intro-to-scripts/).
-
-Ejemplo para **Antes de enviar**.
-
-```js
-pm.variables.set("hora", Date.now())
-pm.request.headers.upsert({ key: "X-Hora", value: "{{hora}}" })
-```
-
-Ejemplo para **Después de responder** al listar usuarios.
-
-```js
-pm.test("Lista disponible", () => {
-  pm.response.to.have.status(200)
-  pm.expect(pm.response.json().usuarios).to.be.an("array")
-})
-console.log(pm.response.responseTime)
-```
-
-En **Respuesta → Pruebas** verás aciertos, fallos, pruebas omitidas y mensajes de consola. Un error de ejecución previo detiene el envío. Los fallos de una prueba se muestran junto a la respuesta HTTP.
-
-### Control de la colección
-
-Con la API local de CuyMan abierta, prueba la [colección de ejemplo](ejemplos/Compatibilidad.postman_collection.json) desde la raíz del proyecto.
-
-```sh
-cuyman run ejemplos/Compatibilidad.postman_collection.json --scripts
-cuyman run ejemplos/Compatibilidad.postman_collection.json -r "Omitir antes de enviar" --scripts
-```
-
-El primer comando hace tres envíos. El formulario salta directamente a la consulta GraphQL. El segundo marca la solicitud como omitida sin hacer ninguna llamada HTTP.
-
-- En una colección completa desde CLI o MCP, `pm.execution.setNextRequest("Nombre o ID")` elige el siguiente paso y `pm.execution.setNextRequest(null)` termina la ejecución. El último destino indicado prevalece. Usa un ID si hay nombres repetidos. La ejecución se detiene ante destinos ambiguos o inexistentes, más de 10 visitas por solicitud o más de 100 pasos adicionales.
-- En **Enviar** o al elegir una sola solicitud, los saltos se ignoran. En cualquier modo, `pm.execution.skipRequest()` en el script previo omite el envío y la fase posterior.
-- Antes de enviar puedes editar `pm.request.url.query`, `pm.request.url.variables`, `pm.request.body.urlencoded` y `pm.request.body.graphql`. Por ejemplo, `pm.request.url.query.upsert({key:"modo",value:"demo"})`.
-- Para generar datos de prueba se admiten `{{$guid}}`, `{{$randomUUID}}`, `{{$timestamp}}`, `{{$isoTimestamp}}`, `{{$randomInt}}` y `{{$randomBoolean}}`. Para reutilizar el mismo valor, guárdalo una vez con `pm.variables.set("traza", pm.variables.replaceIn("{{$guid}}"))`. Evita usarlos para contraseñas o claves.
-- En scripts antiguos puedes usar `tests["OK"] = responseCode.code === 200`, `responseTime`, `postman.setNextRequest` y los métodos de entorno y globales como `postman.setEnvironmentVariable`.
-
-### Solicitudes asíncronas
-
-En **Pruebas HTTP → Peticiones asíncronas** pulsa **Enviar**. Si ya tienes colecciones guardadas, importa [el ejemplo actualizado](ejemplos/Pruebas.postman_collection.json). El script previo obtiene un UUID, el servicio de eco recibe el identificador y una prueba posterior consulta otra ruta.
-
-![Pruebas asíncronas en CuyMan](docs/async.png)
-
-```js
-const respuesta = await pm.sendRequest("{{baseUrl}}/uuid")
-pm.request.headers.upsert({ key: "X-Id", value: respuesta.json().uuid })
-
-pm.test("Consulta secundaria", function (done) {
-  pm.sendRequest("{{baseUrl}}/usuarios/1", (error, res) => {
-    if (error) return done(error)
-    pm.expect(res.code).to.equal(200)
-    done()
-  })
-})
-```
-
-Se admite [pm.sendRequest](https://learning.postman.com/docs/tests-and-scripts/write-scripts/postman-sandbox-reference/pm-send-request/) con URL o configuración, callbacks, `await`, `Promise.all`, pruebas asíncronas, `done` y `setTimeout` con `clearTimeout`. Las solicitudes secundarias aceptan cabeceras explícitas, texto, raw, urlencoded y GraphQL. Para autenticar una llamada secundaria agrega `Authorization` en `header`. Los estados 4xx y 5xx llegan como respuestas. Los errores de transporte rechazan la promesa o pasan al primer argumento del callback.
-
-Las aserciones de `pm.expect` y `pm.response` usan Chai 6.3.0 dentro de QuickJS. También puedes usar `chai.assert` directamente. Cada fase se inicia con una instancia nueva de Chai, así que las extensiones registradas durante la preparación de la solicitud quedan limitadas a esa fase.
-
-El intérprete QuickJS usa 48 MiB, con 1,2 segundos de ejecución activa y el tiempo de espera configurado por fase. Cada fase permite 16 solicitudes secundarias, 64 temporizadores y respuestas de hasta 2 MiB cada una, con 8 MiB en total. La compatibilidad con Postman es parcial. No se admiten paquetes externos, `setInterval` ni adjuntos en `pm.sendRequest`. Los formularios con archivos se envían desde la petición principal.
-
 ## Datos y límites
 
 - El navegador guarda las colecciones, entornos, variables globales y preferencias en texto plano. El historial dura la sesión de la página y conserva hasta 60 solicitudes.
 - Las variables con `{{nombre}}` se resuelven por prioridad local, entorno activo, colección y globales. Las variables locales duran un envío individual o una ejecución de colección en CLI y MCP. Los scripts pueden leer y cambiar variables e incorporarlas a la solicitud. Ejecuta solo código de confianza.
 - Las contraseñas y tokens literales del panel **Autorización** se excluyen al guardar y exportar. Las cabeceras, los cuerpos, los scripts y las variables de entorno pueden contener secretos. Revisa los archivos antes de compartirlos. El cURL contiene valores resueltos y credenciales activas, y representa la configuración anterior a los scripts.
 - El servidor escucha en `127.0.0.1` y comprueba origen y token de sesión para el envío, los scripts y la instalación. Puede acceder a tu red local. Verifica el destino de las solicitudes importadas.
-- Se admiten GET, POST, PUT, PATCH, DELETE, HEAD y OPTIONS por HTTP o HTTPS. Las redirecciones se muestran como respuestas 3xx. Hay cancelación y un tiempo de espera ajustable de 1 a 120 segundos.
+- Se admiten GET, POST, PUT, PATCH, DELETE, HEAD y OPTIONS por HTTP o HTTPS. Las redirecciones se muestran como respuestas 3xx. Hay cancelación y un tiempo de espera ajustable de 1 a 120 segundos en **Preferencias**.
 - El límite de configuración o envío JSON es 2 MiB, el de respuesta es 8 MiB y el de archivo de importación es 5 MiB, sujeto a la cuota del navegador. El visor formatea JSON de hasta 512 KiB. Para números de alta precisión revisa la vista original.
+
+## Auditorías de seguridad
+
+[GitHub Actions](https://github.com/0sw2ld0/CuyMan/actions/workflows/security.yml) ejecuta los controles a diario a las 07:17 de Lima, con cada envío a `main`, en las propuestas de cambio y bajo demanda con **Run workflow**.
+
+- **Paquetes npm.** El análisis incluye el árbol de producción y desarrollo del archivo de bloqueo. Una vulnerabilidad desde gravedad baja hace fallar el control. También se ejecuta la suite de pruebas.
+- **Node.js para macOS.** El control lee la versión de [macos/build.sh](macos/build.sh) y comprueba los [avisos de Node.js](https://github.com/nodejs/security-wg/blob/main/vuln/core/index.json), los [parches de seguridad de la rama](https://nodejs.org/dist/index.json) y el [fin de soporte](https://github.com/nodejs/Release/blob/main/schedule.json). No inspecciona el Node instalado por cada usuario ni el de VS Code. Los resultados de `main` se publican en [Code scanning](https://github.com/0sw2ld0/CuyMan/security/code-scanning). Si falla una fuente, el control falla y las alertas anteriores se conservan.
+- **Dependabot.** Consulta [las alertas del repositorio](https://github.com/0sw2ld0/CuyMan/security/dependabot). Las correcciones de seguridad y las actualizaciones semanales de npm y GitHub Actions se proponen para revisión. No hay fusión automática.
+
+Para reproducir las comprobaciones desde la raíz usa una versión actualizada de Node.js y ejecuta lo siguiente.
+
+```sh
+npm ci --ignore-scripts
+npm audit --include=dev --audit-level=low
+npm run audit:node
+npm test
+```
+
+Si aparece una alerta de Node.js, sigue la [guía de compilación para macOS](macos/README.md#compilar) para actualizar la versión y la suma SHA-256. Repite la auditoría antes de distribuir una nueva compilación.
 
 ## Desarrollo
 
@@ -694,5 +824,17 @@ La interfaz escribe todo el HTML con la plantilla `` html`…` `` de [public/htm
 | `public/app-updates.js` | Actualizaciones y extensión de VS Code |
 | `scripts.js`, `script-worker.js` | Intérprete aislado y funciones de compatibilidad |
 | `vscode/`, `vscode.js` | Extensión y su instalador |
+| `public/i18n.js`, `public/en-*.js` | Idioma de la interfaz y diccionarios en inglés |
+| `public/testing.js`, `public/generate-tests.js`, `public/load-plan.js` | Generar pruebas y formulario de carga |
+| `load-runner.js`, `load-session.js`, `flow-load.js` | Pruebas de carga de solicitudes y flujos |
+| `public/tools.js`, `mock.js`, `debug.js`, `vault.js` | Llavero, comparador, servidor simulado y depurador |
+| `public/agents.js`, `public/context.js`, `public/discovery.js` | Agentes, mapa de contexto y rutas desde código |
+| `agent-tools.js`, `agent-access.js` | Skills, análisis de proyectos y permisos MCP |
+| `openapi.js`, `response-contract.js` | Importación OpenAPI y Swagger y respuestas del contrato |
+| `flow-share.js`, `public/flow-format.js` | Archivos `.cuyman.flow.json` |
 
-Cuyturo es la mascota de CuyMan. La licencia MIT cubre el código. Las dependencias mantienen sus respectivas licencias.
+Los textos de la interfaz se escriben en español con `t('…')` de [public/i18n.js](public/i18n.js). El texto en español es la clave y su traducción va en el diccionario que corresponda: [en-app.js](public/en-app.js), [en-flows.js](public/en-flows.js), [en-tools.js](public/en-tools.js) o [en-server.js](public/en-server.js). Un texto sin traducción se muestra en español. `npm test` comprueba que cada texto tenga su traducción y conserve las mismas variables entre llaves.
+
+## Licencia
+
+El código se distribuye con la [licencia MIT](LICENSE). Cuyturo es la mascota de CuyMan. Las dependencias mantienen sus respectivas licencias.

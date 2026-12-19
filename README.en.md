@@ -1,0 +1,192 @@
+# CuyMan
+
+English · [Español](README.md)
+
+CuyMan is a local, open-source HTTP client for testing APIs, chaining services into flows and exchanging JSON collections with Postman. It runs as a Mac app, in the browser and as a Visual Studio Code extension, in English or Spanish. The code is under the [MIT license](LICENSE). The app and the extension work without an account.
+
+![CuyMan showing a response from the sample API](docs/cuyman.png)
+
+This is a short guide. The [Spanish README](README.md) is the full reference, with every option, limit and example.
+
+## What you can do
+
+- Send HTTP requests with params, headers, JSON, forms, GraphQL and files, and organize them in collections and environments.
+- Import Postman collections, OpenAPI or Swagger contracts and cURL commands, and export to Postman v2.1.
+- Write Postman-compatible scripts with `pm.test`, `pm.expect` and `pm.sendRequest`.
+- Generate tests from a response or a contract.
+- Load test a single request or a whole flow, with each service's p95 and errors shown live on the canvas.
+- Compare one request across environments and simulate an API with the mock server.
+- Chain HTTP services and Bash tasks into visual flows with conditions, parallel branches, lists and retries.
+- Schedule flows with cron and get slow-response alerts, even while the app is closed.
+- Share flows as readable JSON files and debug them step by step.
+- Map dependencies, check the impact of a response change and create collections from source code.
+- Automate from the terminal, or from AI agents over MCP with per-agent permissions.
+
+## Download for Mac
+
+[**Download CuyMan.dmg**](https://github.com/0sw2ld0/CuyMan/releases/latest/download/CuyMan.dmg) · [SHA-256](https://github.com/0sw2ld0/CuyMan/releases/latest/download/CuyMan.dmg.sha256) · [Releases](https://github.com/0sw2ld0/CuyMan/releases) · [Changelog (Spanish)](CHANGELOG.md)
+
+The universal app for macOS 13 or later bundles Node.js and the VS Code extension. It is signed with a Developer ID and notarized by Apple. Open the DMG, drag **CuyMan** to **Applications** and open the installed copy. The window uses local port 4177, so close any other server on that port first.
+
+**Updates.** The Mac app checks for updates when it opens and periodically while you use it. You can install a new version or postpone it. CuyMan downloads it, verifies the signature, installs it and reopens. To change the automatic check, open **Settings**, toggle **Check for updates when CuyMan opens** and click **Save**. You can also check manually from **CuyMan → Check for Updates…** or **Settings → Check for updates**. When a new version opens, it also updates the VS Code extension if it is installed in the default profile.
+
+The app includes the command-line tool. To use it in a Terminal session, define this function.
+
+```sh
+cuyman() {
+  local contents="/Applications/CuyMan.app/Contents"
+  "$contents/MacOS/node" "$contents/Resources/app/cli.js" "$@"
+}
+cuyman --help
+```
+
+## Run from source
+
+You need Node.js 22 or later and a modern browser. On macOS you can double-click [Abrir CuyMan.command](Abrir%20CuyMan.command), or start it from a terminal.
+
+```sh
+git clone https://github.com/0sw2ld0/CuyMan.git
+cd CuyMan
+npm ci --ignore-scripts
+npm start
+```
+
+Open [CuyMan in your browser](http://127.0.0.1:4177) and stop the server with Ctrl+C. If the port is busy, pick another one with `CUYMAN_PORT=4180 node server.js`. Each origin has its own storage.
+
+## Getting started
+
+| Option | How to start | Local port |
+| --- | --- | --- |
+| Mac app | Install the DMG and open CuyMan from Applications | 4177 |
+| Browser | Run the source code and open `http://127.0.0.1:4177` | 4177 |
+| Visual Studio Code | Install the extension and run **CuyMan: Open HTTP client** | 4178 |
+
+**First request.** On first launch CuyMan creates the **Users API** and **HTTP tests** sample collections and a **Local** environment whose `baseUrl` points to the built-in test API. Select **Users API → List users**, set `limite` to `2` in **Params** and click **Send** (⌘ + Enter). To try your own API, click **+**, enter the URL and click **Save**.
+
+The test API answers under `/api` on the same port. Its routes and data are in Spanish and reset when the server stops: `/api/usuarios` (list, create, read, update and delete fake users), `/api/uuid` (a new UUID) and `/api/eco` (echoes the method, params, headers and body).
+
+**First flow.** Save the [sample UUID flow](docs/UUID.cuyman.flow.json), open **Import → CuyMan flow**, choose the file and click **Review flow**, then **Open as draft** and **Run**. The first step gets a UUID and the second sends it to the echo service. Both steps call port 4177, so use the Mac app or the browser. You can also open **Flows → Examples** for guided copies that use the local API.
+
+## Language
+
+The interface is available in English and Spanish. Open **Settings** in the bottom bar, choose **Language** and click **Save**. The window reloads in the new language.
+
+- **Automatic (system language)** is the default. It uses Spanish when your first preferred language is a Spanish variant and English otherwise. In the Mac app it follows the system language.
+- **Español** and **English** pin the language. Each client stores its own choice, so the Mac app, the browser and VS Code are set separately.
+- Local server messages and scheduled-flow alerts, including macOS notifications, are translated too. The Mac app menus follow the system language, and the VS Code commands follow the editor's language.
+- Sample collections and flow examples are created in the active language. Data you already saved doesn't change.
+- The test API data, the CLI and the MCP server stay in Spanish.
+
+## Requests and scripts
+
+The top bar switches between **Requests** and **Flows** and opens **Agents**, **Mock**, **VS Code**, **Import** and **Export**. On the right you pick the active environment, open **Manage environments** and switch between light and dark themes.
+
+- The sidebar has **Collections** and **History**. Collection options let you rename it, edit **Collection variables**, add a **New request**, **Export to Postman** or **Delete** it.
+- The editor has **Params**, **Headers**, **Body**, **Authorization** and **Scripts**. The body can be **None**, JSON, **Text**, form-data, x-www-form-urlencoded or GraphQL. Authorization supports **Bearer Token** and **Basic Auth**. Variables like `{{baseUrl}}` resolve from local, environment, collection and global values, in that order.
+- form-data accepts several files, up to 25 MiB per request. Files are only kept in the open tab, so pick them again after reopening a request.
+- **Scripts** runs JavaScript **Before sending** and **After the response**, in a QuickJS sandbox with Chai. Imported scripts stay off until you review them and turn on **Run scripts**. Results show in **Response → Tests**.
+- Shortcuts (⌘ on Mac, Ctrl elsewhere): ⌘ + Enter sends or cancels, ⌘ + S saves, ⌘ + K searches and ⌘ + O opens a new request.
+- **Settings** also sets the **Timeout in seconds**, from 1 to 120.
+
+Unsaved changes to requests and flows are kept as local drafts and restored when you reopen the same client.
+
+## Import and export
+
+**Import** shows one card per source: **Postman**, **OpenAPI / Swagger**, **Paste cURL** and **CuyMan flow**.
+
+- **Postman** adds a copy of a Postman v2 collection or environment.
+- **OpenAPI / Swagger** turns a local JSON or YAML file (up to 5 MiB) into a collection of up to 1000 requests. You can fix each server URL before importing.
+- **Paste cURL** parses a single command locally, without a shell. You can also paste a cURL command into the URL bar or click **Import cURL** in the request bar.
+- **CuyMan flow** opens a shared `.cuyman.flow.json` file as a draft.
+
+**Export** in the top bar, or **Export to Postman** in a collection's options, downloads a collection (Postman v2.1) or an environment as JSON. In the **Flows** view, **Export** opens **Share**.
+
+## Generate tests
+
+In a request, click **Tests → Generate tests**. Start from the **Last response**, a **Manual example** or a **Contract** status from an imported OpenAPI file. **Add to script** appends `pm.test` checks to the post-response script. **Create separate case** opens a draft with its own checks. From the terminal, `cuyman generate-tests contract.yaml > tests.postman_collection.json` builds a collection with tests without contacting any service.
+
+## Load tests
+
+In a request, click **Tests → Load test** and set **Concurrent users**, **Requests per user**, **Pause per user (ms)** and **p95 target (ms)**. Confirm you have permission and click **Start load test**. Every request is real and may change data. You get mean, p50, p90, p95, p99, max and requests per second, and **Export JSON** saves the report without URLs, headers or bodies. Limits: 1 to 20 users, up to 500 requests and two minutes per run.
+
+For a flow, click **Flows → Load**. Each virtual user runs the current canvas from the start, including unsaved changes, without touching cron or the run history. During the test, **View on canvas** shows each service's p95, errors and attempts in green, amber or red. The CLI offers `cuyman load` and `cuyman flow load`.
+
+## Mock server
+
+Click **Mock** and open **Quick guide · Your first mock**. Pick an example such as **Get user**, leave the port at 0 and click **Start server**. **Try route** makes a real call, and **Create request** opens it in the HTTP client. Use **Add route** for your own method, path, status, delay and body, then **Apply changes**. **Temporary failure** returns a set number of errors before the normal response, which is handy for practicing retries, and **Create parallel flow** builds a flow that uses it. The mock listens on `127.0.0.1` only and is discarded when CuyMan quits.
+
+## Compare environments and the Keychain
+
+**Compare** sends the same request with 2 to 8 environments and shows the status, time, size and changed fields against the first one. Each request is real.
+
+In the Mac app, **Authorization → Keychain** stores a Bearer token or Basic password in the macOS Keychain, tied to one allowed origin. The collection only keeps a reference such as `{{vault:token-qa}}`. The browser, VS Code, flows, the CLI and MCP can't read it.
+
+## Flows
+
+Open **Flows** to see the **API monitor** example. The toolbar has **New**, **Share**, **Schedule**, **Save** and **Run**, and the canvas tools are **+ HTTP**, **+ Bash**, **+ Condition**, **+ Parallel**, **Examples**, **Debug**, **Load** and **Arrange**.
+
+- **Canvas.** Drag the green success dot or the red error dot onto another step to connect them, or drop it on empty space to create a step. Zoom with the buttons, a pinch or ⌘ + scroll. Press **1** to fit the flow and **0** for 100%. **Expand** fills the window. Undo and redo with ⌘Z and ⇧⌘Z.
+- **Variables.** Use `{{name}}` in HTTP steps or `"$CUYMAN_VAR_name"` in Bash. Assign each variable a fixed value, a copy from an environment, or a field from an earlier step: click **Test service** or **View JSON**, check the fields and click **Link fields**.
+- **Conditions.** **+ Condition** offers **Decide by status code or JSON**, **Refresh token on 401** (refreshes the token and repeats the request once) and **Retry after an error** (1 to 5 retries with a doubling delay).
+- **Parallel branches.** **+ Parallel** adds branches that meet at a **Join**. Use **Add branch** or **Nest** for more, and choose **All branches succeed** or **At least one succeeds**. **Concurrent branches** limits how many run at once, **Automatic retries** repeats a failed branch, and **Retry failed branches** reruns only the ones that failed.
+- **For each item.** Next to a JSON list, **For each item** runs the target step once per item, **Sequential** or **In parallel** (2 to 64 at once), with optional **Retries** and **Delay (ms)**. **Run history → Rerun failed** lets you fix each failed item's JSON, use **Bulk edit** and **Retry selection**.
+- **Schedule and alerts.** Set a **Slow response threshold (ms)** on HTTP steps. In **Schedule**, enter a cron expression and time zone, check **Turn on schedule**, click **Apply** and then **Save**. Alerts appear in CuyMan and, if you allow it, as macOS notifications.
+- **Background.** On macOS, `cuyman background install` installs a per-user agent that runs cron while CuyMan is closed, as long as you're signed in and the Mac is awake.
+- **Share.** **Share** downloads or copies a `.cuyman.flow.json` file. Headers and JSON bodies are stored as readable objects, and older files with text fields still import. Recognized credentials become variables to fill in, and responses, history and fixed values are left out. Review the file before sending it.
+- **Debug.** **Debug** pauses before the first step. Set breakpoints, then use **Step**, **Continue** or **Stop**. **Run from here** runs the draft from the selected step.
+
+**Bash runs real commands as your user.** Review every branch before running or scheduling a flow. The CLI and MCP need explicit permission to run flows that contain Bash.
+
+## Agents and code discovery
+
+Click **Agents** in the top bar. **Map** shows how collections, variables and flow steps connect. **Impact** compares an old and a new JSON response and lists the requests, flow steps and scripts that may be affected. **From code** scans Spring Boot, NestJS, Express and FastAPI controllers locally and builds a collection without running the project. **Skills** installs three agent skills (`cuyman-discover`, `cuyman-impact`, `cuyman-verify`) for Codex, Claude Code or other compatible agents. **MCP permissions** grants and revokes per-agent access. None of these need an AI model.
+
+## CLI
+
+Run `cuyman --help` (or `node cli.js --help` from the source folder). The CLI's messages are in Spanish.
+
+```sh
+cuyman GET http://127.0.0.1:4177/api/uuid
+cuyman run ejemplos/Pruebas.postman_collection.json -e ejemplos/Local.postman_environment.json --scripts --json
+cuyman flow run ejemplos/UUID.cuyman.flow.json --json --outputs
+cuyman discover ./src --base-url http://127.0.0.1:8080 > services.postman_collection.json
+cuyman serve --open
+```
+
+Exit codes: 0 success, 1 HTTP, network or test failure, 2 invalid configuration, 130 canceled.
+
+## MCP
+
+`cuyman mcp` starts a local stdio server that reads the JSON files in `ejemplos` by default. To add it to Codex from the project root:
+
+```sh
+codex mcp add cuyman -- "$(command -v node)" "$PWD/cli.js" mcp --dir "$PWD/ejemplos" --allow-scripts
+```
+
+It offers ten tools, such as `cuyman_request`, `cuyman_run`, `cuyman_run_flow`, `cuyman_context` and `cuyman_impact`. Scripts need `--allow-scripts`, saved flows need `--saved-flows` and Bash needs `--allow-bash`. Start it with `--agent name --require-policy` to block requests until you grant access in **Agents → MCP permissions**.
+
+## VS Code
+
+In the CuyMan top bar, click **VS Code → Install in VS Code**, or [download CuyMan.vsix](https://github.com/0sw2ld0/CuyMan/raw/main/dist/CuyMan.vsix) and use **Extensions → Install from VSIX**. In a trusted workspace, open the Command Palette (⌘⇧P) and run **CuyMan: Open HTTP client**, or open a selected URL from the context menu. The extension runs its own server on port 4178 and keeps its data separate. See the [extension README](vscode/README.md).
+
+## Data and limits
+
+- The server listens on `127.0.0.1` and checks the origin and a session token. It can reach your local network, so check imported targets.
+- Collections, environments and preferences are stored in plain text in each client. Literal passwords and tokens in **Authorization** are not saved or exported.
+- Flows and their last 200 run entries are stored per port in `~/.cuyman/flows-<port>.json`.
+- Supported methods: GET, POST, PUT, PATCH, DELETE, HEAD and OPTIONS. JSON requests up to 2 MiB, responses up to 8 MiB and imports up to 5 MiB.
+
+## Development
+
+```sh
+npm run lint
+npm test
+npm run test:e2e
+npm run vsix
+```
+
+Interface text is written in Spanish with `t('…')` from [public/i18n.js](public/i18n.js). The Spanish text is the key, and its English translation goes in [en-app.js](public/en-app.js), [en-flows.js](public/en-flows.js), [en-tools.js](public/en-tools.js) or [en-server.js](public/en-server.js). `npm test` checks that every key has a translation. To publish a release, follow [DESPLIEGUE.md](DESPLIEGUE.md) (in Spanish).
+
+## License
+
+The code is under the [MIT license](LICENSE). Cuyturo is CuyMan's mascot. Dependencies keep their own licenses.
