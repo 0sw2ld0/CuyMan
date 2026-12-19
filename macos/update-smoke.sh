@@ -12,7 +12,7 @@ plutil -replace CFBundleIdentifier -string "com.cuycoders.cuyman.test.$(uuidgen)
 ditto "$contents/Frameworks" "$probe/Frameworks"
 xcrun swiftc -swift-version 6 -module-cache-path "$PWD/.build/modules" -F .build/macos/sparkle \
   -framework Sparkle -Xlinker -rpath -Xlinker '@executable_path/../Frameworks' \
-  macos/UpdateSmoke.swift macos/Updates.swift -o "$probe/MacOS/CuyMan"
+  macos/UpdateSmoke.swift macos/Updates.swift macos/Localized.swift -o "$probe/MacOS/CuyMan"
 cd "$contents/Resources/app"
 "$contents/MacOS/node" --input-type=module -e '
 import {createServer} from "./server.js"
