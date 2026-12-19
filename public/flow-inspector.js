@@ -1,3 +1,4 @@
+import {language, t} from './i18n.js'
 // Panel lateral del paso seleccionado: campos, variables, prueba del servicio y respuesta JSON.
 import {openResponse, previewRequest, loopControls} from './flow-json.js'
 import {$, title, portName} from './flow-labels.js'
@@ -35,14 +36,14 @@ export function flowInspector(ctx) {
       if (!event && cached && (!last || cached.time >= last.time)) {
         sample = {...cached, test: true, data: JSON.parse(cached.jsonText)}
       } else {
-        if (!last) throw new Error('Primero pulsa Probar servicio en «' + source.name + '».')
+        if (!last) throw new Error(t('Primero pulsa Probar servicio en «{name}».', {name: source.name}))
         const {details} = await api('detail', {id: last.id})
         if (ctx.current !== flow || !node(source.id)) return
         if (details?.recordBody === false)
-          throw new Error('El cuerpo no se guardó. Usa Probar servicio para verlo temporalmente.')
+          throw new Error(t('El cuerpo no se guardó. Usa Probar servicio para verlo temporalmente.'))
         const data = details?.response?.body
-        if (data === undefined) throw new Error('No hay una respuesta disponible para este paso.')
-        if (typeof data === 'string') throw new Error('El servicio no devolvió un objeto o una lista JSON.')
+        if (data === undefined) throw new Error(t('No hay una respuesta disponible para este paso.'))
+        if (typeof data === 'string') throw new Error(t('El servicio no devolvió un objeto o una lista JSON.'))
         sample = {data, status: last.status, time: last.time, ms: last.ms}
       }
       openResponse({
@@ -66,7 +67,8 @@ export function flowInspector(ctx) {
           ctx.viewport.focus(node(ctx.selected))
           $('#wfVars').scrollIntoView({block: 'nearest'})
           setTimeout(
-            () => notify('Paso actualizado · ' + next.name + '. Guarda el flujo para conservar los cambios.'),
+            () =>
+              notify(t('Paso actualizado · {name}. Guarda el flujo para conservar los cambios.', {name: next.name})),
             0
           )
         }
@@ -86,7 +88,11 @@ export function flowInspector(ctx) {
       ctx.timings()
       const res = await fetch('/send', {
         method: 'POST',
-        headers: {'Content-Type': 'application/json', 'X-CuyMan': $('meta[name=cuyman]').content},
+        headers: {
+          'Content-Type': 'application/json',
+          'X-CuyMan-Language': language(),
+          'X-CuyMan': $('meta[name=cuyman]').content
+        },
         body: JSON.stringify(payload),
         signal: controller.signal
       })
@@ -97,7 +103,7 @@ export function flowInspector(ctx) {
       try {
         JSON.parse(text)
       } catch {
-        throw new Error('HTTP ' + result.status + ' · La respuesta no contiene JSON válido.')
+        throw new Error('HTTP ' + result.status + ' · ' + t('La respuesta no contiene JSON válido.'))
       }
       samples.delete(n.id)
       samples.set(n.id, {
@@ -135,21 +141,21 @@ export function flowInspector(ctx) {
     const collection = db.collections.find(c => c.id === n.collectionId)
     const env = environment()
     const scopes = [
-      [env?.vars, 'Entorno · ' + env?.name],
-      [collection?.vars, 'Colección · ' + collection?.name],
-      [db.globals, 'Global']
+      [env?.vars, t('Entorno') + ' · ' + env?.name],
+      [collection?.vars, t('Colección') + ' · ' + collection?.name],
+      [db.globals, t('Global')]
     ]
-    box.innerHTML = html`<b>Variables del paso · ${needs.length}</b>`
+    box.innerHTML = html`<b>${t('Variables del paso · {n}', {n: needs.length})}</b>`
     if (!needs.length)
-      box.innerHTML += html`<p>${n.type !== 'bash' ? 'Escribe {{nombre}} en la URL, las cabeceras o el cuerpo.' : 'Usa "$CUYMAN_VAR_nombre" en tu comando.'}</p>`
+      box.innerHTML += html`<p>${n.type !== 'bash' ? t('Escribe {{nombre}} en la URL, las cabeceras o el cuerpo.', {nombre: '{' + t('nombre') + '}'}) : t('Usa "$CUYMAN_VAR_nombre" en tu comando.')}</p>`
     if (n.forEach) {
       const source = sources.find(s => s.id === n.forEach.from)
-      box.innerHTML += html`<div class="wfLoop"><strong>↻ Por cada elemento</strong>
-        <p>${source?.name || 'Falta el origen'} · <code>${listLabel(n.forEach.path)}[*]</code></p>
+      box.innerHTML += html`<div class="wfLoop"><strong>↻ ${t('Por cada elemento')}</strong>
+        <p>${source?.name || t('Falta el origen')} · <code>${listLabel(n.forEach.path)}[*]</code></p>
         <div class="loopControls"></div>
-        <label>Máximo de elementos<input type="number" id="wfLoopLimit" min="1" step="1" value="${n.forEach.limit ?? defaultLoopLimit}"></label>
-        <p>Si supera el máximo, el paso falla antes de empezar. Si un elemento falla, se procesan los demás y al final se sigue la ruta de error.</p>
-        <button class="outline" id="wfLoopOff">Quitar repetición</button></div>`
+        <label>${t('Máximo de elementos')}<input type="number" id="wfLoopLimit" min="1" step="1" value="${n.forEach.limit ?? defaultLoopLimit}"></label>
+        <p>${t('Si supera el máximo, el paso falla antes de empezar. Si un elemento falla, se procesan los demás y al final se sigue la ruta de error.')}</p>
+        <button class="outline" id="wfLoopOff">${t('Quitar repetición')}</button></div>`
       loopControls($('.wfLoop .loopControls'), n.forEach, changes => {
         Object.assign(n.forEach, changes)
         mark()
@@ -170,8 +176,8 @@ export function flowInspector(ctx) {
     for (const {key, fields, automatic, binding: b, ready, origin} of needs) {
       const row = document.createElement('div')
       row.className = 'wfInput'
-      row.innerHTML = html`<div><code>${key}</code><span class="${ready ? 'success' : 'error'}">${ready ? 'Vinculada' : 'Falta'}</span></div>
-        <small>${fields.join(', ')}${automatic ? html` · ${origin || 'Requiere un paso anterior'}` : ''}</small>`
+      row.innerHTML = html`<div><code>${key}</code><span class="${ready ? 'success' : 'error'}">${ready ? t('Vinculada') : t('Falta')}</span></div>
+        <small>${fields.join(', ')}${automatic ? html` · ${origin || t('Requiere un paso anterior')}` : ''}</small>`
       box.append(row)
       if (automatic) continue
       const copies = scopes.flatMap(([rows, label]) => {
@@ -180,28 +186,28 @@ export function flowInspector(ctx) {
       })
       const chosen = !b ? '' : b.from ? 'step:' + b.from : 'fixed'
       const dynamic = b && loopField(b, n.forEach)
-      row.innerHTML += html`<select aria-label="Origen de ${key}">
-        <option value="">Elegir origen</option>
-        ${option('fixed', b?.label ? 'Copia · ' + b.label : 'Valor fijo', chosen)}
-        ${joinHtml(copies.map((c, i) => option('copy:' + i, 'Copiar de ' + c.label, chosen)))}
-        ${joinHtml(sources.map(p => option('step:' + p.id, 'Paso · ' + p.name, chosen)))}</select>`
+      row.innerHTML += html`<select aria-label="${t('Origen de {key}', {key})}">
+        <option value="">${t('Elegir origen')}</option>
+        ${option('fixed', b?.label ? t('Copia · {label}', {label: b.label}) : t('Valor fijo'), chosen)}
+        ${joinHtml(copies.map((c, i) => option('copy:' + i, t('Copiar de {label}', {label: c.label}), chosen)))}
+        ${joinHtml(sources.map(p => option('step:' + p.id, t('Paso · {name}', {name: p.name}), chosen)))}</select>`
       if (b?.from)
-        row.innerHTML += html`<select aria-label="Dato de ${key}">
+        row.innerHTML += html`<select aria-label="${t('Dato de {key}', {key})}">
         ${joinHtml(
           [
-            ['json', 'Campo JSON'],
-            ['status', 'Código de estado'],
-            ['output', 'Salida de texto']
-          ].map(([v, t]) => option(v, t, b.field))
+            ['json', t('Campo JSON')],
+            ['status', t('Código de estado')],
+            ['output', t('Salida de texto')]
+          ].map(([v, label]) => option(v, label, b.field))
         )}</select>
         ${
           b.field === 'json'
-            ? html`<input aria-label="Ruta JSON de ${key}" value="${dynamic || pathLabel(b.path)}" placeholder="Ej. data.0.id" ${dynamic || Array.isArray(b.path) ? 'readonly' : ''}>
-          ${['http', 'join'].includes(node(b.from)?.type) ? html`<button class="outline wfChoose">${icon('braces', 15)}Elegir en JSON</button>` : ''}`
+            ? html`<input aria-label="${t('Ruta JSON de {key}', {key})}" value="${dynamic || pathLabel(b.path)}" placeholder="${t('Ej. data.0.id')}" ${dynamic || Array.isArray(b.path) ? 'readonly' : ''}>
+          ${['http', 'join'].includes(node(b.from)?.type) ? html`<button class="outline wfChoose">${icon('braces', 15)}${t('Elegir en JSON')}</button>` : ''}`
             : ''
         }`
       else if (b)
-        row.innerHTML += html`<input type="password" autocomplete="off" aria-label="Valor de ${key}" value="${b.value}" placeholder="Valor para este paso">`
+        row.innerHTML += html`<input type="password" autocomplete="off" aria-label="${t('Valor de {key}', {key})}" value="${b.value}" placeholder="${t('Valor para este paso')}">`
       const [select, field] = row.querySelectorAll('select')
       const choose = row.querySelector('.wfChoose')
       if (choose) choose.onclick = () => showResponse(node(b.from), n.id, key)
@@ -234,13 +240,13 @@ export function flowInspector(ctx) {
           else {
             b.value = input.value
             delete b.label
-            select.options[1].textContent = 'Valor fijo'
+            select.options[1].textContent = t('Valor fijo')
           }
           const ok = dependencies(ctx.current)
             .get(n.id)
             .needs.find(i => i.key === key).ready
           row.querySelector('span').className = ok ? 'success' : 'error'
-          row.querySelector('span').textContent = ok ? 'Vinculada' : 'Falta'
+          row.querySelector('span').textContent = ok ? t('Vinculada') : t('Falta')
           mark(input)
           ctx.draw()
         }
@@ -248,16 +254,19 @@ export function flowInspector(ctx) {
     if (needs.some(i => !i.automatic))
       box.insertAdjacentHTML(
         'beforeend',
-        html`<p>Los valores fijos y las copias se guardan en texto plano en esta Mac. Solo puedes elegir pasos comunes a todas las rutas.</p>`
+        html`<p>${t('Los valores fijos y las copias se guardan en texto plano en esta Mac. Solo puedes elegir pasos comunes a todas las rutas.')}</p>`
       )
     if (consumers.length)
-      box.insertAdjacentHTML('beforeend', html`<p><b>Usan este paso</b><br>${joinHtml(consumers, html`<br>`)}</p>`)
+      box.insertAdjacentHTML(
+        'beforeend',
+        html`<p><b>${t('Usan este paso')}</b><br>${joinHtml(consumers, html`<br>`)}</p>`
+      )
     for (const id of new Set(destinations(n))) {
       const missing = plan.get(id)?.missing
       if (!missing?.length) continue
       const go = document.createElement('button')
       go.className = 'wfMissing error'
-      go.textContent = node(id).name + ' necesita ' + missing.map(i => i.key).join(', ') + ' →'
+      go.textContent = t('{name} necesita {keys} →', {name: node(id).name, keys: missing.map(i => i.key).join(', ')})
       go.onclick = () => {
         ctx.selected = id
         ctx.link = null
@@ -299,56 +308,60 @@ export function flowInspector(ctx) {
         max,
         fallback
       ) => html`<label>${label}<input type="number" min="0" max="${max}" step="1"
-        data-retry-key="${key}" data-retry-prop="${prop}" aria-label="${label} · ${key ? 'Rama ' + key : 'Paralelo'}"
+        data-retry-key="${key}" data-retry-prop="${prop}" aria-label="${label} · ${key ? t('Rama {key}', {key}) : t('Paralelo')}"
         value="${rule?.[prop] ?? (key ? '' : fallback)}" placeholder="${n[prop] ?? fallback}"></label>`
-      return html`<section class="wfBranchRetries">${input('retries', 'Reintentos', maxRetries, 0)}${input('retryDelayMs', 'Espera (ms)', maxRetryDelay, 1000)}</section>`
+      return html`<section class="wfBranchRetries">${input('retries', t('Reintentos'), maxRetries, 0)}${input('retryDelayMs', t('Espera (ms)'), maxRetryDelay, 1000)}</section>`
     }
     const fork = n.type === 'join' && ctx.current.nodes.find(p => p.type === 'parallel' && p.join === n.id)
     const edit = $('#wfEdit')
-    edit.innerHTML = html`<div class="wfEditTitle"><strong>${n.type === 'http' ? 'Servicio HTTP' : title(n)}</strong><span class="grow"></span>
-      ${ctx.current.entry === n.id ? html`<small>Inicio</small>` : !standalone ? '' : html`<button id="wfStart">Hacer inicial</button>`}
+    edit.innerHTML = html`<div class="wfEditTitle"><strong>${n.type === 'http' ? t('Servicio HTTP') : title(n)}</strong><span class="grow"></span>
+      ${ctx.current.entry === n.id ? html`<small>${t('Inicio')}</small>` : !standalone ? '' : html`<button id="wfStart">${t('Hacer inicial')}</button>`}
       ${button('wfRemove', 'trash', '', 'square')}</div>
-      <div class="wfNodeActions">${standalone ? button('wfRunFrom', 'send', 'Ejecutar desde aquí', 'outline') : ''}${request ? button('wfCurl', 'code', 'cURL', '') : ''}</div>
-      ${field('name', 'Nombre del paso')}
+      <div class="wfNodeActions">${standalone ? button('wfRunFrom', 'send', t('Ejecutar desde aquí'), 'outline') : ''}${request ? button('wfCurl', 'code', 'cURL', '') : ''}</div>
+      ${field('name', t('Nombre del paso'))}
       ${
         parallel
-          ? html`<div class="wfBranchTitle"><b>${ports.length} ramas</b>${button('wfAddBranch', 'plus', 'Añadir rama')}</div>
-        <label>Ramas simultáneas<select id="wfBranchLimit">
-          <option value="">Todas (${ports.length})</option>
-          ${joinHtml(ports.map((_, i) => option(i + 1, i === 0 ? '1 · Secuencial' : String(i + 1), n.concurrency)))}
+          ? html`<div class="wfBranchTitle"><b>${t('{n} ramas', {n: ports.length})}</b>${button('wfAddBranch', 'plus', t('Añadir rama'))}</div>
+        <label>${t('Ramas simultáneas')}<select id="wfBranchLimit">
+          <option value="">${t('Todas ({n})', {n: ports.length})}</option>
+          ${joinHtml(ports.map((_, i) => option(i + 1, i === 0 ? '1 · ' + t('Secuencial') : String(i + 1), n.concurrency)))}
         </select></label>
-        <div class="wfBranchTitle"><b>Reintentos automáticos</b></div>
+        <div class="wfBranchTitle"><b>${t('Reintentos automáticos')}</b></div>
         ${retryFields()}
         <p id="wfRetrySummary"></p>
-        <p>Se repite la rama completa y se mantiene su plaza durante la espera. Verifica que sea seguro repetir sus operaciones.</p>
-        <button id="wfNodeRetry" class="outline" hidden>↻ Reejecutar ramas fallidas</button>
-        <p>Todas se reúnen en <b>${node(n.join)?.name || 'Unión'}</b>. Anidar conserva los pasos de esa rama y añade otra en paralelo con su propia unión.</p>
+        <p>${t('Se repite la rama completa y se mantiene su plaza durante la espera. Verifica que sea seguro repetir sus operaciones.')}</p>
+        <button id="wfNodeRetry" class="outline" hidden>↻ ${t('Reejecutar ramas fallidas')}</button>
+        <p>${t('Todas se reúnen en')} <b>${node(n.join)?.name || t('Unión')}</b>. ${t('Anidar conserva los pasos de esa rama y añade otra en paralelo con su propia unión.')}</p>
         <div class="wfBranches">${ports.map(
           ([key, id]) => html`<div>
-          <div><b>Rama ${key}</b><span class="grow"></span>
-            <button data-nest="${key}" aria-label="Anidar paralelo en rama ${key}">${icon('layers', 14)} Anidar</button>
-            <button data-remove-branch="${key}" title="Quitar rama ${key}" aria-label="Quitar rama ${key}" ${ports.length <= 2 ? 'disabled' : ''}>${icon('trash', 14)}</button></div>
-          <select data-branch="${key}" aria-label="Destino de rama ${key}"><option value="">Sin conectar</option>${joinHtml(
+          <div><b>${t('Rama {key}', {key})}</b><span class="grow"></span>
+            <button data-nest="${key}" aria-label="${t('Anidar paralelo en rama {key}', {key})}">${icon('layers', 14)} ${t('Anidar')}</button>
+            <button data-remove-branch="${key}" title="${t('Quitar rama {key}', {key})}" aria-label="${t('Quitar rama {key}', {key})}" ${ports.length <= 2 ? 'disabled' : ''}>${icon('trash', 14)}</button></div>
+          <select data-branch="${key}" aria-label="${t('Destino de rama {key}', {key})}"><option value="">${t('Sin conectar')}</option>${joinHtml(
             ctx.current.nodes.filter(t => t !== n && t.type !== 'join').map(t => option(t.id, t.name, id))
           )}</select>
-          <details ${n.retryOverrides?.[key] ? 'open' : ''}><summary>Personalizar reintentos</summary>
-            ${retryFields(key)}<p>Deja un campo vacío para usar el valor del paralelo.</p></details>
+          <details ${n.retryOverrides?.[key] ? 'open' : ''}><summary>${t('Personalizar reintentos')}</summary>
+            ${retryFields(key)}<p>${t('Deja un campo vacío para usar el valor del paralelo.')}</p></details>
         </div>`
         )}</div>`
           : ''
       }
       ${
         n.type === 'join'
-          ? html`${select('policy', 'Continuar por éxito si', [
-              ['all', 'Funcionan todas las ramas'],
-              ['any', 'Funciona al menos una']
-            ])}${html`<p>Espera todas las ramas de ${fork?.name || 'su paralelo'}. Puedes evaluar ${
-              fork
-                ? Object.keys(routes(fork))
-                    .map(k => k + '.ok')
-                    .join(', ')
-                : 'A.ok'
-            } o el código de cada rama con .status.</p>`}`
+          ? html`${select('policy', t('Continuar por éxito si'), [
+              ['all', t('Funcionan todas las ramas')],
+              ['any', t('Funciona al menos una')]
+            ])}${html`<p>${t(
+              'Espera todas las ramas de {name}. Puedes evaluar {fields} o el código de cada rama con .status.',
+              {
+                name: fork?.name || t('su paralelo'),
+                fields: fork
+                  ? Object.keys(routes(fork))
+                      .map(k => k + '.ok')
+                      .join(', ')
+                  : 'A.ok'
+              }
+            )}</p>`}`
           : ''
       }
       ${
@@ -356,63 +369,63 @@ export function flowInspector(ctx) {
           ? [
               select(
                 'mode',
-                'Acción',
+                t('Acción'),
                 [
-                  ['route', 'Decidir entre Sí y No'],
-                  ['refresh', 'Renovar token en 401'],
-                  ['retry', 'Reintentar al coincidir']
+                  ['route', t('Decidir entre Sí y No')],
+                  ['refresh', t('Renovar token en 401')],
+                  ['retry', t('Reintentar al coincidir')]
                 ].filter(([value]) => value === 'route' || canRecover || n.mode === value)
               ),
               refreshing
-                ? html`<p>Conecta el error de un HTTP. Solo ante 401 se llamará al servicio de abajo. Se repetirá la petición original una vez con Authorization Bearer. El token nuevo se usa solo en ese intento.</p>
-          ${field('tokenPath', 'Campo del token (ej. data.access_token)')}`
+                ? html`<p>${t('Conecta el error de un HTTP. Solo ante 401 se llamará al servicio de abajo. Se repetirá la petición original una vez con Authorization Bearer. El token nuevo se usa solo en ese intento.')}</p>
+          ${field('tokenPath', t('Campo del token (ej. data.access_token)'))}`
                 : [
-                    select('rule', 'Evaluar', [
-                      ['status', 'Código HTTP'],
-                      ['json', 'Campo JSON'],
-                      ['timeout', 'Tiempo agotado']
+                    select('rule', t('Evaluar'), [
+                      ['status', t('Código HTTP')],
+                      ['json', t('Campo JSON')],
+                      ['timeout', t('Tiempo agotado')]
                     ]),
                     n.rule === 'status'
-                      ? field('codes', 'Código o rango (ej. 403, 429 o 500-599)')
+                      ? field('codes', t('Código o rango (ej. 403, 429 o 500-599)'))
                       : n.rule === 'json'
-                        ? [field('path', 'Ruta JSON (ej. datos.0.id)'), field('equals', 'Es igual a')]
+                        ? [field('path', t('Ruta JSON (ej. datos.0.id)')), field('equals', t('Es igual a'))]
                         : '',
                     n.mode === 'retry'
-                      ? html`${field('attempts', 'Reintentos (1 a 5)', 'number')}${field('delay', 'Espera inicial en ms', 'number')}<p>Conecta al error del servicio. La espera se duplica hasta 60 s. Verifica que sea seguro repetir la operación.</p>`
-                      : html`<p>Si el campo no existe, sigue No. Para renovar o reintentar conecta la condición solo al error de un HTTP.</p>`
+                      ? html`${field('attempts', t('Reintentos (1 a 5)'), 'number')}${field('delay', t('Espera inicial en ms'), 'number')}<p>${t('Conecta al error del servicio. La espera se duplica hasta 60 s. Verifica que sea seguro repetir la operación.')}</p>`
+                      : html`<p>${t('Si el campo no existe, sigue No. Para renovar o reintentar conecta la condición solo al error de un HTTP.')}</p>`
                   ]
             ]
           : ''
       }
       ${
         n.type === 'bash'
-          ? html`${area('command', 'Comando Bash')}<div id="wfVars"></div>${field('cwd', 'Directorio de trabajo (opcional)')}
-        <p>Usa "$CUYMAN_PREVIOUS_OUTPUT" y "$CUYMAN_PREVIOUS_STATUS" para leer el paso anterior o "$CUYMAN_VAR_id" para asignar una variable.</p>`
+          ? html`${area('command', t('Comando Bash'))}<div id="wfVars"></div>${field('cwd', t('Directorio de trabajo (opcional)'))}
+        <p>${t('Usa "$CUYMAN_PREVIOUS_OUTPUT" y "$CUYMAN_PREVIOUS_STATUS" para leer el paso anterior o "$CUYMAN_VAR_id" para asignar una variable.')}</p>`
           : !request
             ? ''
-            : html`<label>Copiar solicitud de<select id="wfCopy"><option value="">Mis colecciones</option>${joinHtml(services.map(({r, c}, i) => option(i, c.name + ' / ' + r.name)))}</select></label>
-      <div class="wfUrl"><select aria-label="Método" data-prop="method">${joinHtml(methods.map(m => option(m, m, n.method)))}</select>
-        <input data-prop="url" aria-label="URL del servicio" value="${n.url}"></div>
+            : html`<label>${t('Copiar solicitud de')}<select id="wfCopy"><option value="">${t('Mis colecciones')}</option>${joinHtml(services.map(({r, c}, i) => option(i, c.name + ' / ' + r.name)))}</select></label>
+      <div class="wfUrl"><select aria-label="${t('Método')}" data-prop="method">${joinHtml(methods.map(m => option(m, m, n.method)))}</select>
+        <input data-prop="url" aria-label="${t('URL del servicio')}" value="${n.url}"></div>
       ${
         refreshing
-          ? html`<div id="wfVars"></div><p>Usa variables como {{refreshToken}}. La respuesta de renovación se omite del historial.</p>`
-          : html`<div class="wfTestBar">${button('wfTest', 'send', 'Probar servicio')}${button('wfResponse', 'braces', 'Ver JSON')}</div>
+          ? html`<div id="wfVars"></div><p>${t('Usa variables como {{refreshToken}}. La respuesta de renovación se omite del historial.')}</p>`
+          : html`<div class="wfTestBar">${button('wfTest', 'send', t('Probar servicio'))}${button('wfResponse', 'braces', t('Ver JSON'))}</div>
       <div id="wfVars"></div>
-      ${field('threshold', 'Umbral de respuesta lenta (ms)', 'number')}
-      ${check('slowAsError', 'Usar la ruta de error si supera el umbral')}
-      <p>0 desactiva el aviso de lentitud. El tiempo incluye la descarga de la respuesta.</p>`
+      ${field('threshold', t('Umbral de respuesta lenta (ms)'), 'number')}
+      ${check('slowAsError', t('Usar la ruta de error si supera el umbral'))}
+      <p>${t('0 desactiva el aviso de lentitud. El tiempo incluye la descarga de la respuesta.')}</p>`
       }
-      <details ${refreshing ? 'open' : ''}><summary>Cabeceras y cuerpo</summary>${area('headers', 'Cabeceras en JSON')}${area('body', 'Cuerpo de texto o JSON')}
-        <p>Variables del paso anterior: {{previousStatus}} y {{previousOutput}}.</p>
-        ${refreshing ? '' : check('recordBody', 'Guardar cuerpos en el historial')}</details>`
+      <details ${refreshing ? 'open' : ''}><summary>${t('Cabeceras y cuerpo')}</summary>${area('headers', t('Cabeceras en JSON'))}${area('body', t('Cuerpo de texto o JSON'))}
+        <p>${t('Variables del paso anterior: {{previousStatus}} y {{previousOutput}}.')}</p>
+        ${refreshing ? '' : check('recordBody', t('Guardar cuerpos en el historial'))}</details>`
       }
       <div class="wfRoutes">${(parallel ? [] : ['success', 'error']).map(
         route => html`<label class="${route}">${portName(n, route)}
-        <select data-prop="${route}"><option value="">${refreshing && route === 'success' ? 'Éxito del servicio' : 'Finalizar'}</option>${joinHtml(
+        <select data-prop="${route}"><option value="">${refreshing && route === 'success' ? t('Éxito del servicio') : t('Finalizar')}</option>${joinHtml(
           ctx.current.nodes.filter(t => t !== n).map(t => option(t.id, t.name, n[route]))
         )}</select></label>`
       )}</div>
-      <p>Los pasos se guardan en esta Mac. Evita incluir secretos en comandos, direcciones o cabeceras.</p>`
+      <p>${t('Los pasos se guardan en esta Mac. Evita incluir secretos en comandos, direcciones o cabeceras.')}</p>`
     if (parallel) {
       $('#wfAddBranch').onclick = () => ctx.appendBranch(n, 'http')
       $('#wfBranchLimit').onchange = e => {
@@ -425,8 +438,8 @@ export function flowInspector(ctx) {
       function describeRetries() {
         const attempts = (n.retries ?? 0) + 1
         $('#wfRetrySummary').textContent = n.retries
-          ? 'Hasta ' + attempts + ' intentos por rama, con ' + (n.retryDelayMs ?? 1000) + ' ms entre intentos.'
-          : 'Sin reintentos por defecto. Puedes personalizar cada rama.'
+          ? t('Hasta {n} intentos por rama, con {ms} ms entre intentos.', {n: attempts, ms: n.retryDelayMs ?? 1000})
+          : t('Sin reintentos por defecto. Puedes personalizar cada rama.')
         for (const input of retryInputs)
           if (input.dataset.retryKey) {
             const prop = input.dataset.retryProp
@@ -474,7 +487,7 @@ export function flowInspector(ctx) {
             createsCycle(ctx.current.nodes, n.id, input.value)
           ) {
             input.value = n[prop]
-            return notify('Esta conexión formaría un ciclo. Elige otro paso.')
+            return notify(t('Esta conexión formaría un ciclo. Elige otro paso.'))
           }
           if (['method', 'url', 'headers', 'body'].includes(prop)) samples.delete(n.id)
           n[prop] =
@@ -514,7 +527,7 @@ export function flowInspector(ctx) {
       $('#wfRunFrom').disabled = ctx.status.running.includes(ctx.current.id)
     }
     if ($('#wfCurl')) {
-      $('#wfCurl').title = 'Importar cURL en este paso'
+      $('#wfCurl').title = t('Importar cURL en este paso')
       $('#wfCurl').onclick = () => ctx.pasteStep(n)
       edit.querySelector('[data-prop=url]').onpaste = e => {
         const text = e.clipboardData.getData('text/plain')
@@ -528,7 +541,7 @@ export function flowInspector(ctx) {
     variablesPanel(n)
     if ($('#wfTest')) {
       $('#wfTest').onclick = () => testService(n)
-      $('#wfTest').title = 'Envía una solicitud real sin ejecutar los demás pasos'
+      $('#wfTest').title = t('Envía una solicitud real sin ejecutar los demás pasos')
       $('#wfResponse').onclick = () => showResponse(n)
       ctx.timings()
     }
@@ -541,7 +554,7 @@ export function flowInspector(ctx) {
       }
     $('#wfRemove').disabled =
       ctx.current.nodes.length < 2 || (n.type === 'join' && ctx.current.nodes.some(t => t.join === n.id))
-    $('#wfRemove').title = 'Quitar paso'
+    $('#wfRemove').title = t('Quitar paso')
     $('#wfRemove').onclick = () => {
       samples.delete(n.id)
       const removed = new Set([n.id])
@@ -564,7 +577,7 @@ export function flowInspector(ctx) {
         const {r, c} = service
         try {
           if (['form-data', 'urlencoded', 'graphql'].includes(r.format) || r.pathVars?.some(v => v.enabled)) {
-            throw new Error('Para copiar al canvas usa una URL sin variables de ruta y un cuerpo de texto o JSON.')
+            throw new Error(t('Para copiar al canvas usa una URL sin variables de ruta y un cuerpo de texto o JSON.'))
           }
           if (
             r.auth.type !== 'none' ||
@@ -572,7 +585,7 @@ export function flowInspector(ctx) {
             c.events?.length ||
             (r.folders?.length && Object.values(c.folderEvents ?? {}).some(v => v.length))
           ) {
-            throw new Error('Copia solo solicitudes simples sin scripts ni autorización automática.')
+            throw new Error(t('Copia solo solicitudes simples sin scripts ni autorización automática.'))
           }
           const headers = r.headers.filter(h => h.enabled && (h.key || h.value)).map(h => [h.key.trim(), h.value])
           samples.delete(n.id)
@@ -592,7 +605,7 @@ export function flowInspector(ctx) {
           mark()
           ctx.draw()
           inspector()
-          notify('Solicitud copiada. Revisa sus variables antes de guardar.')
+          notify(t('Solicitud copiada. Revisa sus variables antes de guardar.'))
         } catch (e) {
           notify(e.message)
         }

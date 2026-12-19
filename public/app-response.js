@@ -1,6 +1,7 @@
 // Panel de respuesta: estado, tiempos, cuerpo, cabeceras y resultados de las pruebas.
 import {icon} from './icons.js'
 import {html, joinHtml} from './html.js'
+import {t} from './i18n.js'
 
 export function responsePanel(ctx) {
   const {button, option} = ctx
@@ -35,32 +36,32 @@ export function responsePanel(ctx) {
       <span class="metric">${icon('clock', 15)}${res.ms} ms</span><span class="metric">${icon('size', 15)}${size}</span>`
       : ''
     const expanded = ctx.$('main').classList.contains('expanded')
-    el.innerHTML = html`<div class="responseTitle"><strong>Respuesta</strong>${stats}<span class="grow"></span>
-      ${res ? [button('copy', 'copy', 'Copiar respuesta'), button('download', 'download', 'Descargar respuesta')] : ''}
-      ${button('expand', expanded ? 'shrink' : 'expand', expanded ? 'Restaurar panel' : 'Ampliar respuesta')}</div>`
+    el.innerHTML = html`<div class="responseTitle"><strong>${t('Respuesta')}</strong>${stats}<span class="grow"></span>
+      ${res ? [button('copy', 'copy', t('Copiar respuesta')), button('download', 'download', t('Descargar respuesta'))] : ''}
+      ${button('expand', expanded ? 'shrink' : 'expand', expanded ? t('Restaurar panel') : t('Ampliar respuesta'))}</div>`
     if (!res) {
       el.innerHTML += html`<div class="empty ${error ? 'error' : ''}">${icon(controller ? 'clock' : 'terminal', 30)}
-        ${error || (controller ? 'Enviando solicitud…' : ctx.active.omitted ? 'Solicitud omitida por el script previo.' : 'Envía una solicitud para ver la respuesta.')}</div>`
+        ${error || (controller ? t('Enviando solicitud…') : ctx.active.omitted ? t('Solicitud omitida por el script previo.') : t('Envía una solicitud para ver la respuesta.'))}</div>`
       return
     }
     const showBody = ctx.responseView === 'Cuerpo'
     const report = ctx.active.report
     const pretty = ctx.responseMode === 'Formato' && res.pretty !== undefined
     el.innerHTML += html`<nav class="tabs" id="resultTabs">
-      <button class="${showBody ? 'selected' : ''}" data-act="responseTab" data-id="Cuerpo">Cuerpo</button>
-      <button class="${ctx.responseView === 'Cabeceras' ? 'selected' : ''}" data-act="responseTab" data-id="Cabeceras">Cabeceras <small>${res.headers.length}</small></button>
-      ${report ? html`<button class="${ctx.responseView === 'Pruebas' ? 'selected' : ''}" data-act="responseTab" data-id="Pruebas">Pruebas <small class="${report.some(t => t.ok === false) ? 'danger' : ''}">${report.filter(t => t.ok).length}/${report.filter(t => t.ok !== undefined).length}</small></button>` : ''}
+      <button class="${showBody ? 'selected' : ''}" data-act="responseTab" data-id="Cuerpo">${t('Cuerpo')}</button>
+      <button class="${ctx.responseView === 'Cabeceras' ? 'selected' : ''}" data-act="responseTab" data-id="Cabeceras">${t('Cabeceras')} <small>${res.headers.length}</small></button>
+      ${report ? html`<button class="${ctx.responseView === 'Pruebas' ? 'selected' : ''}" data-act="responseTab" data-id="Pruebas">${t('Pruebas')} <small class="${report.some(item => item.ok === false) ? 'danger' : ''}">${report.filter(item => item.ok).length}/${report.filter(item => item.ok !== undefined).length}</small></button>` : ''}
       <span class="grow"></span>${
         showBody
-          ? html`<div class="viewTools">${res.pretty !== undefined ? html`<select id="viewMode" aria-label="Formato de respuesta">${option('Formato', 'JSON', ctx.responseMode)}${option('Original', 'Original', ctx.responseMode)}</select>` : 'Original'}
-      ${button('wrap', 'wrap', 'Ajustar líneas')}</div>`
+          ? html`<div class="viewTools">${res.pretty !== undefined ? html`<select id="viewMode" aria-label="${t('Formato de respuesta')}">${option('Formato', 'JSON', ctx.responseMode)}${option('Original', t('Original'), ctx.responseMode)}</select>` : t('Original')}
+      ${button('wrap', 'wrap', t('Ajustar líneas'))}</div>`
           : ''
       }</nav>
       <div id="result" class="${ctx.wrap ? 'wrap' : ''}">${
         showBody
           ? res.size
             ? codeView(pretty ? res.pretty : res.text, pretty)
-            : html`<p class="muted">Respuesta sin cuerpo.</p>`
+            : html`<p class="muted">${t('Respuesta sin cuerpo.')}</p>`
           : res.headers.map(([k, v]) => html`<div class="headerPair"><strong>${k}</strong><span>${v}</span></div>`)
       }</div>`
     if (ctx.$('#viewMode'))
@@ -72,10 +73,10 @@ export function responsePanel(ctx) {
       ctx.$('#result').innerHTML =
         joinHtml(
           report.map(
-            t =>
-              html`<div class="report"><strong class="${t.ok ? 'GET' : t.ok === false ? 'danger' : ''}">${t.ok ? '✓ Pasó' : t.ok === false ? '✕ Falló' : t.skipped ? 'Omitida' : 'Consola'}</strong><span>${t.name}${t.error ? html` · ${t.error}` : ''}</span></div>`
+            item =>
+              html`<div class="report"><strong class="${item.ok ? 'GET' : item.ok === false ? 'danger' : ''}">${item.ok ? t('✓ Pasó') : item.ok === false ? t('✕ Falló') : item.skipped ? t('Omitida') : t('Consola')}</strong><span>${item.name}${item.error ? html` · ${item.error}` : ''}</span></div>`
           )
-        ) || html`<p>Sin pruebas ni mensajes.</p>`
+        ) || html`<p>${t('Sin pruebas ni mensajes.')}</p>`
   }
 
   return {renderResponse}

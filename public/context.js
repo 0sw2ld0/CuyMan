@@ -1,5 +1,6 @@
 import {activeScripts} from './runner.js'
 import {requirements, routes} from './flow-vars.js'
+import {t} from './i18n.js'
 
 const split = p => (Array.isArray(p) ? p : p.split('.'))
 export const fieldName = path =>
@@ -34,18 +35,18 @@ export function contextGraph(collections, flows) {
     const key = JSON.stringify([from, to, label, path, kind])
     if (!seen.has(key)) edges.push({from, to, label, path, kind})
     seen.add(key)
-    if (edges.length > 25000) throw Error('Demasiadas relaciones. Reduce el catálogo.')
+    if (edges.length > 25000) throw Error(t('Demasiadas relaciones. Reduce el catálogo.'))
   }
   const vars = new Map()
   function variable(key) {
-    if (!vars.has(key)) vars.set(key, add('v' + vars.size, '{{' + key + '}}', 'Variable'))
+    if (!vars.has(key)) vars.set(key, add('v' + vars.size, '{{' + key + '}}', t('Variable')))
     return vars.get(key)
   }
   for (const [i, c] of collections.entries()) {
-    const cid = add('c' + i, c.name, 'Colección')
+    const cid = add('c' + i, c.name, t('Colección'))
     for (const [j, r] of c.items.entries()) {
       const id = add(cid + '.' + j, [...(r.folders ?? []), r.name].join(' / '), r.method, c.name)
-      link(cid, id, 'Contiene', undefined, 'group')
+      link(cid, id, t('Contiene'), undefined, 'group')
       const key = endpoint(r)
       if (!services.has(key)) services.set(key, [])
       services.get(key).push(id)
@@ -53,51 +54,51 @@ export function contextGraph(collections, flows) {
       for (const p of [...r.headers, ...r.parts, ...(r.encoded ?? []), ...(r.pathVars ?? [])])
         if (p.enabled) values.push(p.key, p.value)
       for (const v of values)
-        for (const m of String(v ?? '').matchAll(/{{\s*([^{}]+?)\s*}}/g)) link(variable(m[1]), id, 'Usa')
+        for (const m of String(v ?? '').matchAll(/{{\s*([^{}]+?)\s*}}/g)) link(variable(m[1]), id, t('Usa'))
       for (const {code, listen} of activeScripts(r, c)) {
         for (const m of code.matchAll(
           /\bpm\.(variables|environment|globals|collectionVariables)\.(get|set|has)\(\s*["']([^"']+)["']/g
         )) {
           const v = variable(m[3])
-          if (m[2] === 'set') link(id, v, 'Define')
-          else link(v, id, 'Lee')
+          if (m[2] === 'set') link(id, v, t('Define'))
+          else link(v, id, t('Lee'))
         }
-        if (listen === 'test') for (const path of references(code)) link(id, id, 'Script posterior', path)
+        if (listen === 'test') for (const path of references(code)) link(id, id, t('Script posterior'), path)
       }
     }
   }
   for (const [i, f] of flows.entries()) {
-    const fid = add('f' + i, f.name, 'Flujo')
+    const fid = add('f' + i, f.name, t('Flujo'))
     const ids = new Map(
       f.nodes.map((n, j) => [
         n.id,
         add(
           fid + '.' + j,
           n.name,
-          n.method ?? {bash: 'Bash', condition: 'Condición', parallel: 'Paralelo', join: 'Unión'}[n.type],
+          n.method ?? {bash: 'Bash', condition: t('Condición'), parallel: t('Paralelo'), join: t('Unión')}[n.type],
           f.name
         )
       ])
     )
     for (const n of f.nodes) {
       const id = ids.get(n.id)
-      link(fid, id, 'Contiene', undefined, 'group')
+      link(fid, id, t('Contiene'), undefined, 'group')
       if (n.url)
-        for (const source of services.get(endpoint(n)) ?? []) link(source, id, 'Misma ruta', undefined, 'alias')
+        for (const source of services.get(endpoint(n)) ?? []) link(source, id, t('Misma ruta'), undefined, 'alias')
       for (const [key, dest] of Object.entries(routes(n))) {
         if (!ids.has(dest)) continue
         const next = f.nodes.find(m => m.id === dest)
         const path = next.type === 'condition' && next.rule === 'json' ? split(next.path) : undefined
-        link(id, ids.get(dest), {success: 'Éxito', error: 'Error'}[key] ?? 'Rama ' + key, path, 'route')
+        link(id, ids.get(dest), {success: t('Éxito'), error: t('Error')}[key] ?? t('Rama {key}', {key}), path, 'route')
       }
-      if (n.mode === 'refresh' && n.tokenPath) link(id, id, 'Renovación', split(n.tokenPath))
-      if (n.forEach && ids.has(n.forEach.from)) link(ids.get(n.forEach.from), id, 'Recorre lista', n.forEach.path)
+      if (n.mode === 'refresh' && n.tokenPath) link(id, id, t('Renovación'), split(n.tokenPath))
+      if (n.forEach && ids.has(n.forEach.from)) link(ids.get(n.forEach.from), id, t('Recorre lista'), n.forEach.path)
       for (const {key, automatic} of requirements(n)) {
         const b = n.bindings?.[key]
         if (b?.from && ids.has(b.from)) {
           const path = b.field === 'json' ? split(b.path) : undefined
           link(ids.get(b.from), id, '{{' + key + '}}', path)
-        } else if (!automatic) link(variable(key), id, 'Usa')
+        } else if (!automatic) link(variable(key), id, t('Usa'))
         else if (key === 'previousOutput') {
           for (const parent of f.nodes)
             if (Object.values(routes(parent)).includes(n.id)) {
@@ -115,7 +116,7 @@ export function shape(value) {
   const rows = new Map()
   let visits = 0
   function visit(v, path) {
-    if (++visits > 60000 || path.length > 60 || rows.size > 5000) throw Error('Usa una muestra JSON más pequeña.')
+    if (++visits > 60000 || path.length > 60 || rows.size > 5000) throw Error(t('Usa una muestra JSON más pequeña.'))
     const key = JSON.stringify(path)
     const type = v === null ? 'null' : Array.isArray(v) ? 'array' : typeof v
     if (!rows.has(key)) rows.set(key, {path, types: []})
@@ -131,7 +132,7 @@ function prefix(a, b) {
   return a.length <= b.length && a.every((k, i) => k === b[i] || (k === null && /^\d+$/.test(b[i])))
 }
 export function impact(graph, source, before, after) {
-  if (!graph.nodes.some(n => n.id === source)) throw Error('Elige un servicio del mapa.')
+  if (!graph.nodes.some(n => n.id === source)) throw Error(t('Elige un servicio del mapa.'))
   const index = new Map(after.map(row => [JSON.stringify(row.path), row.types]))
   const changes = []
   for (const {path, types} of before) {
@@ -157,7 +158,7 @@ export function impact(graph, source, before, after) {
     if (!sources.has(e.from)) continue
     if (
       (e.path && changes.some(c => prefix(c.path, e.path) || prefix(e.path, c.path))) ||
-      (changes.length && ['Define', '{{previousOutput}}'].includes(e.label))
+      (changes.length && ['Define', t('Define'), '{{previousOutput}}'].includes(e.label))
     ) {
       direct.push(e)
       if (!visited.has(e.to)) {

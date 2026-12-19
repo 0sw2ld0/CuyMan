@@ -1,3 +1,4 @@
+import {t} from './public/i18n.js'
 const supported = new Set(['object', 'array', 'string', 'number', 'integer', 'boolean', 'null'])
 
 // Proyección acotada del contrato de respuesta. Las referencias se resuelven en el importador.
@@ -7,15 +8,15 @@ export function responseCases(operation, ref, warnings) {
   function project(input, parents) {
     const s = ref(input)
     if (parents.includes(s) || parents.length >= 12 || ++count > 300) {
-      warnings.add('Se omitieron partes recursivas o extensas de los contratos de respuesta.')
+      warnings.add(t('Se omitieron partes recursivas o extensas de los contratos de respuesta.'))
       return {types: []}
     }
     const branch = [...parents, s]
     const raw = s.type ?? (s.properties ? 'object' : s.items ? 'array' : undefined)
-    const types = [].concat(raw ?? []).filter(t => supported.has(t))
+    const types = [].concat(raw ?? []).filter(type => supported.has(type))
     const rule = {types}
     if ((s.nullable || s['x-nullable']) && types.length && !types.includes('null')) types.push('null')
-    if (s.oneOf || s.anyOf) warnings.add('Se omitieron las alternativas oneOf y anyOf de las respuestas.')
+    if (s.oneOf || s.anyOf) warnings.add(t('Se omitieron las alternativas oneOf y anyOf de las respuestas.'))
     if (Array.isArray(s.allOf)) rule.all = s.allOf.map(part => project(part, branch))
     if (s.properties || s.required) {
       const required = new Set(Array.isArray(s.required) ? s.required : [])

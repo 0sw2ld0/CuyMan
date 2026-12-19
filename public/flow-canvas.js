@@ -5,6 +5,7 @@ import {dragConnection, createsCycle} from './flow-view.js'
 import {serviceGrade} from './load-plan.js'
 import {gradeMarks, gradeLabels} from './testing.js'
 import {html} from './html.js'
+import {t} from './i18n.js'
 
 export function flowCanvas(ctx) {
   const {icon, mark, node, points, root} = ctx
@@ -36,8 +37,8 @@ export function flowCanvas(ctx) {
     const positions = []
     $('#wfHint').classList.toggle('linking', !!ctx.link)
     $('#wfHint').textContent = ctx.link
-      ? 'Elige el destino o pulsa la misma salida para cancelar'
-      : 'Arrastra un punto de salida hasta otro paso'
+      ? t('Elige el destino o pulsa la misma salida para cancelar')
+      : t('Arrastra un punto de salida hasta otro paso')
     canvas.innerHTML = html`<svg id="wfLines" width="100%" height="100%"></svg>`
     const edges = createEdges()
     for (const n of ctx.current.nodes) {
@@ -48,13 +49,13 @@ export function flowCanvas(ctx) {
       const position = () => ctx.viewport.position(el, n)
       positions.push(position)
       el.innerHTML = html`<div class="wfHandle"><span class="wfKind ${n.type}">${icon(n.type === 'bash' ? 'terminal' : n.type === 'http' ? 'code' : 'layers', 16)} ${title(n)}</span>
-      ${ctx.current.entry === n.id ? html`<small>Inicio</small>` : ''}<span class="grow"></span><button class="breakpoint ${points().has(n.id) ? 'marked' : ''}" title="Alternar punto de interrupción" aria-label="Punto de interrupción en ${n.name}" aria-pressed="${points().has(n.id)}">●</button><b class="wfTiming"></b>
-      <button hidden class="wfJson" title="Ver respuesta JSON" aria-label="Ver JSON de ${n.name}">${icon('braces', 14)}</button></div>
+      ${ctx.current.entry === n.id ? html`<small>${t('Inicio')}</small>` : ''}<span class="grow"></span><button class="breakpoint ${points().has(n.id) ? 'marked' : ''}" title="${t('Alternar punto de interrupción')}" aria-label="${t('Punto de interrupción en {name}', {name: n.name})}" aria-pressed="${points().has(n.id)}">●</button><b class="wfTiming"></b>
+      <button hidden class="wfJson" title="${t('Ver respuesta JSON')}" aria-label="${t('Ver JSON de {name}', {name: n.name})}">${icon('braces', 14)}</button></div>
       <strong class="clip">${n.name}</strong>
       <div class="wfNeeds clip"></div>
       ${Object.entries(routes(n)).map(
         ([route, id]) =>
-          html`<button class="wfPort ${n.type === 'parallel' ? 'parallel' : route}" data-route="${route}">${portName(n, route)}<span class="clip">${node(id)?.name || (n.type === 'condition' && n.mode !== 'route' && route === 'success' ? 'Éxito original' : 'Fin')}</span><i></i></button>`
+          html`<button class="wfPort ${n.type === 'parallel' ? 'parallel' : route}" data-route="${route}">${portName(n, route)}<span class="clip">${node(id)?.name || (n.type === 'condition' && n.mode !== 'route' && route === 'success' ? t('Éxito original') : t('Fin'))}</span><i></i></button>`
       )}`
       const {needs, missing} = plan.get(n.id)
       el.querySelector('.breakpoint').onclick = () => {
@@ -65,7 +66,7 @@ export function flowCanvas(ctx) {
       const hint = el.querySelector('.wfNeeds')
       hint.classList.toggle('error', !!missing.length)
       hint.textContent = missing.length
-        ? 'Falta · ' + missing.map(i => i.key).join(', ')
+        ? t('Falta · {keys}', {keys: missing.map(i => i.key).join(', ')})
         : n.forEach
           ? '↻ ' +
             modeLabel(n.forEach.concurrency) +
@@ -73,13 +74,13 @@ export function flowCanvas(ctx) {
             listLabel(n.forEach.path) +
             '[*]' +
             (needs.length ? ' · ' + needs.map(i => i.key).join(', ') : '')
-          : controlHint(n) || (needs.length ? '↳ ' + needs.map(i => i.key).join(', ') : 'Sin variables')
+          : controlHint(n) || (needs.length ? '↳ ' + needs.map(i => i.key).join(', ') : t('Sin variables'))
       hint.title = needs
-        .map(i => i.key + ' · ' + i.fields.join(', ') + ' · ' + (i.ready ? i.origin : 'Falta asignar'))
+        .map(i => i.key + ' · ' + i.fields.join(', ') + ' · ' + (i.ready ? i.origin : t('Falta asignar')))
         .join('\n')
       el.querySelectorAll('.wfPort').forEach(b => {
         const route = b.dataset.route
-        b.title = 'Arrastra hasta el paso de destino o haz clic para elegirlo'
+        b.title = t('Arrastra hasta el paso de destino o haz clic para elegirlo')
         b.setAttribute('aria-pressed', String(ctx.link?.id === n.id && ctx.link.route === route))
         dragConnection(b, n, {
           point: ctx.viewport.point,
@@ -170,16 +171,19 @@ export function flowCanvas(ctx) {
       badge.innerHTML = html`${html`<i aria-hidden="true">${gradeMarks[grade]}</i>`}${s.count ? html`<b>p95 ${ms(s.p95)}</b><span>${s.errors ? s.errors + ' err · ' + s.errorPercent + ' %' + (recovered ? ' · ' + recovered + ' rec.' : '') : '0 err'}</span><small>${s.count}×</small>` : html`<b>${gradeLabels.idle}</b>`}`
       badge.title = [
         gradeLabels[grade],
-        s.count + ' intentos',
-        s.errors + ' errores (' + s.errorPercent + ' %)' + (recovered ? ', ' + recovered + ' recuperados' : ''),
-        s.slow + ' lentos > ' + thresholdMs + ' ms',
-        'Media ' + ms(s.mean),
+        t(s.count === 1 ? '{n} intento' : '{n} intentos', {n: s.count}),
+        t(s.errors === 1 ? '{n} error ({percent} %)' : '{n} errores ({percent} %)', {
+          n: s.errors,
+          percent: s.errorPercent
+        }) + (recovered ? ', ' + t(recovered === 1 ? '{n} recuperado' : '{n} recuperados', {n: recovered}) : ''),
+        t('{n} lentos > {ms} ms', {n: s.slow, ms: thresholdMs}),
+        t('Media {value}', {value: ms(s.mean)}),
         'p50 ' + ms(s.p50),
-        'p95 ' + ms(s.p95) + ' · objetivo ' + thresholdMs + ' ms',
+        'p95 ' + ms(s.p95) + ' · ' + t('objetivo {ms} ms', {ms: thresholdMs}),
         'p99 ' + ms(s.p99),
-        'Máx. ' + ms(s.max)
+        t('Máx. {value}', {value: ms(s.max)})
       ].join('\n')
-      badge.setAttribute('aria-label', 'Carga · ' + badge.title.replaceAll('\n', ' · '))
+      badge.setAttribute('aria-label', t('Carga') + ' · ' + badge.title.replaceAll('\n', ' · '))
       badge.setAttribute('role', 'img')
     })
   }

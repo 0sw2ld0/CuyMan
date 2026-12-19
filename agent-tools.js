@@ -4,13 +4,14 @@ import {lstat, mkdir, readFile, readdir, writeFile} from 'node:fs/promises'
 import {sourceFile, discover, generateCollection} from './public/discovery.js'
 import {exportCollection} from './public/model.js'
 import {manageAccess} from './agent-access.js'
+import {t} from './public/i18n.js'
 
 export async function scanProject(folder, base) {
   const files = []
   let size = 0
   async function walk(relative) {
     const path = resolve(folder, relative || '.')
-    if (!(await lstat(path)).isDirectory()) throw Error('Elige una carpeta local sin enlaces.')
+    if (!(await lstat(path)).isDirectory()) throw Error(t('Elige una carpeta local sin enlaces.'))
     for (const entry of await readdir(path, {withFileTypes: true})) {
       const name = join(relative, entry.name)
       if (entry.isDirectory() && sourceFile(name + '/test.js')) await walk(name)
@@ -20,7 +21,7 @@ export async function scanProject(folder, base) {
         if (!stat.isFile()) continue
         size += stat.size
         if (files.length >= 1000 || stat.size > 512000 || size > 10000000)
-          throw Error('Selecciona una carpeta de código más pequeña.')
+          throw Error(t('Selecciona una carpeta de código más pequeña.'))
         files.push({name, text: await readFile(filename, 'utf8')})
       }
     }
@@ -36,10 +37,10 @@ async function safeDir(dir) {
   await mkdir(dir, {mode: 0o700}).catch(e => {
     if (e.code !== 'EEXIST') throw e
   })
-  if (!(await lstat(dir)).isDirectory()) throw Error('La instalación requiere una carpeta real sin enlaces.')
+  if (!(await lstat(dir)).isDirectory()) throw Error(t('La instalación requiere una carpeta real sin enlaces.'))
 }
 async function install(client, home) {
-  if (!Object.hasOwn(clients, client)) throw Error('Agente desconocido.')
+  if (!Object.hasOwn(clients, client)) throw Error(t('Agente desconocido.'))
   let folder = join(home, clients[client])
   await safeDir(folder)
   folder = join(folder, 'skills')

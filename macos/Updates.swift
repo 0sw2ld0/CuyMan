@@ -39,14 +39,14 @@ final class Updates: NSObject, WKScriptMessageHandlerWithReply, SPUUpdaterDelega
         guard started, frame.isMainFrame, origin.protocol == "http", origin.host == "127.0.0.1",
               origin.port == 4177, frame.request.url?.path == "/",
               let action = message.body as? String else {
-            replyHandler(nil, "Solicitud de actualización no disponible.")
+            replyHandler(nil, localized("Solicitud de actualización no disponible.", "Update request not available."))
             return
         }
         let updater = controller.updater
         switch action {
         case "check":
             guard updater.canCheckForUpdates else {
-                replyHandler(nil, "Ya hay una comprobación o instalación en curso.")
+                replyHandler(nil, localized("Ya hay una comprobación o instalación en curso.", "A check or installation is already in progress."))
                 return
             }
             check(nil)
@@ -54,7 +54,7 @@ final class Updates: NSObject, WKScriptMessageHandlerWithReply, SPUUpdaterDelega
             updater.automaticallyChecksForUpdates = action == "enable"
         case "status": break
         default:
-            replyHandler(nil, "Opción desconocida.")
+            replyHandler(nil, localized("Opción desconocida.", "Unknown option."))
             return
         }
         replyHandler(updater.automaticallyChecksForUpdates, nil)

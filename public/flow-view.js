@@ -1,5 +1,6 @@
 import {routes, destinations} from './flow-vars.js'
 import {html} from './html.js'
+import {t} from './i18n.js'
 
 export const nodeHeight = n => 160 + 28 * Math.max(0, Object.keys(routes(n)).length - 2)
 const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n))
@@ -39,12 +40,12 @@ export function flowView(root, nodes, icon) {
   const control = (id, name, label) =>
     html`<button id="${id}" title="${label}" aria-label="${label}">${icon(name, 16)}</button>`
   tools.innerHTML = html`<div class="wfScale">
-    ${control('wfOut', 'minus', 'Alejar')}
-    <button id="wfPercent" aria-label="Restablecer al 100 %" title="Restablecer al 100 %"></button>
-    ${control('wfIn', 'plus', 'Acercar')}</div>
-    ${control('wfFit', 'fit', 'Encuadrar todo el flujo')}
-    ${control('wfPanel', 'panel', 'Mostrar u ocultar el editor del servicio')}
-    ${control('wfExpand', 'expand', 'Ampliar canvas')}`
+    ${control('wfOut', 'minus', t('Alejar'))}
+    <button id="wfPercent" aria-label="${t('Restablecer al 100 %')}" title="${t('Restablecer al 100 %')}"></button>
+    ${control('wfIn', 'plus', t('Acercar'))}</div>
+    ${control('wfFit', 'fit', t('Encuadrar todo el flujo'))}
+    ${control('wfPanel', 'panel', t('Mostrar u ocultar el editor del servicio'))}
+    ${control('wfExpand', 'expand', t('Ampliar canvas'))}`
   let view = {x: 0, y: 0, z: 1},
     fitting = false,
     drag,
@@ -124,8 +125,8 @@ export function flowView(root, nodes, icon) {
   window.addEventListener('blur', stopFollowing)
   function layout() {
     const active = wide()
-    expand.innerHTML = html`${icon(active ? 'shrink' : 'expand', 16)}<span>${active ? 'Restaurar' : 'Ampliar'}</span>`
-    expand.title = active ? 'Restaurar canvas (Esc)' : 'Ampliar canvas'
+    expand.innerHTML = html`${icon(active ? 'shrink' : 'expand', 16)}<span>${active ? t('Restaurar') : t('Ampliar')}</span>`
+    expand.title = active ? t('Restaurar canvas (Esc)') : t('Ampliar canvas')
     expand.setAttribute('aria-label', expand.title)
     expand.setAttribute('aria-pressed', String(active))
     panel.setAttribute('aria-pressed', String(!root.classList.contains('wfNoPanel')))

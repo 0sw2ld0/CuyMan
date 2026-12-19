@@ -1,3 +1,4 @@
+import {language, t, translateMessage} from './i18n.js'
 import {guides, guideFlow, parallelBlock} from './flow-guides.js'
 import {flowLoadDialog, closeFlowLoad, redrawFlowLoad} from './testing.js'
 import {debugDialog} from './tools.js'
@@ -40,7 +41,11 @@ export function setupFlows({db, dialog, notify, esc, icon, environment, unpack, 
   async function api(action, extra = {}) {
     const res = await fetch('/flows', {
       method: 'POST',
-      headers: {'Content-Type': 'application/json', 'X-CuyMan': $('meta[name=cuyman]').content},
+      headers: {
+        'Content-Type': 'application/json',
+        'X-CuyMan-Language': language(),
+        'X-CuyMan': $('meta[name=cuyman]').content
+      },
       body: JSON.stringify({action, ...extra})
     })
     const result = await res.json()
@@ -256,7 +261,7 @@ export function setupFlows({db, dialog, notify, esc, icon, environment, unpack, 
   }
   function description(e) {
     return (
-      (e.slow ? 'Servicio lento · ' + e.ms + ' ms > ' + e.threshold + ' ms' : states[e.state]) +
+      (e.slow ? t('Servicio lento · {ms} ms > {threshold} ms', {ms: e.ms, threshold: e.threshold}) : states[e.state]) +
       ' · ' +
       e.name +
       (e.step ? ' / ' + e.step : '') +
@@ -295,7 +300,7 @@ export function setupFlows({db, dialog, notify, esc, icon, environment, unpack, 
       ? {}
       : type === 'condition'
         ? {
-            name: 'Evaluar respuesta',
+            name: t('Evaluar respuesta'),
             mode: 'route',
             rule: 'status',
             codes: '200',
@@ -311,9 +316,9 @@ export function setupFlows({db, dialog, notify, esc, icon, environment, unpack, 
             recordBody: false
           }
         : type === 'bash'
-          ? {name: 'Tarea Bash', command: 'printf "Hola desde CuyMan\\n"', cwd: ''}
+          ? {name: t('Tarea Bash'), command: 'printf "' + t('Hola desde CuyMan') + '\\n"', cwd: ''}
           : {
-              name: 'Consultar API',
+              name: t('Consultar API'),
               method: 'GET',
               url: location.origin + '/api/uuid',
               headers: '{}',
@@ -329,10 +334,10 @@ export function setupFlows({db, dialog, notify, esc, icon, environment, unpack, 
     if (example) {
       const a = make('bash', 384, 43),
         b = make('bash', 384, 262)
-      Object.assign(a, {name: 'Registrar respuesta', command: 'printf "HTTP %s\\n" "$CUYMAN_PREVIOUS_STATUS"'})
+      Object.assign(a, {name: t('Registrar respuesta'), command: 'printf "HTTP %s\\n" "$CUYMAN_PREVIOUS_STATUS"'})
       Object.assign(b, {
-        name: 'Registrar incidencia',
-        command: 'printf "Fallo HTTP %s\\n" "$CUYMAN_PREVIOUS_STATUS" >&2'
+        name: t('Registrar incidencia'),
+        command: 'printf "' + t('Fallo HTTP') + ' %s\\n" "$CUYMAN_PREVIOUS_STATUS" >&2'
       })
       start.success = a.id
       start.error = b.id
@@ -340,7 +345,7 @@ export function setupFlows({db, dialog, notify, esc, icon, environment, unpack, 
     }
     return {
       id: uid(),
-      name: example ? 'Monitor de API' : 'Nuevo flujo',
+      name: example ? t('Monitor de API') : t('Nuevo flujo'),
       entry: start.id,
       nodes,
       zone: status.zone,
@@ -369,11 +374,11 @@ export function setupFlows({db, dialog, notify, esc, icon, environment, unpack, 
     $('#wfUndo').disabled = !changes.undo
     $('#wfRedo').disabled = !changes.redo
     $('#wfDirty').hidden = !dirty
-    $('#wfDirty').textContent = stored ? 'Borrador' : 'Sin guardar'
+    $('#wfDirty').textContent = stored ? t('Borrador') : t('Sin guardar')
     $('#wfDiscard').hidden = !dirty
     if ($('#wfName').value !== current.name) $('#wfName').value = current.name
     $('#wfPick').innerHTML = joinHtml(
-      choices().map(f => option(f.id, (f.draft ? '• ' : '') + (f.name || 'Sin nombre'), current.id))
+      choices().map(f => option(f.id, (f.draft ? '• ' : '') + (f.name || t('Sin nombre')), current.id))
     )
   }
   function updateDraft() {
@@ -401,7 +406,7 @@ export function setupFlows({db, dialog, notify, esc, icon, environment, unpack, 
     if (draft) changes.record(current, selected)
     render()
     redrawFlowLoad()
-    if (draft) notify('Borrador local recuperado. Guardar aplicará los cambios al flujo.')
+    if (draft) notify(t('Borrador local recuperado. Guardar aplicará los cambios al flujo.'))
   }
   function mark(key) {
     changes.record(current, selected, key)
@@ -442,9 +447,9 @@ export function setupFlows({db, dialog, notify, esc, icon, environment, unpack, 
   function switchTo(flow) {
     if (dirty && !stored)
       dialog(
-        'Descartar cambios',
-        html`<p>No se pudo guardar el borrador. Se perderán los cambios.</p>`,
-        'Descartar',
+        t('Descartar cambios'),
+        html`<p>${t('No se pudo guardar el borrador. Se perderán los cambios.')}</p>`,
+        t('Descartar'),
         () => load(flow)
       )
     else load(flow)
@@ -477,29 +482,29 @@ export function setupFlows({db, dialog, notify, esc, icon, environment, unpack, 
   function render() {
     viewport?.destroy()
     root.innerHTML = html`<div class="wfBar">
-      <select id="wfPick" aria-label="Flujo">${joinHtml([...saved.filter(f => f.id !== current.id), current].map(f => option(f.id, f.name, current.id)))}</select>
-      ${button('wfNew', 'plus', 'Nuevo', '')}<span class="divider"></span>
-      <input id="wfName" aria-label="Nombre del flujo" value="${current.name}" maxlength="100"><b id="wfDirty" hidden></b>
-      <button id="wfDiscard" hidden title="Descartar borrador" aria-label="Descartar borrador">${icon('close', 14)}</button>
-      <div class="wfUndo"><button id="wfUndo" title="Deshacer (⌘Z)" aria-label="Deshacer">${icon('undo')}</button>
-      <button id="wfRedo" title="Rehacer (⇧⌘Z)" aria-label="Rehacer">${icon('redo')}</button></div>
-      <span class="grow"></span>${button('wfDelete', 'trash', '', 'square')}<button id="wfShare" class="outline" title="Compartir flujo" aria-label="Compartir flujo">${icon('share')}<span>Compartir</span></button>${button('wfCron', 'clock', 'Programar')}
-      ${button('wfSave', 'save', 'Guardar')}${button('wfRun', 'send', 'Ejecutar', 'primary')}</div>
+      <select id="wfPick" aria-label="${t('Flujo')}">${joinHtml([...saved.filter(f => f.id !== current.id), current].map(f => option(f.id, f.name, current.id)))}</select>
+      ${button('wfNew', 'plus', t('Nuevo'), '')}<span class="divider"></span>
+      <input id="wfName" aria-label="${t('Nombre del flujo')}" value="${current.name}" maxlength="100"><b id="wfDirty" hidden></b>
+      <button id="wfDiscard" hidden title="${t('Descartar borrador')}" aria-label="${t('Descartar borrador')}">${icon('close', 14)}</button>
+      <div class="wfUndo"><button id="wfUndo" title="${t('Deshacer (⌘Z)')}" aria-label="${t('Deshacer')}">${icon('undo')}</button>
+      <button id="wfRedo" title="${t('Rehacer (⇧⌘Z)')}" aria-label="${t('Rehacer')}">${icon('redo')}</button></div>
+      <span class="grow"></span>${button('wfDelete', 'trash', '', 'square')}<button id="wfShare" class="outline" title="${t('Compartir flujo')}" aria-label="${t('Compartir flujo')}">${icon('share')}<span>${t('Compartir')}</span></button>${button('wfCron', 'clock', t('Programar'))}
+      ${button('wfSave', 'save', t('Guardar'))}${button('wfRun', 'send', t('Ejecutar'), 'primary')}</div>
       <div id="wfInfo"></div>
       <div class="wfMain">
         <div class="wfPane">
-          <div class="wfTools">${button('wfHttp', 'plus', 'HTTP')}${button('wfBash', 'plus', 'Bash')}${button('wfCondition', 'plus', 'Condición')}${button('wfParallel', 'plus', 'Paralelo')}
-            ${button('wfGuides', 'layers', 'Ejemplos', '')}${button('wfDebug', 'code', 'Depurar')}${button('wfLoad', 'sliders', 'Carga')}
-            <span id="wfHint"></span><span class="grow"></span>${button('wfArrange', 'layers', 'Ordenar', '')}
-            <div id="wfView" role="group" aria-label="Vista del canvas"></div></div>
+          <div class="wfTools">${button('wfHttp', 'plus', 'HTTP')}${button('wfBash', 'plus', 'Bash')}${button('wfCondition', 'plus', t('Condición'))}${button('wfParallel', 'plus', t('Paralelo'))}
+            ${button('wfGuides', 'layers', t('Ejemplos'), '')}${button('wfDebug', 'code', t('Depurar'))}${button('wfLoad', 'sliders', t('Carga'))}
+            <span id="wfHint"></span><span class="grow"></span>${button('wfArrange', 'layers', t('Ordenar'), '')}
+            <div id="wfView" role="group" aria-label="${t('Vista del canvas')}"></div></div>
           <div id="wfScroll"><div id="wfCanvas"></div></div>
-          <section id="wfLoadDock" class="loadDock" aria-label="Prueba de carga en el canvas" hidden></section>
+          <section id="wfLoadDock" class="loadDock" aria-label="${t('Prueba de carga en el canvas')}" hidden></section>
         </div>
         <section id="wfEdit"></section>
       </div>
-      <div class="wfHistory"><div><strong>Historial de ejecución</strong> <small id="wfCount"></small>
-        <span class="grow"></span><span>Selecciona un paso para ver los detalles</span>
-        <button id="wfRetryBranches" hidden>↻ Ramas fallidas</button><button id="wfRetry" hidden></button></div>
+      <div class="wfHistory"><div><strong>${t('Historial de ejecución')}</strong> <small id="wfCount"></small>
+        <span class="grow"></span><span>${t('Selecciona un paso para ver los detalles')}</span>
+        <button id="wfRetryBranches" hidden>${t('↻ Ramas fallidas')}</button><button id="wfRetry" hidden></button></div>
         <div id="wfEvents"></div></div>`
     $('#wfPick').onchange = e => {
       const match =
@@ -510,7 +515,12 @@ export function setupFlows({db, dialog, notify, esc, icon, environment, unpack, 
     $('#wfUndo').onclick = () => travel(-1)
     $('#wfRedo').onclick = () => travel(1)
     $('#wfDiscard').onclick = () =>
-      dialog('Descartar borrador', html`<p>Se descartarán los cambios locales de este flujo.</p>`, 'Descartar', discard)
+      dialog(
+        t('Descartar borrador'),
+        html`<p>${t('Se descartarán los cambios locales de este flujo.')}</p>`,
+        t('Descartar'),
+        discard
+      )
     $('#wfNew').onclick = () => switchTo(create(false))
     $('#wfName').oninput = e => {
       current.name = e.target.value
@@ -543,25 +553,30 @@ export function setupFlows({db, dialog, notify, esc, icon, environment, unpack, 
       })
     }
     $('#wfDebug').onclick = () => {
-      if (status.running.includes(current.id)) return notify('Espera a que finalice la ejecución en curso.')
+      if (status.running.includes(current.id)) return notify(t('Espera a que finalice la ejecución en curso.'))
       debugDialog({dialog, flow: structuredClone(current), points: points(), redraw: draw})
     }
     $('#wfCron').onclick = cron
-    $('#wfDelete').title = 'Eliminar flujo'
+    $('#wfDelete').title = t('Eliminar flujo')
     $('#wfDelete').onclick = () =>
-      dialog('Eliminar flujo', html`<p>Se eliminará este flujo y se detendrá su programación.</p>`, 'Eliminar', () => {
-        command('delete')
-      })
+      dialog(
+        t('Eliminar flujo'),
+        html`<p>${t('Se eliminará este flujo y se detendrá su programación.')}</p>`,
+        t('Eliminar'),
+        () => {
+          command('delete')
+        }
+      )
     $('#wfHttp').onclick = () => add('http')
     $('#wfBash').onclick = () => add('bash')
     $('#wfCondition').onclick = () => {
       const from = node(selected)
       dialog(
-        'Añadir condición',
-        html`<p>Después de ${from.name}. Se conservará el destino de la ruta actual.</p>
+        t('Añadir condición'),
+        html`<p>${t('Después de {name}. Se conservará el destino de la ruta actual.', {name: from.name})}</p>
         <div class="wfGuideList">
-        <button type="button" data-condition="route"><b>Decidir por código o JSON</b><span>Insertar en la primera salida y elegir entre Sí y No.</span></button>
-        ${from.type === 'http' ? html`<button type="button" data-condition="refresh"><b>Renovar token en 401</b><span>Configurar el servicio de renovación en la salida de error.</span></button><button type="button" data-condition="retry"><b>Reintentar tras un error</b><span>Esperar ante un 429, error del servidor o tiempo agotado.</span></button>` : ''}</div>`
+        <button type="button" data-condition="route"><b>${t('Decidir por código o JSON')}</b><span>${t('Insertar en la primera salida y elegir entre Sí y No.')}</span></button>
+        ${from.type === 'http' ? html`<button type="button" data-condition="refresh"><b>${t('Renovar token en 401')}</b><span>${t('Configurar el servicio de renovación en la salida de error.')}</span></button><button type="button" data-condition="retry"><b>${t('Reintentar tras un error')}</b><span>${t('Esperar ante un 429, error del servidor o tiempo agotado.')}</span></button>` : ''}</div>`
       )
       document.querySelectorAll('[data-condition]').forEach(
         b =>
@@ -576,11 +591,11 @@ export function setupFlows({db, dialog, notify, esc, icon, environment, unpack, 
       const from = node(selected)
       if (from.type !== 'parallel') return insertParallel(from, 'success')
       dialog(
-        'Anidar un paralelo',
-        html`<p>Elige la rama que quieres dividir en paralelo. Sus pasos actuales quedarán en la primera rama interna.</p>
+        t('Anidar un paralelo'),
+        html`<p>${t('Elige la rama que quieres dividir en paralelo. Sus pasos actuales quedarán en la primera rama interna.')}</p>
         <div class="wfGuideList">${Object.entries(routes(from)).map(
           ([key, id]) =>
-            html`<button type="button" data-nest-key="${key}">Rama ${key} · ${node(id)?.name || 'Sin destino'}</button>`
+            html`<button type="button" data-nest-key="${key}">${t('Rama {key}', {key})} · ${node(id)?.name || t('Sin destino')}</button>`
         )}</div>`
       )
       document.querySelectorAll('[data-nest-key]').forEach(
@@ -593,8 +608,8 @@ export function setupFlows({db, dialog, notify, esc, icon, environment, unpack, 
     }
     $('#wfGuides').onclick = () => {
       dialog(
-        'Ejemplos de flujos',
-        html`<p>Abre una copia editable y pulsa Ejecutar. Usan la API local, sin credenciales ni cron.</p>
+        t('Ejemplos de flujos'),
+        html`<p>${t('Abre una copia editable y pulsa Ejecutar. Usan la API local, sin credenciales ni cron.')}</p>
         <div class="wfGuideList">${guides.map(([id, name, text]) => html`<button type="button" data-guide="${id}"><b>${name}</b><span>${text}</span></button>`)}</div>`
       )
       document.querySelectorAll('[data-guide]').forEach(
@@ -641,7 +656,7 @@ export function setupFlows({db, dialog, notify, esc, icon, environment, unpack, 
       changes.separate()
       updateDraft()
       if (run) await command('run')
-      else notify(current.enabled ? 'Programación guardada' : 'Flujo guardado')
+      else notify(current.enabled ? t('Programación guardada') : t('Flujo guardado'))
     } catch (e) {
       notify(e.message)
     }
@@ -673,7 +688,7 @@ export function setupFlows({db, dialog, notify, esc, icon, environment, unpack, 
         viewport.showPanel()
         viewport.focus(node(selected))
         $('#wfVars').scrollIntoView({block: 'nearest'})
-        return notify(n.name + ' · Faltan variables: ' + missing.map(m => m.key).join(', '))
+        return notify(n.name + ' · ' + t('Faltan variables: {keys}', {keys: missing.map(m => m.key).join(', ')}))
       }
     }
     return true
@@ -683,11 +698,11 @@ export function setupFlows({db, dialog, notify, esc, icon, environment, unpack, 
     const shell = current.nodes.filter(n => n.type === 'bash')
     if ((run || current.enabled) && shell.length) {
       dialog(
-        run ? 'Ejecutar flujo' : 'Activar programación',
-        html`<p>Bash se ejecutará con tu usuario en esta Mac. Revisa los comandos de todas las ramas antes de continuar.</p>
+        run ? t('Ejecutar flujo') : t('Activar programación'),
+        html`<p>${t('Bash se ejecutará con tu usuario en esta Mac. Revisa los comandos de todas las ramas antes de continuar.')}</p>
         ${shell.map(n => html`<div><b>${n.name}${n.forEach ? html` · ${modeLabel(n.forEach.concurrency)}` : ''}</b><pre class="wfPreview">${n.command}</pre></div>`)}
-        <p>${current.enabled ? html`Cron activo · ${current.cron} · ${current.zone}` : 'Ejecución manual'}</p>`,
-        run ? 'Guardar y ejecutar' : 'Guardar y activar',
+        <p>${current.enabled ? html`${t('Cron activo')} · ${current.cron} · ${current.zone}` : t('Ejecución manual')}</p>`,
+        run ? t('Guardar y ejecutar') : t('Guardar y activar'),
         () => {
           commit(run)
         }
@@ -709,44 +724,47 @@ export function setupFlows({db, dialog, notify, esc, icon, environment, unpack, 
       if (current.id !== payload.id || selected !== n.id || $('#modal').open) return
       const steps = payload.flow.nodes.filter(p => ids.has(p.id))
       dialog(
-        'Ejecutar desde «' + n.name + '»',
-        html`<p>Se ejecutará este paso y se seguirá su ruta de éxito o error. La programación y el flujo guardado permanecerán intactos.</p>
-        <strong>Respuestas anteriores</strong>
-        ${sources.length ? sources.map(s => html`<p>${s.name} · ${s.test ? 'Prueba' : 'Historial'} · ${time(s.time)}</p>`) : html`<p>No se necesitan respuestas previas.</p>`}
-        <strong>Pasos posibles · ${steps.length}</strong>
-        ${steps.map(s => html`<div>${s.name}${s.forEach ? ' · Por cada elemento' : ''}<pre class="wfPreview">${s.type === 'bash' ? s.command : s.url ? s.method + ' ' + s.url : controlHint(s)}</pre></div>`)}
-        ${steps.some(s => s.type === 'bash') ? html`<p>Bash se ejecutará con los permisos de tu usuario. Revisa los comandos.</p>` : ''}`,
-        'Ejecutar desde aquí',
+        t('Ejecutar desde «{name}»', {name: n.name}),
+        html`<p>${t('Se ejecutará este paso y se seguirá su ruta de éxito o error. La programación y el flujo guardado permanecerán intactos.')}</p>
+        <strong>${t('Respuestas anteriores')}</strong>
+        ${sources.length ? sources.map(s => html`<p>${s.name} · ${s.test ? t('Prueba') : t('Historial')} · ${time(s.time)}</p>`) : html`<p>${t('No se necesitan respuestas previas.')}</p>`}
+        <strong>${t('Pasos posibles · {n}', {n: steps.length})}</strong>
+        ${steps.map(s => html`<div>${s.name}${s.forEach ? ' · ' + t('Por cada elemento') : ''}<pre class="wfPreview">${s.type === 'bash' ? s.command : s.url ? s.method + ' ' + s.url : controlHint(s)}</pre></div>`)}
+        ${steps.some(s => s.type === 'bash') ? html`<p>${t('Bash se ejecutará con los permisos de tu usuario. Revisa los comandos.')}</p>` : ''}`,
+        t('Ejecutar desde aquí'),
         () => {
           command('runFrom', {...payload, expectedSources: sources})
         }
       )
     } catch (e) {
       notify(
-        e.message === 'Acción inválida.' ? 'Actualiza el agente de CuyMan con cuyman background install.' : e.message
+        [translateMessage('Acción inválida.'), 'Acción inválida.'].includes(e.message)
+          ? t('Actualiza el agente de CuyMan con cuyman background install.')
+          : e.message
       )
     }
   }
 
   function restartWarning() {
     const warnings = []
-    if (testing || (!status.background && status.running.length)) warnings.push('Se interrumpirá la ejecución local.')
-    if (dirty && !stored) warnings.push('Hay un borrador de flujo sin guardar.')
+    if (testing || (!status.background && status.running.length))
+      warnings.push(t('Se interrumpirá la ejecución local.'))
+    if (dirty && !stored) warnings.push(t('Hay un borrador de flujo sin guardar.'))
     if (!status.background && status.pending?.some(g => g.volatile))
-      warnings.push('Hay fallidos que solo están en memoria.')
+      warnings.push(t('Hay fallidos que solo están en memoria.'))
     return warnings.join(' ')
   }
   async function mockFlow({method, url, initialFailures, delay}) {
     try {
       apply(await api('list'), true)
       const [fork, a, b, join] = parallelBlock(make, 40, 185)
-      a.name = 'A · Identificador local'
-      Object.assign(b, {name: 'B · Servicio simulado', method, url})
+      a.name = t('A · Identificador local')
+      Object.assign(b, {name: t('B · Servicio simulado'), method, url})
       const retries = Math.min(initialFailures, maxRetries)
       fork.retryOverrides = {B: {retries, retryDelayMs: 500}}
       const flow = {
         ...create(false),
-        name: ('Probar mock · ' + method + ' ' + new URL(url).pathname).slice(0, 100),
+        name: t('Probar mock · {target}', {target: method + ' ' + new URL(url).pathname}).slice(0, 100),
         mac: false,
         timeout: Math.max(30, Math.ceil(delay / 1000) + 5),
         nodes: [fork, a, b, join],
@@ -758,7 +776,14 @@ export function setupFlows({db, dialog, notify, esc, icon, environment, unpack, 
         base = null
         updateDraft()
         viewport.fit()
-        notify('Pulsa Ejecutar con el mock activo. La rama B admite ' + retries + ' reintentos.')
+        notify(
+          t(
+            retries === 1
+              ? 'Pulsa Ejecutar con el mock activo. La rama B admite {n} reintento.'
+              : 'Pulsa Ejecutar con el mock activo. La rama B admite {n} reintentos.',
+            {n: retries}
+          )
+        )
       }
     } catch (e) {
       notify(e.message)

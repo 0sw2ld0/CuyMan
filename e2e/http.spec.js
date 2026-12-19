@@ -85,3 +85,14 @@ test('el diálogo Importar ofrece cada origen con su descripción', async ({page
   await dialog.getByRole('button', {name: 'Pegar cURL', exact: true}).click()
   await expect(dialog.getByRole('heading')).toContainText('cURL')
 })
+
+test('Preferencias cambia la interfaz al inglés', async ({page}) => {
+  await page.getByRole('button', {name: 'Preferencias'}).click()
+  await page.locator('#modal').getByLabel('Idioma').selectOption('en')
+  await page.locator('#modal').getByRole('button', {name: 'Guardar', exact: true}).click()
+  await expect(page.locator('html')).toHaveAttribute('lang', 'en')
+  await expect(page.getByRole('button', {name: 'Send', exact: true})).toBeVisible()
+  await expect(page.locator('#showFlows')).toHaveText('Flows')
+  await page.getByRole('button', {name: 'Settings'}).click()
+  await expect(page.locator('#modal').getByLabel('Language')).toHaveValue('en')
+})

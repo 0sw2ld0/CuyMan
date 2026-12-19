@@ -1,3 +1,4 @@
+import {language, t} from './i18n.js'
 import {differences} from './diff.js'
 import {methods, request} from './model.js'
 import {html, joinHtml} from './html.js'
@@ -27,33 +28,37 @@ const bind = (id, fn) =>
 export async function toolRequest(path, input) {
   const res = await fetch('/' + path, {
     method: 'POST',
-    headers: {'Content-Type': 'application/json', 'X-CuyMan': $('meta[name=cuyman]').content},
+    headers: {
+      'Content-Type': 'application/json',
+      'X-CuyMan-Language': language(),
+      'X-CuyMan': $('meta[name=cuyman]').content
+    },
     body: JSON.stringify(input)
   })
   const result = await res.json()
-  if (!res.ok) throw Error(result.error || 'No se pudo completar la operación.')
+  if (!res.ok) throw Error(result.error || t('No se pudo completar la operación.'))
   return result
 }
 
 export async function authorize(payload) {
   if (!payload.vault) return
-  if (!vault) throw Error('Esta solicitud usa el Llavero. Ábrela en la app de CuyMan para Mac.')
+  if (!vault) throw Error(t('Esta solicitud usa el Llavero. Ábrela en la app de CuyMan para Mac.'))
   const origin = new URL(payload.url).origin
   payload.vault.ticket = await vault.postMessage({action: 'authorize', name: payload.vault.name, origin})
 }
 
 export function vaultDialog({dialog, origin, use, auth, notify}) {
-  if (!vault) return notify('El Llavero está disponible en la app de CuyMan para macOS.')
+  if (!vault) return notify(t('El Llavero está disponible en la app de CuyMan para macOS.'))
   dialog(
-    'Llavero de macOS',
+    t('Llavero de macOS'),
     html`<div class="toolStack" id="vaultBox">
-    <p>Elige un secreto para esta solicitud o guarda uno nuevo. Solo se usará en el destino autorizado.</p>
-    <div id="vaultList">Consultando el Llavero…</div>
-    <div class="toolLine"><label>Nombre<input id="vaultName" placeholder="token-qa" maxlength="64"></label>
-    <label>Origen permitido<input id="vaultOrigin" value="${origin}" placeholder="https://api.ejemplo.com"></label></div>
-    <label>Token o contraseña<input id="vaultValue" autocomplete="new-password" type="password"></label>
-    <p>Usa HTTPS o un servidor local. La colección guarda únicamente el nombre. Para renovar un secreto usa el mismo nombre y destino.</p>
-    <div class="toolEnd">${btn('vaultSave', 'Guardar y usar', 'primary')}</div></div>`
+    <p>${t('Elige un secreto para esta solicitud o guarda uno nuevo. Solo se usará en el destino autorizado.')}</p>
+    <div id="vaultList">${t('Consultando el Llavero…')}</div>
+    <div class="toolLine"><label>${t('Nombre')}<input id="vaultName" placeholder="token-qa" maxlength="64"></label>
+    <label>${t('Origen permitido')}<input id="vaultOrigin" value="${origin}" placeholder="${t('https://api.ejemplo.com')}"></label></div>
+    <label>${t('Token o contraseña')}<input id="vaultValue" autocomplete="new-password" type="password"></label>
+    <p>${t('Usa HTTPS o un servidor local. La colección guarda únicamente el nombre. Para renovar un secreto usa el mismo nombre y destino.')}</p>
+    <div class="toolEnd">${btn('vaultSave', t('Guardar y usar'), 'primary')}</div></div>`
   )
   const password = $('#vaultValue')
   $('#modal').addEventListener(
@@ -66,7 +71,7 @@ export function vaultDialog({dialog, origin, use, auth, notify}) {
   const apply = name => {
     use('{{vault:' + name + '}}')
     $('#modal').close()
-    notify('Llavero · ' + name + ' · ' + (auth === 'basic' ? 'Basic' : 'Bearer'))
+    notify(t('Llavero') + ' · ' + name + ' · ' + (auth === 'basic' ? 'Basic' : 'Bearer'))
   }
   async function list() {
     const box = $('#vaultList')
@@ -76,16 +81,16 @@ export function vaultDialog({dialog, origin, use, auth, notify}) {
       joinHtml(
         rows.map(
           ({name, origin}, i) => html`<div class="secretRow"><div><strong>${name}</strong><small>${origin}</small></div>
-      ${btn('useSecret' + i, 'Usar')}${btn('removeSecret' + i, 'Eliminar', 'danger')}</div>`
+      ${btn('useSecret' + i, t('Usar'))}${btn('removeSecret' + i, t('Eliminar'), 'danger')}</div>`
         )
-      ) || html`<p>Aún no hay secretos de CuyMan.</p>`
+      ) || html`<p>${t('Aún no hay secretos de CuyMan.')}</p>`
     rows.forEach(({name, origin}, i) => {
       bind('#useSecret' + i, () => apply(name))
       const remove = $('#removeSecret' + i)
       bind('#removeSecret' + i, async () => {
         if (!remove.dataset.confirm) {
           remove.dataset.confirm = 'yes'
-          remove.textContent = 'Confirmar borrado'
+          remove.textContent = t('Confirmar borrado')
           return
         }
         await vault.postMessage({action: 'remove', name})
@@ -96,15 +101,15 @@ export function vaultDialog({dialog, origin, use, auth, notify}) {
   bind('#vaultSave', async () => {
     const name = $('#vaultName').value.trim(),
       value = $('#vaultValue').value
-    if (!/^[\w.-]{1,64}$/.test(name) || !value) throw Error('Usa un nombre sin espacios y escribe el secreto.')
+    if (!/^[\w.-]{1,64}$/.test(name) || !value) throw Error(t('Usa un nombre sin espacios y escribe el secreto.'))
     const dest = new URL($('#vaultOrigin').value)
     if (dest.pathname !== '/' || dest.search || dest.hash || dest.username || dest.password)
-      throw Error('Indica solo el origen, sin ruta ni credenciales.')
+      throw Error(t('Indica solo el origen, sin ruta ni credenciales.'))
     const existing = await vault.postMessage({action: 'list'})
     const save = $('#vaultSave')
     if (!save) return
     if (existing.some(row => row.name === name) && save.dataset.replace !== name) {
-      save.textContent = 'Confirmar reemplazo de ' + name
+      save.textContent = t('Confirmar reemplazo de {name}', {name})
       save.dataset.replace = name
       return
     }
@@ -117,14 +122,14 @@ export function vaultDialog({dialog, origin, use, auth, notify}) {
 export function compareDialog({dialog, envs, selected, method, url, run, editEnv, scripts}) {
   const order = [...envs].sort((a, b) => Number(b.id === selected) - Number(a.id === selected))
   dialog(
-    'Comparar entornos',
+    t('Comparar entornos'),
     html`<div class="toolStack wideTool" id="compareBox">
     <strong class="toolEndpoint">${method} · ${url}</strong>
-    <p>El primer entorno marcado será la referencia. Cada envío usa una copia independiente de las variables.</p>
-    <div class="envChoices">${joinHtml(order.map((e, i) => check('cmp' + i, e.name)))}${btn('manageCompare', 'Gestionar entornos', '')}</div>
-    <p>Se enviará una solicitud real por entorno.${scripts ? ' Se ejecutarán los scripts activados, incluidas las solicitudes secundarias.' : ''}</p>
-    ${!['GET', 'HEAD', 'OPTIONS'].includes(method) || scripts ? check('cmpConsent', 'Confirmo los envíos y sus posibles cambios en los servicios.') : ''}
-    <div class="toolEnd"><span id="cmpProgress" role="status"></span>${btn('cmpStart', 'Comparar respuestas', 'primary')}</div>
+    <p>${t('El primer entorno marcado será la referencia. Cada envío usa una copia independiente de las variables.')}</p>
+    <div class="envChoices">${joinHtml(order.map((e, i) => check('cmp' + i, e.name)))}${btn('manageCompare', t('Gestionar entornos'), '')}</div>
+    <p>${t('Se enviará una solicitud real por entorno.')}${scripts ? ' ' + t('Se ejecutarán los scripts activados, incluidas las solicitudes secundarias.') : ''}</p>
+    ${!['GET', 'HEAD', 'OPTIONS'].includes(method) || scripts ? check('cmpConsent', t('Confirmo los envíos y sus posibles cambios en los servicios.')) : ''}
+    <div class="toolEnd"><span id="cmpProgress" role="status"></span>${btn('cmpStart', t('Comparar respuestas'), 'primary')}</div>
     <div id="cmpResults"></div></div>`
   )
   $('#cmp0').checked = true
@@ -142,21 +147,21 @@ export function compareDialog({dialog, envs, selected, method, url, run, editEnv
     }
     const targets = order.filter((_, i) => $('#cmp' + i).checked)
     if (targets.length < 2 || targets.length > 8) {
-      progress.textContent = 'Elige entre 2 y 8 entornos.'
+      progress.textContent = t('Elige entre 2 y 8 entornos.')
       return
     }
     if ($('#cmpConsent') && !$('#cmpConsent').checked) {
-      progress.textContent = 'Confirma los envíos para continuar.'
+      progress.textContent = t('Confirma los envíos para continuar.')
       return
     }
     cancel = new AbortController()
-    start.textContent = 'Cancelar'
+    start.textContent = t('Cancelar')
     const inputs = $('#compareBox').querySelectorAll('input,#manageCompare')
     inputs.forEach(x => (x.disabled = true))
     box.replaceChildren()
     const results = []
     for (const env of targets) {
-      progress.textContent = 'Consultando ' + env.name + '…'
+      progress.textContent = t('Consultando {name}…', {name: env.name})
       try {
         results.push({...(await run(env, cancel)), name: env.name})
       } catch (e) {
@@ -164,33 +169,33 @@ export function compareDialog({dialog, envs, selected, method, url, run, editEnv
       }
       if (cancel.signal.aborted || !box.isConnected) break
     }
-    progress.textContent = cancel.signal.aborted ? 'Comparación cancelada' : targets.length + ' entornos'
+    progress.textContent = cancel.signal.aborted ? t('Comparación cancelada') : t('{n} entornos', {n: targets.length})
     inputs.forEach(x => (x.disabled = false))
     cancel = null
-    start.textContent = 'Comparar de nuevo'
+    start.textContent = t('Comparar de nuevo')
     const [first] = results
     const show = v => {
-      if (v === undefined) return 'Ausente'
+      if (v === undefined) return t('Ausente')
       const text = JSON.stringify(v)
       return text.length > 1200 ? text.slice(0, 1200) + '…' : text
     }
     box.innerHTML = joinHtml(
       results.map((r, i) => {
         const diff = i && !first.error && !r.error ? differences(first.text, r.text) : null
-        const status = r.error ? 'Error' : `HTTP ${r.status} · ${r.ms} ms · ${r.size} B`
+        const status = r.error ? t('Error') : `HTTP ${r.status} · ${r.ms} ms · ${r.size} B`
         const badge = !i
-          ? 'Referencia'
+          ? t('Referencia')
           : !diff
-            ? 'Sin comparación'
+            ? t('Sin comparación')
             : diff.rows.length || diff.truncated
-              ? diff.rows.length + (diff.truncated ? '+' : '') + ' diferencias'
-              : 'Cuerpo idéntico'
+              ? t('{n} diferencias', {n: diff.rows.length + (diff.truncated ? '+' : '')})
+              : t('Cuerpo idéntico')
         return html`<section class="compareResult"><div class="toolLine"><strong>${r.name}</strong>
         <span class="${r.error || r.status !== first.status ? 'danger' : 'muted'}">${status}</span><b>${badge}</b></div>
-        ${r.error ? html`<p class="danger">${r.error}</p>` : html`<details><summary>Ver respuesta</summary><pre>${(r.pretty ?? r.text).slice(0, 64000)}</pre></details>`}
+        ${r.error ? html`<p class="danger">${r.error}</p>` : html`<details><summary>${t('Ver respuesta')}</summary><pre>${(r.pretty ?? r.text).slice(0, 64000)}</pre></details>`}
         ${
           diff?.rows.length
-            ? html`<table><thead><tr><th>Ruta</th><th>${first.name}</th><th>${r.name}</th></tr></thead><tbody>${diff.rows.map(
+            ? html`<table><thead><tr><th>${t('Ruta')}</th><th>${first.name}</th><th>${r.name}</th></tr></thead><tbody>${diff.rows.map(
                 d =>
                   html`<tr><td>${d.path}<small>${d.kind}</small></td><td>${show(d.left)}</td><td>${show(d.right)}</td></tr>`
               )}</tbody></table>`
@@ -215,22 +220,22 @@ export async function mockDialog({dialog, notify, use, copy, unpack, openFlow}) 
     body: '{\n  "id": 1,\n  "nombre": "Cuyturo"\n}'
   })
   const examples = [
-    ['usuario', 'Consultar usuario', 'GET · 200', fresh()],
+    ['usuario', t('Consultar usuario'), 'GET · 200', fresh()],
     [
       'pedido',
-      'Crear pedido',
+      t('Crear pedido'),
       'POST · 201',
       {...fresh(), method: 'POST', path: '/pedidos', status: 201, body: '{"pedido":42,"estado":"creado"}'}
     ],
     [
       'lento',
-      'Servicio lento',
-      'GET · 1,5 s',
+      t('Servicio lento'),
+      'GET · ' + t('1,5 s'),
       {...fresh(), path: '/catalogo', delay: 1500, body: '[{"nombre":"Alfalfa","stock":12}]'}
     ],
     [
       'fallo',
-      'Fallo temporal',
+      t('Fallo temporal'),
       'GET · 503 → 503 → 200',
       {...fresh(), path: '/inventario', initialFailures: 2, body: '{"disponible":true}'}
     ]
@@ -238,33 +243,33 @@ export async function mockDialog({dialog, notify, use, copy, unpack, openFlow}) 
   let rows = state.rows.length ? state.rows : [fresh()],
     current = 0
   dialog(
-    'Servidor simulado',
+    t('Servidor simulado'),
     html`<div class="toolStack wideTool" id="mockBox">
     <details id="mockGuide" ${state.origin ? '' : 'open'}>
-      <summary>Guía rápida · Tu primer mock</summary>
-      <div class="mockSteps"><b>1 · Elige un ejemplo</b><b>2 · Edita e inicia</b><b>3 · Prueba la ruta</b></div>
+      <summary>${t('Guía rápida · Tu primer mock')}</summary>
+      <div class="mockSteps"><b>1 · ${t('Elige un ejemplo')}</b><b>2 · ${t('Edita e inicia')}</b><b>3 · ${t('Prueba la ruta')}</b></div>
       <div class="mockExamples">${examples.map(([key, title, meta]) => html`<button type="button" data-mock-example="${key}"><b>${title}</b><small>${meta}</small></button>`)}</div>
       <p id="mockHint" role="status"></p>
     </details>
-    <div class="toolLine"><span id="mockAddress"></span><label>Puerto<input id="mockPort" type="number" min="0" max="65535" value="0"></label>
-      ${btn('mockStop', 'Detener', 'danger')}${btn('mockStart', 'Iniciar', 'primary')}</div>
-    <p>Solo en esta Mac. El puerto 0 elige uno libre. Las rutas y las respuestas se mantienen en memoria hasta detener el servidor o cerrar CuyMan.</p>
+    <div class="toolLine"><span id="mockAddress"></span><label>${t('Puerto')}<input id="mockPort" type="number" min="0" max="65535" value="0"></label>
+      ${btn('mockStop', t('Detener'), 'danger')}${btn('mockStart', t('Iniciar'), 'primary')}</div>
+    <p>${t('Solo en esta Mac. El puerto 0 elige uno libre. Las rutas y las respuestas se mantienen en memoria hasta detener el servidor o cerrar CuyMan.')}</p>
     <div class="toolLine" id="mockActions" hidden>
-      ${btn('mockTry', 'Probar ruta', 'primary')}${btn('mockFlow', 'Crear flujo paralelo')}
+      ${btn('mockTry', t('Probar ruta'), 'primary')}${btn('mockFlow', t('Crear flujo paralelo'))}
       <small id="mockTarget"></small>
     </div>
     <pre id="mockPreview" role="status" hidden></pre>
-    <div class="toolSplit"><div><div id="mockRoutes"></div>${btn('mockAdd', '+ Añadir ruta')}</div><div class="toolStack">
-      <div class="toolLine"><label>Método<select id="mockMethod">${methods.map(m => html`<option>${m}</option>`)}</select></label>
-      <label>Ruta<input id="mockPath" placeholder="/usuarios/:id"></label></div>
-      <div class="toolLine"><label>Estado HTTP<input id="mockStatus" type="number" min="200" max="599"></label>
-      <label>Demora en ms<input id="mockDelay" type="number" min="0" max="60000"></label>${check('mockJson', 'JSON')}</div>
-      <div class="toolLine"><label>Fallos iniciales<input id="mockInitialFailures" type="number" min="0" max="1000"></label>
-      <label>Código de fallo<input id="mockFailureStatus" type="number" min="400" max="599"></label></div>
+    <div class="toolSplit"><div><div id="mockRoutes"></div>${btn('mockAdd', '+ ' + t('Añadir ruta'))}</div><div class="toolStack">
+      <div class="toolLine"><label>${t('Método')}<select id="mockMethod">${methods.map(m => html`<option>${m}</option>`)}</select></label>
+      <label>${t('Ruta')}<input id="mockPath" placeholder="/usuarios/:id"></label></div>
+      <div class="toolLine"><label>${t('Estado HTTP')}<input id="mockStatus" type="number" min="200" max="599"></label>
+      <label>${t('Demora en ms')}<input id="mockDelay" type="number" min="0" max="60000"></label>${check('mockJson', 'JSON')}</div>
+      <div class="toolLine"><label>${t('Fallos iniciales')}<input id="mockInitialFailures" type="number" min="0" max="1000"></label>
+      <label>${t('Código de fallo')}<input id="mockFailureStatus" type="number" min="400" max="599"></label></div>
       <p id="mockSequence"></p>
-      <label>Respuesta normal<textarea id="mockBody" spellcheck="false"></textarea></label>
-      <div class="toolLine">${btn('mockRemove', 'Eliminar ruta', 'danger')}${btn('mockCopy', 'Copiar URL')}${btn('mockUse', 'Crear solicitud')}</div>
-    </div></div><div class="toolLine"><strong>Últimas llamadas</strong>${btn('mockRefresh', 'Actualizar', '')}</div><div id="mockHits"></div></div>`
+      <label>${t('Respuesta normal')}<textarea id="mockBody" spellcheck="false"></textarea></label>
+      <div class="toolLine">${btn('mockRemove', t('Eliminar ruta'), 'danger')}${btn('mockCopy', t('Copiar URL'))}${btn('mockUse', t('Crear solicitud'))}</div>
+    </div></div><div class="toolLine"><strong>${t('Últimas llamadas')}</strong>${btn('mockRefresh', t('Actualizar'), '')}</div><div id="mockHits"></div></div>`
   )
   const fields = ['method', 'path', 'status', 'delay', 'initialFailures', 'failureStatus', 'json', 'body']
   const field = k => $('#mock' + k[0].toUpperCase() + k.slice(1))
@@ -281,15 +286,21 @@ export async function mockDialog({dialog, notify, use, copy, unpack, openFlow}) 
     $('#mockTarget').textContent = ready ? row.method + ' ' + address() : ''
     $('#mockPreview').hidden = true
     $('#mockHint').textContent = [
-      'Elige un ejemplo o edita la ruta de abajo. En /usuarios/:id, el parámetro :id acepta cualquier identificador. La respuesta es fija.',
-      'Ajusta el método, la ruta y la respuesta. ' +
+      t(
+        'Elige un ejemplo o edita la ruta de abajo. En /usuarios/:id, el parámetro :id acepta cualquier identificador. La respuesta es fija.'
+      ),
+      t('Ajusta el método, la ruta y la respuesta.') +
+        ' ' +
         (state.origin
-          ? 'Pulsa Aplicar cambios para reiniciar todas las secuencias y el historial.'
-          : 'Deja el puerto en 0 y pulsa Iniciar servidor.'),
-      'Pulsa Probar ruta para ver la respuesta aquí o Crear solicitud para abrir el cliente HTTP.' +
+          ? t('Pulsa Aplicar cambios para reiniciar todas las secuencias y el historial.')
+          : t('Deja el puerto en 0 y pulsa Iniciar servidor.')),
+      t('Pulsa Probar ruta para ver la respuesta aquí o Crear solicitud para abrir el cliente HTTP.') +
+        ' ' +
         (row.initialFailures
-          ? ' Cada prueba consume un intento. Para ver la secuencia completa en Flujos, pulsa Aplicar cambios y luego Crear flujo paralelo.'
-          : ' Prueba también Fallo temporal para practicar los reintentos.')
+          ? t(
+              'Cada prueba consume un intento. Para ver la secuencia completa en Flujos, pulsa Aplicar cambios y luego Crear flujo paralelo.'
+            )
+          : t('Prueba también Fallo temporal para practicar los reintentos.'))
     ][step]
     $('#mockSequence').textContent = row.initialFailures
       ? row.initialFailures +
@@ -297,8 +308,9 @@ export async function mockDialog({dialog, notify, use, copy, unpack, openFlow}) 
         row.failureStatus +
         ' → HTTP ' +
         row.status +
-        '. Aplicar cambios reinicia los contadores.'
-      : 'Usa 0 para devolver siempre la respuesta normal. Prueba con 2 fallos de tipo 503 y luego un 200.'
+        '. ' +
+        t('Aplicar cambios reinicia los contadores.')
+      : t('Usa 0 para devolver siempre la respuesta normal. Prueba con 2 fallos de tipo 503 y luego un 200.')
     $('#mockRoutes').innerHTML = joinHtml(
       rows.map(
         (r, i) =>
@@ -319,16 +331,16 @@ export async function mockDialog({dialog, notify, use, copy, unpack, openFlow}) 
   }
   function draw() {
     const running = !!state.origin
-    $('#mockAddress').textContent = state.origin || 'Servidor detenido'
+    $('#mockAddress').textContent = state.origin || t('Servidor detenido')
     $('#mockPort').disabled = running
     if (running) $('#mockPort').value = new URL(state.origin).port
     $('#mockStop').hidden = !running
-    $('#mockStart').textContent = running ? 'Aplicar cambios' : 'Iniciar servidor'
+    $('#mockStart').textContent = running ? t('Aplicar cambios') : t('Iniciar servidor')
     $('#mockHits').textContent = state.hits.length
       ? state.hits
           .map(h => new Date(h.time).toLocaleTimeString() + '   ' + h.method + ' ' + h.path + '  ·  ' + h.status)
           .join('\n')
-      : 'Aún no hay llamadas.'
+      : t('Aún no hay llamadas.')
     for (const k of fields) {
       const el = field(k)
       const prop = k === 'json' ? 'checked' : 'value'
@@ -391,7 +403,7 @@ export async function mockDialog({dialog, notify, use, copy, unpack, openFlow}) 
       url = address(),
       preview = $('#mockPreview')
     preview.hidden = false
-    preview.textContent = 'Esperando respuesta…'
+    preview.textContent = t('Esperando respuesta…')
     let result
     try {
       result = unpack(await toolRequest('send', {method: row.method, url, headers: [], body: '', timeout: 65}))
@@ -419,7 +431,7 @@ export async function mockDialog({dialog, notify, use, copy, unpack, openFlow}) 
   $('#mockUse').onclick = () => {
     const r = rows[current]
     $('#modal').close()
-    use(request('Simulación ' + r.path, r.method, address()))
+    use(request(t('Simulación {path}', {path: r.path}), r.method, address()))
   }
   rows = structuredClone(rows)
   draw()
@@ -430,15 +442,15 @@ export function debugDialog({dialog, flow, points, redraw}) {
   const name = id => nodes.find(n => n.id === id)?.name || ''
   const bash = nodes.filter(n => n.type === 'bash')
   dialog(
-    'Depurar · ' + flow.name,
+    t('Depurar') + ' · ' + flow.name,
     html`<div class="toolStack wideTool" id="debugBox">
-    <p>Pausa antes del primer paso. Marca los pasos donde quieras detenerte al continuar. Una lista se ejecuta como un paso con su concurrencia habitual.</p>
-    <div class="toolSplit"><div><strong>Puntos de interrupción</strong><div id="debugNodes">${joinHtml(nodes.map((n, i) => check('break' + i, n.name)))}</div></div>
-      <div class="toolStack"><strong id="debugState">Listo para depurar</strong>
+    <p>${t('Pausa antes del primer paso. Marca los pasos donde quieras detenerte al continuar. Una lista se ejecuta como un paso con su concurrencia habitual.')}</p>
+    <div class="toolSplit"><div><strong>${t('Puntos de interrupción')}</strong><div id="debugNodes">${joinHtml(nodes.map((n, i) => check('break' + i, n.name)))}</div></div>
+      <div class="toolStack"><strong id="debugState">${t('Listo para depurar')}</strong>
       <div id="debugInfo">${bash.length ? bash.map(n => html`<strong>${n.name}</strong><pre>${n.command}</pre>`) : ''}
-      <p>Se ejecutará una copia del flujo con llamadas reales, sin activar ni cambiar su cron. La sesión se descarta al cerrar.</p>
-      ${bash.length ? check('debugBash', 'He revisado los comandos y autorizo su ejecución local.') : ''}</div>
-      <div class="toolLine">${btn('dbgStart', 'Iniciar depuración', 'primary')}${btn('dbgStep', 'Paso a paso', 'primary')}${btn('dbgContinue', 'Continuar')}${btn('dbgStop', 'Detener', 'danger')}</div>
+      <p>${t('Se ejecutará una copia del flujo con llamadas reales, sin activar ni cambiar su cron. La sesión se descarta al cerrar.')}</p>
+      ${bash.length ? check('debugBash', t('He revisado los comandos y autorizo su ejecución local.')) : ''}</div>
+      <div class="toolLine">${btn('dbgStart', t('Iniciar depuración'), 'primary')}${btn('dbgStep', t('Paso a paso'), 'primary')}${btn('dbgContinue', t('Continuar'))}${btn('dbgStop', t('Detener'), 'danger')}</div>
       <div id="debugTrace"></div></div></div></div>`
   )
   const root = $('#debugBox')
@@ -447,14 +459,14 @@ export function debugDialog({dialog, flow, points, redraw}) {
     closed = false,
     busy = false
   const labels = {
-    running: 'Ejecutando',
-    paused: 'En pausa',
-    success: 'Finalizado',
-    error: 'Error',
-    cancelled: 'Detenido',
-    skipped: 'Omitido',
-    recovered: 'Recuperado',
-    retrying: 'Reintentando'
+    running: t('Ejecutando'),
+    paused: t('En pausa'),
+    success: t('Finalizado'),
+    error: t('Error'),
+    cancelled: t('Detenido'),
+    skipped: t('Omitido'),
+    recovered: t('Recuperado'),
+    retrying: t('Reintentando')
   }
   const call = (action, data) =>
     toolRequest('debug', {action, id: session?.id, pause: session?.pause, points: [...points], ...data})
@@ -483,14 +495,14 @@ export function debugDialog({dialog, flow, points, redraw}) {
     $('#debugInfo').innerHTML = info
       ? info.error
         ? html`<p>${info.error}</p>`
-        : html`<p>Variables de entrada${info.count > 1 ? ' · ' + info.count + ' elementos, vista de los primeros ' + info.vars.length : ''}</p>
+        : html`<p>${t('Variables de entrada')}${info.count > 1 ? ' · ' + t('{n} elementos, vista de los primeros {shown}', {n: info.count, shown: info.vars.length}) : ''}</p>
       <pre>${JSON.stringify(info.count === 1 ? info.vars[0] : info.vars, null, 2)}</pre>`
       : html`${s.error || ''}`
     $('#debugTrace').innerHTML = joinHtml(
       [...(s.trace ?? [])].reverse().map(
         (r, i) => html`<details ${!i ? 'open' : ''}>
       <summary>${name(r.node)} ${r.iteration ? ' · #' + r.iteration : ''} · ${labels[r.status]} ${r.code ?? ''} · ${r.ms} ms</summary>
-      <pre>${r.output || 'Sin salida'}</pre></details>`
+      <pre>${r.output || t('Sin salida')}</pre></details>`
       )
     )
   }

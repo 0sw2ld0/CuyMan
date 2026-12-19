@@ -100,9 +100,9 @@ final class Vault: NSObject, WKScriptMessageHandlerWithReply {
             default: throw VaultError.invalid
             }
             replyHandler(true,nil)
-        } catch VaultError.invalid { replyHandler(nil,"Revisa el nombre, el valor y el destino HTTPS o local.") }
-        catch VaultError.destination { replyHandler(nil,"Ese nombre ya existe para otro destino. Elige otro nombre.") }
-        catch VaultError.missing { replyHandler(nil,"El secreto no existe o pertenece a otro destino.") }
-        catch { replyHandler(nil,"No se pudo acceder al Llavero de macOS.") }
+        } catch VaultError.invalid { replyHandler(nil,localized("Revisa el nombre, el valor y el destino HTTPS o local.", "Check the name, the value and the HTTPS or local destination.")) }
+        catch VaultError.destination { replyHandler(nil,localized("Ese nombre ya existe para otro destino. Elige otro nombre.", "That name already exists for another destination. Choose a different name.")) }
+        catch VaultError.missing { replyHandler(nil,localized("El secreto no existe o pertenece a otro destino.", "The secret doesn't exist or belongs to another destination.")) }
+        catch { replyHandler(nil,localized("No se pudo acceder al Llavero de macOS.", "Couldn't access the macOS Keychain.")) }
     }
 }

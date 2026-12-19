@@ -4,26 +4,30 @@ import {routes} from './flow-vars.js'
 import {branchSteps} from './flow-guides.js'
 import {retryEditor} from './retry-editor.js'
 import {html, joinHtml} from './html.js'
+import {t} from './i18n.js'
+
+// «2 de 3» sin plantilla: una clave «{n} de {total}» encajaría con cualquier mensaje que contenga « de ».
+const of = (n, total) => n + ' ' + t('de') + ' ' + total
 
 export function flowHistory(ctx) {
   const {api, apply, command, description, dialog, esc, icon, mark, node, notify, option, root} = ctx
   function cron() {
     dialog(
-      'Programar con cron',
-      html`<label class="wfCheck"><input type="checkbox" id="cronOn" ${ctx.current.enabled ? 'checked' : ''}>Activar horario</label>
-      <label>Expresión cron<input id="cronExpr" value="${ctx.current.cron}" required></label>
-      <p>Minuto · Hora · Día del mes · Mes · Día de la semana</p>
+      t('Programar con cron'),
+      html`<label class="wfCheck"><input type="checkbox" id="cronOn" ${ctx.current.enabled ? 'checked' : ''}>${t('Activar horario')}</label>
+      <label>${t('Expresión cron')}<input id="cronExpr" value="${ctx.current.cron}" required></label>
+      <p>${t('Minuto · Hora · Día del mes · Mes · Día de la semana')}</p>
       <div class="menu">${[
-        ['*/5 * * * *', 'Cada 5 min'],
-        ['0 * * * *', 'Cada hora'],
-        ['0 9 * * 1-5', 'Lun–vie 9:00']
-      ].map(([v, t]) => html`<button type="button" class="outline" data-cron="${v}">${t}</button>`)}</div>
-      <label>Zona horaria<input id="cronZone" value="${ctx.current.zone}" required></label>
-      <label>Tiempo máximo por paso en segundos (HTTP hasta 120)<input type="number" min="1" max="3600" required id="cronTimeout" value="${ctx.current.timeout}"></label>
-      <label class="wfCheck"><input type="checkbox" id="cronMac" ${ctx.current.mac ? 'checked' : ''} ${ctx.status.mac ? '' : 'disabled'}>Notificaciones de macOS</label>
-      <p>${ctx.status.background ? 'Segundo plano activo. El cron funciona con CuyMan cerrado mientras tu sesión esté abierta y la Mac despierta.' : 'Mantén activo el servidor.' + (ctx.status.mac ? ' Para los puertos 4177 y 4178 puedes instalar el agente con cuyman background install.' : '')}</p>
-      <p>Guarda el flujo para aplicar los cambios. Se omiten ejecuciones simultáneas del mismo flujo.</p>`,
-      'Aplicar',
+        ['*/5 * * * *', t('Cada 5 min')],
+        ['0 * * * *', t('Cada hora')],
+        ['0 9 * * 1-5', t('Lun–vie 9:00')]
+      ].map(([v, label]) => html`<button type="button" class="outline" data-cron="${v}">${label}</button>`)}</div>
+      <label>${t('Zona horaria')}<input id="cronZone" value="${ctx.current.zone}" required></label>
+      <label>${t('Tiempo máximo por paso en segundos (HTTP hasta 120)')}<input type="number" min="1" max="3600" required id="cronTimeout" value="${ctx.current.timeout}"></label>
+      <label class="wfCheck"><input type="checkbox" id="cronMac" ${ctx.current.mac ? 'checked' : ''} ${ctx.status.mac ? '' : 'disabled'}>${t('Notificaciones de macOS')}</label>
+      <p>${ctx.status.background ? t('Segundo plano activo. El cron funciona con CuyMan cerrado mientras tu sesión esté abierta y la Mac despierta.') : t('Mantén activo el servidor.') + (ctx.status.mac ? ' ' + t('Para los puertos 4177 y 4178 puedes instalar el agente con cuyman background install.') : '')}</p>
+      <p>${t('Guarda el flujo para aplicar los cambios. Se omiten ejecuciones simultáneas del mismo flujo.')}</p>`,
+      t('Aplicar'),
       () => {
         Object.assign(ctx.current, {
           enabled: $('#cronOn').checked,
@@ -49,8 +53,8 @@ export function flowHistory(ctx) {
     const latest = ctx.events.find(e => e.flow === ctx.current.id)
     if ($('#wfTest')) {
       $('#wfTest').innerHTML = ctx.testing
-        ? html`${icon('close', 15)}Cancelar prueba`
-        : html`${icon('send', 15)}${node(ctx.selected).forEach ? 'Probar primero' : 'Probar servicio'}`
+        ? html`${icon('close', 15)}${t('Cancelar prueba')}`
+        : html`${icon('send', 15)}${node(ctx.selected).forEach ? t('Probar primero') : t('Probar servicio')}`
       $('#wfResponse').disabled = !ctx.available(node(ctx.selected))
     }
     root.querySelectorAll('.wfNode').forEach(el => {
@@ -60,9 +64,15 @@ export function flowHistory(ctx) {
       timing.textContent =
         e?.completed != null
           ? e.completed + '/' + e.total
-          : progress(e) || (e?.ms != null ? e.ms + ' ms' : e ? 'En curso' : '')
+          : progress(e) || (e?.ms != null ? e.ms + ' ms' : e ? t('En curso') : '')
       timing.title =
-        e?.completed != null ? e.completed + ' terminadas · ' + e.active + ' en curso · ' + e.errors + ' errores' : ''
+        e?.completed != null
+          ? t('{completed} terminadas · {active} en curso · {errors} errores', {
+              completed: e.completed,
+              active: e.active,
+              errors: e.errors
+            })
+          : ''
       el.dataset.state = e?.errors ? 'error' : e?.slow || e?.slowCount ? 'slow' : e?.state || ''
     })
   }
@@ -78,28 +88,28 @@ export function flowHistory(ctx) {
       const latest = groups.find(g => g.node === ctx.selected)
       $('#wfNodeRetry').hidden = !latest
       $('#wfNodeRetry').textContent = latest
-        ? '↻ Reejecutar ramas fallidas (' + latest.failed.length + ')'
-        : '↻ Reejecutar ramas fallidas'
+        ? t('↻ Reejecutar ramas fallidas ({n})', {n: latest.failed.length})
+        : t('↻ Reejecutar ramas fallidas')
       $('#wfNodeRetry').disabled = busy
     }
   }
 
   function retryBranches(id) {
-    if (ctx.dirty) return notify('Guarda o descarta los cambios antes de reejecutar ramas.')
+    if (ctx.dirty) return notify(t('Guarda o descarta los cambios antes de reejecutar ramas.'))
     const groups = branchGroups().filter(g => !id || g.node === id)
-    if (!groups.length) return notify('Ya no quedan ramas fallidas.')
+    if (!groups.length) return notify(t('Ya no quedan ramas fallidas.'))
     let group
     dialog(
-      'Reejecutar ramas fallidas',
-      html`<label>Paralelo y ejecución<select id="wfBranchRun">
-      ${joinHtml(groups.map((g, i) => option(i, (node(g.node)?.name ?? 'Paralelo') + ' · ' + time(g.time) + ' · ' + g.failed.length + ' de ' + g.total + ' · ' + g.run.slice(0, 6), 0)))}
+      t('Reejecutar ramas fallidas'),
+      html`<label>${t('Paralelo y ejecución')}<select id="wfBranchRun">
+      ${joinHtml(groups.map((g, i) => option(i, (node(g.node)?.name ?? t('Paralelo')) + ' · ' + time(g.time) + ' · ' + of(g.failed.length, g.total) + ' · ' + g.run.slice(0, 6), 0)))}
       </select></label><div id="wfRetryChoices"></div>
-      <p>Se ejecutarán las ramas marcadas desde su inicio hasta la unión. Se conservan los resultados correctos y no se ejecutan los pasos posteriores a la unión.</p>
-      <p>Revisa las operaciones que podrían repetirse dentro de cada rama.</p>`,
-      'Reejecutar selección',
+      <p>${t('Se ejecutarán las ramas marcadas desde su inicio hasta la unión. Se conservan los resultados correctos y no se ejecutan los pasos posteriores a la unión.')}</p>
+      <p>${t('Revisa las operaciones que podrían repetirse dentro de cada rama.')}</p>`,
+      t('Reejecutar selección'),
       () => {
         const selection = Array.from(document.querySelectorAll('#wfRetryChoices input:checked'), b => b.value)
-        if (!selection.length) throw Error('Selecciona una rama fallida.')
+        if (!selection.length) throw Error(t('Selecciona una rama fallida.'))
         command('retryBranches', {group: group.id, start: group.node, selection})
       }
     )
@@ -109,7 +119,7 @@ export function flowHistory(ctx) {
       const choices = $('#wfRetryChoices')
       const submit = $('#dialogForm .primary')
       if (!fork || fork.type !== 'parallel') {
-        choices.textContent = 'Restaura el paralelo original para reintentar.'
+        choices.textContent = t('Restaura el paralelo original para reintentar.')
         submit.disabled = true
         return
       }
@@ -119,14 +129,14 @@ export function flowHistory(ctx) {
           const steps = branchSteps(ctx.current, fork, key)
           const bash = steps ? [...steps].filter(s => s.type === 'bash') : []
           return html`<div><label><input type="checkbox" value="${key}" checked>
-          <b>Rama ${key}</b> ${first?.name || 'Sin destino'}<span>${status ?? '—'}</span></label>
+          <b>${t('Rama {key}', {key})}</b> ${first?.name || t('Sin destino')}<span>${status ?? '—'}</span></label>
           ${bash.map(n => html`<p>Bash · ${n.name}</p><pre class="wfPreview">${n.command}</pre>`)}</div>`
         })
-      )}${group.volatile ? html`<p>Disponible solo mientras el agente siga activo.</p>` : ''}`
+      )}${group.volatile ? html`<p>${t('Disponible solo mientras el agente siga activo.')}</p>` : ''}`
       const count = () => {
         const size = choices.querySelectorAll('input:checked').length
         submit.disabled = !size
-        submit.textContent = 'Reejecutar selección (' + size + ')'
+        submit.textContent = t('Reejecutar selección ({n})', {n: size})
       }
       choices.onchange = count
       count()
@@ -139,8 +149,8 @@ export function flowHistory(ctx) {
 
   function retryDialog(preferred) {
     const groups = failedGroups()
-    if (!groups.length) return notify('Ya no hay elementos pendientes.')
-    if (ctx.dirty) return notify('Guarda o descarta los cambios antes de volver a ejecutar los fallidos.')
+    if (!groups.length) return notify(t('Ya no hay elementos pendientes.'))
+    if (ctx.dirty) return notify(t('Guarda o descarta los cambios antes de volver a ejecutar los fallidos.'))
     retryEditor({
       groups,
       preferred,
@@ -162,8 +172,8 @@ export function flowHistory(ctx) {
     const pendingCount = failedGroups().reduce((sum, g) => sum + g.count, 0)
     $('#wfRetry').hidden = !pendingCount
     $('#wfRetry').disabled = active
-    $('#wfRetry').textContent = '↻ Reejecutar fallidos (' + pendingCount + ')'
-    $('#wfRun').innerHTML = active ? html`${icon('close')}Detener` : html`${icon('send')}Ejecutar`
+    $('#wfRetry').textContent = t('↻ Reejecutar fallidos ({n})', {n: pendingCount})
+    $('#wfRun').innerHTML = active ? html`${icon('close')}${t('Detener')}` : html`${icon('send')}${t('Ejecutar')}`
     $('#wfSave').disabled = active
     $('#wfLoad').disabled = active
     if ($('#wfRunFrom')) $('#wfRunFrom').disabled = active
@@ -176,14 +186,19 @@ export function flowHistory(ctx) {
           ctx.current.cron +
           ' · ' +
           ctx.current.zone +
-          (next ? ' · Siguiente inicio ' + time(next) : ' · Guarda para activar')
-        : 'Ejecución manual') +
-        '   ·   Avisos en CuyMan' +
-        (ctx.current.mac ? ' y macOS' : '') +
-        (ctx.status.background ? '   ·   Segundo plano activo' : ctx.current.enabled ? '   ·   Cron local' : '')
+          ' · ' +
+          (next ? t('Siguiente inicio {time}', {time: time(next)}) : t('Guarda para activar'))
+        : t('Ejecución manual')) +
+        '   ·   ' +
+        (ctx.current.mac ? t('Avisos en CuyMan y macOS') : t('Avisos en CuyMan')) +
+        (ctx.status.background
+          ? '   ·   ' + t('Segundo plano activo')
+          : ctx.current.enabled
+            ? '   ·   ' + t('Cron local')
+            : '')
     const history = ctx.events.filter(e => e.flow === ctx.current.id)
     const count = new Set(history.map(e => e.run)).size
-    $('#wfCount').textContent = count + (count === 1 ? ' ejecución' : ' ejecuciones')
+    $('#wfCount').textContent = t(count === 1 ? '{n} ejecución' : '{n} ejecuciones', {n: count})
     const box = $('#wfEvents')
     if (box.dataset.key !== ctx.current.id + '-' + history[0]?.id) {
       box.dataset.key = ctx.current.id + '-' + history[0]?.id
@@ -192,65 +207,65 @@ export function flowHistory(ctx) {
           history.map(
             e => html`<button data-log="${e.id}">
         <span>${time(e.time)}</span><span>${originLabel(e)}</span>
-        <b class="clip">${progress(e) ? html`${progress(e)} · ` : ''}${e.step || e.name}${e.branchAttempts > 1 ? html` · ${e.branch} ${e.branchAttempt}/${e.branchAttempts}` : ''}${e.maxAttempts > 1 ? ' · Intento ' + e.attempt + '/' + e.maxAttempts : ''}</b>
+        <b class="clip">${progress(e) ? html`${progress(e)} · ` : ''}${e.step || e.name}${e.branchAttempts > 1 ? html` · ${e.branch} ${e.branchAttempt}/${e.branchAttempts}` : ''}${e.maxAttempts > 1 ? ' · ' + t('Intento {n}/{total}', {n: e.attempt, total: e.maxAttempts}) : ''}</b>
         <span>${e.status ?? '—'}</span><span>${e.ms != null ? e.ms + ' ms' : '—'}</span>
-        <strong class="${e.slow ? 'slow' : e.state}">${e.state === 'retrying' ? states.retrying : e.slow ? 'Lento · ' + e.threshold + ' ms' : states[e.state]}</strong>${icon('right', 14)}</button>`
+        <strong class="${e.slow ? 'slow' : e.state}">${e.state === 'retrying' ? states.retrying : e.slow ? t('Lento · {ms} ms', {ms: e.threshold}) : states[e.state]}</strong>${icon('right', 14)}</button>`
           )
-        ) || html`<p class="muted">Aquí verás el estado, el tiempo y los detalles de cada paso.</p>`
+        ) || html`<p class="muted">${t('Aquí verás el estado, el tiempo y los detalles de cada paso.')}</p>`
       box.querySelectorAll('button').forEach(
         b =>
           (b.onclick = async () => {
             try {
               const {event: e, details, steps} = await api('detail', {id: b.dataset.log})
-              if (!e) throw new Error('Este registro ya no está disponible.')
+              if (!e) throw new Error(t('Este registro ya no está disponible.'))
               const info = JSON.stringify({evento: e, detalle: details, pasos: steps}, null, 2)
               const group = failedGroups().find(g => g.run === (e.retryOf || e.run) && (!e.node || g.node === e.node))
               const fields = [
-                ['Origen', originLabel(e)],
-                ['Programación', e.scheduled ? e.cron + ' · ' + e.zone : 'Desactivada'],
-                ['Rama', e.branch],
-                ['Intento de rama', e.branchAttempts > 1 ? e.branchAttempt + ' de ' + e.branchAttempts : null],
-                ['Espera de rama', e.branchAttempts > 1 ? e.branchDelayMs + ' ms' : null],
+                [t('Origen'), originLabel(e)],
+                [t('Programación'), e.scheduled ? e.cron + ' · ' + e.zone : t('Desactivada')],
+                [t('Rama'), e.branch],
+                [t('Intento de rama'), e.branchAttempts > 1 ? of(e.branchAttempt, e.branchAttempts) : null],
+                [t('Espera de rama'), e.branchAttempts > 1 ? e.branchDelayMs + ' ms' : null],
                 [
-                  'Intentos por rama',
+                  t('Intentos por rama'),
                   details?.attempts &&
                     Object.entries(details.attempts)
                       .map(([key, count]) => key + ' × ' + count)
                       .join(' · ')
                 ],
-                ['Intento', e.attempt ? e.attempt + ' de ' + e.maxAttempts : null],
-                ['Espera entre intentos', e.maxAttempts > 1 ? e.retryDelayMs + ' ms' : null],
-                ['Inicio', time(e.started ?? e.time)],
-                ['Fin', e.started ? time(e.time) : null],
-                ['Duración', e.ms != null ? e.ms + ' ms' : null],
-                ['Umbral', e.threshold ? e.threshold + ' ms' : null],
-                ['Estado', e.status],
-                ['Elemento', progress(e)],
-                ['Servicio', details?.request && details.request.method + ' ' + details.request.url],
-                ['Ramas ejecutadas', details?.executed?.join(', ')],
-                ['Ejecución', e.concurrency ? modeLabel(e.concurrency) : null],
-                ['Terminadas', e.completed],
-                ['En curso', e.active],
-                ['Errores acumulados', e.errors],
-                ['Respuestas lentas acumuladas', e.slowCount],
-                ['Decisión', details?.route || details?.action],
-                ['Motivo', details?.error || details?.reason],
-                ['Siguiente paso', e.node && e.started ? e.next || 'Finalizar' : null],
+                [t('Intento'), e.attempt ? of(e.attempt, e.maxAttempts) : null],
+                [t('Espera entre intentos'), e.maxAttempts > 1 ? e.retryDelayMs + ' ms' : null],
+                [t('Inicio'), time(e.started ?? e.time)],
+                [t('Fin'), e.started ? time(e.time) : null],
+                [t('Duración'), e.ms != null ? e.ms + ' ms' : null],
+                [t('Umbral'), e.threshold ? e.threshold + ' ms' : null],
+                [t('Estado'), e.status],
+                [t('Elemento'), progress(e)],
+                [t('Servicio'), details?.request && details.request.method + ' ' + details.request.url],
+                [t('Ramas ejecutadas'), details?.executed?.join(', ')],
+                [t('Ejecución'), e.concurrency ? modeLabel(e.concurrency) : null],
+                [t('Terminadas'), e.completed],
+                [t('En curso'), e.active],
+                [t('Errores acumulados'), e.errors],
+                [t('Respuestas lentas acumuladas'), e.slowCount],
+                [t('Decisión'), details?.route || details?.action],
+                [t('Motivo'), details?.error || details?.reason],
+                [t('Siguiente paso'), e.node && e.started ? e.next || t('Finalizar') : null],
                 [
-                  'Ruta seguida',
+                  t('Ruta seguida'),
                   steps?.map(s => s.event.step + (progress(s.event) ? ' ' + progress(s.event) : '')).join(' → ')
                 ]
               ]
               dialog(
                 e.step || e.name,
                 html`<p>${description(e)}</p>
-            ${group ? html`<button type="button" class="outline" id="wfRetryGroup">Reejecutar fallidos de este servicio (${group.count})</button>` : ''}
-            ${['http', 'join'].includes(node(e.node)?.type) && typeof details?.response?.body === 'object' && details.response.body !== null ? html`<button type="button" class="outline" id="wfHistoryJson">${icon('braces')}Ver JSON y vincular campos</button>` : ''}
+            ${group ? html`<button type="button" class="outline" id="wfRetryGroup">${t('Reejecutar fallidos de este servicio ({n})', {n: group.count})}</button>` : ''}
+            ${['http', 'join'].includes(node(e.node)?.type) && typeof details?.response?.body === 'object' && details.response.body !== null ? html`<button type="button" class="outline" id="wfHistoryJson">${icon('braces')}${t('Ver JSON y vincular campos')}</button>` : ''}
             <div class="wfDetails">${fields
               .filter(([, v]) => v != null && v !== '')
               .map(([k, v]) => html`<span>${k}</span><b>${v}</b>`)}</div>
-            <textarea readonly id="preview" aria-label="Detalle de ejecución">${info}</textarea>`,
-                'Descargar JSON',
+            <textarea readonly id="preview" aria-label="${t('Detalle de ejecución')}">${info}</textarea>`,
+                t('Descargar JSON'),
                 () => {
                   const a = document.createElement('a')
                   a.href = URL.createObjectURL(new Blob([info], {type: 'application/json'}))

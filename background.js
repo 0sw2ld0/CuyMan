@@ -32,6 +32,11 @@ export function stageRuntime(dir) {
     'public/flow-vars.js',
     'public/runner.js',
     'public/transport.js',
+    'public/i18n.js',
+    'public/en-app.js',
+    'public/en-flows.js',
+    'public/en-tools.js',
+    'public/en-server.js',
     'node_modules/croner'
   ]) {
     cpSync(new URL(name, import.meta.url), join(dir, name), {recursive: true})

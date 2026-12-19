@@ -6,12 +6,13 @@ import {executeFlow, restoreCanvas, validateFlow} from './workflows.js'
 import {shareFlow} from './flow-share.js'
 import {dependencies, requirements, routes} from './public/flow-vars.js'
 import {importEnv} from './public/model.js'
+import {t} from './public/i18n.js'
 
 export const flowSuffix = '.cuyman.flow.json'
 
 export function flowPort(port = 4177) {
   if (!/^\d+$/.test(String(port)) || Number(port) < 1 || Number(port) > 65535)
-    throw new Error('Puerto de flujos inválido.')
+    throw new Error(t('Puerto de flujos inválido.'))
   return Number(port)
 }
 
@@ -31,7 +32,7 @@ async function savedFlows(port) {
     if (!Array.isArray(flows)) throw new Error()
     return flows.map(restoreCanvas)
   } catch {
-    throw new Error('No se pudieron leer los flujos guardados del puerto ' + port + '.')
+    throw new Error(t('No se pudieron leer los flujos guardados del puerto {port}.', {port}))
   } finally {
     await file.close()
   }
@@ -60,15 +61,15 @@ export async function getFlow(ref, port, loadFile) {
     return shareFlow({action: 'importFlow', document}).draft
   }
   if (port === undefined)
-    throw new Error('Usa un archivo .cuyman.flow.json del catálogo o inicia el servidor con --saved-flows.')
+    throw new Error(t('Usa un archivo .cuyman.flow.json del catálogo o inicia el servidor con --saved-flows.'))
   const flows = await savedFlows(port)
   const exact = flows.find(f => f.id === ref)
   const matches = exact ? [exact] : flows.filter(f => f.name === ref)
   if (matches.length !== 1)
     throw new Error(
       matches.length
-        ? 'Nombre ambiguo. Usa el ID del flujo.'
-        : 'No se encontró el flujo guardado en el puerto ' + port + '.'
+        ? t('Nombre ambiguo. Usa el ID del flujo.')
+        : t('No se encontró el flujo guardado en el puerto {port}.', {port})
     )
   return {...matches[0], enabled: false, mac: false}
 }
@@ -126,15 +127,17 @@ export function describeFlow(flow) {
 }
 
 function reason(state, info, node) {
-  if (state === 'skipped') return 'Lista vacía'
+  if (state === 'skipped') return t('Lista vacía')
   if (!['error', 'retrying'].includes(state)) return
   if (node.type === 'condition') return info.details?.error
-  if (node.type === 'join') return 'No se cumplió el criterio de unión'
-  if (info.slow && node.slowAsError) return 'Umbral de tiempo superado'
-  if (info.output === 'Tiempo de espera agotado.') return info.output
+  if (node.type === 'join') return t('No se cumplió el criterio de unión')
+  if (info.slow && node.slowAsError) return t('Umbral de tiempo superado')
+  if (info.output === t('Tiempo de espera agotado.')) return info.output
   if (info.status === -1)
-    return info.details?.error?.startsWith('No se pudo leer') ? info.details.error : 'Error de conexión o de ejecución'
-  return node.type === 'bash' ? 'Código de salida ' + info.status : 'HTTP ' + info.status
+    return info.details?.error?.startsWith(t('No se pudo leer'))
+      ? info.details.error
+      : t('Error de conexión o de ejecución')
+  return node.type === 'bash' ? t('Código de salida {code}', {code: info.status}) : 'HTTP ' + info.status
 }
 
 export async function runFlow(
@@ -142,7 +145,7 @@ export async function runFlow(
   {allowBash = false, includeOutput = false, signal = new AbortController().signal} = {}
 ) {
   if (!allowBash && flow.nodes.some(n => n.type === 'bash')) {
-    throw new Error('El flujo contiene Bash. Revisa todas las ramas y habilita --allow-bash para ejecutarlo.')
+    throw new Error(t('El flujo contiene Bash. Revisa todas las ramas y habilita --allow-bash para ejecutarlo.'))
   }
   const start = performance.now(),
     results = []

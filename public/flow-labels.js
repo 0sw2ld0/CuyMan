@@ -1,58 +1,60 @@
 // Textos y etiquetas del canvas de flujos. No dependen del estado del editor.
 import {routes} from './flow-vars.js'
+import {t, language} from './i18n.js'
 
 export const $ = selector => document.querySelector(selector)
 export const states = {
-  start: 'Inicio',
-  recovered: 'Recuperado',
-  success: 'Correcto',
-  error: 'Error',
-  cancelled: 'Cancelado',
-  skipped: 'Omitido',
-  retrying: 'Reintentando'
+  start: t('Inicio'),
+  recovered: t('Recuperado'),
+  success: t('Correcto'),
+  error: t('Error'),
+  cancelled: t('Cancelado'),
+  skipped: t('Omitido'),
+  retrying: t('Reintentando')
 }
 export const originLabel = e =>
   e.source === 'partial'
-    ? 'Desde nodo'
+    ? t('Desde nodo')
     : e.source === 'cron'
       ? 'Cron'
       : e.source === 'branches'
-        ? 'Ramas'
+        ? t('Ramas')
         : e.source === 'retry'
-          ? 'Fallidos'
-          : 'Manual'
-export const time = date => new Date(date).toLocaleString('es-PE', {dateStyle: 'short', timeStyle: 'medium'})
+          ? t('Fallidos')
+          : t('Manual')
+export const time = date =>
+  new Date(date).toLocaleString(language() === 'en' ? 'en-US' : 'es-PE', {dateStyle: 'short', timeStyle: 'medium'})
 export const title = n =>
-  ({http: n.method, bash: 'Bash', condition: 'Condición', parallel: 'Paralelo', join: 'Unión'})[n.type]
+  ({http: n.method, bash: 'Bash', condition: t('Condición'), parallel: t('Paralelo'), join: t('Unión')})[n.type]
 export const portName = (n, route) =>
   n.type === 'parallel'
-    ? 'Rama ' + route
+    ? t('Rama {key}', {key: route})
     : ({
-        condition: n.mode === 'route' ? ['Sí', 'No'] : ['Recuperado', 'Otro / fallo']
-      }[n.type] ?? ['Éxito', 'Error'])[route === 'success' ? 0 : 1]
+        condition: n.mode === 'route' ? [t('Sí'), t('No')] : [t('Recuperado'), t('Otro / fallo')]
+      }[n.type] ?? [t('Éxito'), t('Error')])[route === 'success' ? 0 : 1]
 export const controlHint = n =>
   n.type === 'parallel'
-    ? Object.keys(routes(n)).length +
-      ' ramas · ' +
-      (n.concurrency === 1 ? 'secuencial' : n.concurrency ? 'máx. ' + n.concurrency : 'todas a la vez')
+    ? t(Object.keys(routes(n)).length === 1 ? '{n} rama' : '{n} ramas', {n: Object.keys(routes(n)).length}) +
+      ' · ' +
+      (n.concurrency === 1 ? t('secuencial') : n.concurrency ? t('máx. {n}', {n: n.concurrency}) : t('todas a la vez'))
     : n.type === 'join'
       ? n.policy === 'any'
-        ? 'Al menos una correcta'
-        : 'Todas correctas'
+        ? t('Al menos una correcta')
+        : t('Todas correctas')
       : n.type === 'condition'
         ? n.mode === 'refresh'
-          ? '401 → renovar y repetir'
+          ? t('401 → renovar y repetir')
           : (n.mode === 'retry' ? '↻ ' : '') +
             (n.rule === 'status'
               ? 'HTTP ' + n.codes
               : n.rule === 'timeout'
-                ? 'Tiempo agotado'
+                ? t('Tiempo agotado')
                 : n.path + ' = ' + n.equals)
         : ''
 export const progress = e =>
   e?.iteration
     ? (e.originalPosition ?? e.iteration) + '/' + (e.originalTotal ?? e.total)
     : e?.total === 0
-      ? 'Lista vacía'
+      ? t('Lista vacía')
       : ''
-export const modeLabel = value => (value > 1 ? 'Paralelo ×' + value : 'Secuencial')
+export const modeLabel = value => (value > 1 ? t('Paralelo ×{n}', {n: value}) : t('Secuencial'))

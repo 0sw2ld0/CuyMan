@@ -4,6 +4,12 @@ const {pathToFileURL} = require('node:url')
 
 let server, starting, panel
 const key = randomBytes(24).toString('hex')
+// Español si VS Code está en español; inglés en cualquier otro idioma.
+const spanish = () =>
+  String(vscode.env.language || '')
+    .toLowerCase()
+    .startsWith('es')
+const text = (es, en) => (spanish() ? es : en)
 
 async function start(context) {
   const {createServer} = await import(pathToFileURL(context.asAbsolutePath('app/server.js')).href)
@@ -20,7 +26,10 @@ function activate(context) {
       await (starting ??= start(context))
     } catch (e) {
       starting = undefined
-      vscode.window.showErrorMessage('No se pudo iniciar CuyMan en el puerto local 4178. ' + e.message)
+      vscode.window.showErrorMessage(
+        text('No se pudo iniciar CuyMan en el puerto local 4178. ', 'Could not start CuyMan on local port 4178. ') +
+          e.message
+      )
       return
     }
     if (panel && !url) {
@@ -39,7 +48,7 @@ function activate(context) {
     })
     const origin = 'http://127.0.0.1:4178'
     const fragment = url ? '#url=' + encodeURIComponent(url) : ''
-    current.webview.html = `<!doctype html><html lang="es"><head>
+    current.webview.html = `<!doctype html><html lang="${spanish() ? 'es' : 'en'}"><head>
       <meta http-equiv="Content-Security-Policy" content="default-src 'none'; frame-src ${origin}; style-src 'unsafe-inline'">
       <style>body{margin:0;padding:0}iframe{width:100%;height:100vh;display:block;border:0}</style></head>
       <body><iframe title="CuyMan" allow="clipboard-write" src="${origin}/?editor=${key}${fragment}"></iframe></body></html>`
@@ -50,7 +59,9 @@ function activate(context) {
       const editor = vscode.window.activeTextEditor
       const url = editor?.document.getText(editor.selection).trim()
       if (!url || !/^https?:\/\/\S+$/i.test(url))
-        return vscode.window.showWarningMessage('Selecciona una URL HTTP o HTTPS.')
+        return vscode.window.showWarningMessage(
+          text('Selecciona una URL HTTP o HTTPS.', 'Select an HTTP or HTTPS URL.')
+        )
       return open(url)
     })
   )

@@ -5,6 +5,7 @@ import {curlDialog} from './curl-import.js'
 import {nodeHeight, arrangeFlow, createsCycle} from './flow-view.js'
 import {parallelBlock, addBranch, nestBranch, branchSteps} from './flow-guides.js'
 import {html} from './html.js'
+import {t} from './i18n.js'
 
 export function flowSteps(ctx) {
   const {dialog, icon, mark, node, notify, samples} = ctx
@@ -19,7 +20,7 @@ export function flowSteps(ctx) {
     else {
       n.error = from.error
       n.success = from.success
-      n.name = mode === 'refresh' ? 'Renovar sesión' : 'Reintentar servicio'
+      n.name = mode === 'refresh' ? t('Renovar sesión') : t('Reintentar servicio')
       n.codes = '500-599'
     }
     avoidOverlap(n)
@@ -40,11 +41,11 @@ export function flowSteps(ctx) {
     const name = portName(source, route)
     const existing = node(routes(source)[route])
     dialog(
-      'Conectar un paso',
-      html`<p>${source.name} · ${name}${existing ? html` · Reemplazará la conexión a ${existing.name}` : ''}</p>
-      <div class="menu"><button id="wfDropHttp" type="button" class="outline">${icon('code')}Servicio HTTP</button>
-      <button id="wfDropBash" type="button" class="outline">${icon('terminal')}Tarea Bash</button><button id="wfDropCondition" type="button" class="outline">Condición</button><button id="wfDropParallel" type="button" class="outline">Paralelo</button></div>
-      <p>Cierra esta ventana para conservar el flujo actual.</p>`
+      t('Conectar un paso'),
+      html`<p>${source.name} · ${name}${existing ? ' · ' + t('Reemplazará la conexión a {name}', {name: existing.name}) : ''}</p>
+      <div class="menu"><button id="wfDropHttp" type="button" class="outline">${icon('code')}${t('Servicio HTTP')}</button>
+      <button id="wfDropBash" type="button" class="outline">${icon('terminal')}${t('Tarea Bash')}</button><button id="wfDropCondition" type="button" class="outline">${t('Condición')}</button><button id="wfDropParallel" type="button" class="outline">${t('Paralelo')}</button></div>
+      <p>${t('Cierra esta ventana para conservar el flujo actual.')}</p>`
     )
     $('#wfDropParallel').onclick = () => {
       $('#modal').close()
@@ -78,13 +79,13 @@ export function flowSteps(ctx) {
       initial,
       flow: true,
       accept(r) {
-        if (r.parts.length) throw new Error('Importa los formularios en Solicitudes para elegir los archivos.')
+        if (r.parts.length) throw new Error(t('Importa los formularios en Solicitudes para elegir los archivos.'))
         if (r.auth.type === 'bearer' && /^{{[^{}]+}}$/.test(r.auth.secret)) {
           r.headers.push({key: 'Authorization', value: 'Bearer ' + r.auth.secret})
           r.auth.type = 'none'
         }
         if (r.auth.type !== 'none' || r.headers.some(h => sensitive.test(h.key) && !h.value.includes('{{'))) {
-          throw new Error('Para un flujo, usa una variable como {{token}} en lugar de una credencial directa.')
+          throw new Error(t('Para un flujo, usa una variable como {{token}} en lugar de una credencial directa.'))
         }
         const headers = Object.fromEntries(r.headers.map(h => [h.key, h.value]))
         if (r.format === 'JSON' && !r.headers.some(h => h.key.toLowerCase() === 'content-type'))
@@ -143,7 +144,7 @@ export function flowSteps(ctx) {
 
   function capacity(count) {
     if (ctx.current.nodes.length + count <= 60) return true
-    notify('Cada flujo admite hasta 60 pasos. Para esta acción necesitas ' + count + ' más.')
+    notify(t('Cada flujo admite hasta 60 pasos. Para esta acción necesitas {n} más.', {n: count}))
     return false
   }
 
@@ -176,11 +177,11 @@ export function flowSteps(ctx) {
     const steps = branchSteps(ctx.current, fork, key)
     const names = steps ? [...steps].map(n => n.name).join(', ') : ''
     dialog(
-      'Quitar rama ' + key,
+      t('Quitar rama {key}', {key}),
       names
-        ? html`<p>Se quitarán estos pasos del borrador.</p><p>${names}</p><p>Revisa las condiciones y variables que dependan de esta rama. Puedes deshacer el cambio.</p>`
-        : html`<p>Se quitará solo el puerto. Los pasos sin conexión quedarán en el canvas para que puedas reconectarlos.</p>`,
-      'Quitar rama',
+        ? html`<p>${t('Se quitarán estos pasos del borrador.')}</p><p>${names}</p><p>${t('Revisa las condiciones y variables que dependan de esta rama. Puedes deshacer el cambio.')}</p>`
+        : html`<p>${t('Se quitará solo el puerto. Los pasos sin conexión quedarán en el canvas para que puedas reconectarlos.')}</p>`,
+      t('Quitar rama'),
       () => {
         fork.branches = {...routes(fork)}
         delete fork.branches[key]
@@ -198,7 +199,7 @@ export function flowSteps(ctx) {
   function connect(source, route, id) {
     ctx.link = null
     if (id && createsCycle(ctx.current.nodes, source.id, id)) {
-      notify('Esta conexión formaría un ciclo. Elige otro paso.')
+      notify(t('Esta conexión formaría un ciclo. Elige otro paso.'))
     } else if (id && routes(source)[route] !== id) {
       setRoute(source, route, id)
       mark()

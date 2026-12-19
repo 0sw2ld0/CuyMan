@@ -1,3 +1,4 @@
+import {language, t} from './i18n.js'
 import {checkTarget, fields, loadPlan, maxRequests, gradeRules} from './load-plan.js'
 import {generateTests, inferShape} from './generate-tests.js'
 import {html, joinHtml} from './html.js'
@@ -6,13 +7,17 @@ const $ = selector => document.querySelector(selector)
 const command = (body, signal) =>
   fetch('/load', {
     method: 'POST',
-    headers: {'Content-Type': 'application/json', 'X-CuyMan': $('meta[name=cuyman]').content},
+    headers: {
+      'Content-Type': 'application/json',
+      'X-CuyMan-Language': language(),
+      'X-CuyMan': $('meta[name=cuyman]').content
+    },
     body: JSON.stringify(body),
     signal
   })
 
 async function readProgress(response, render) {
-  if (!response.ok) throw Error((await response.json()).error ?? 'No se pudo iniciar la carga.')
+  if (!response.ok) throw Error((await response.json()).error ?? t('No se pudo iniciar la carga.'))
   const reader = response.body.getReader()
   const decoder = new TextDecoder()
   let pending = '',
@@ -31,7 +36,7 @@ async function readProgress(response, render) {
         render(report)
       }
     }
-    if (!finished) throw Error('Se interrumpió la conexión antes de completar la carga.')
+    if (!finished) throw Error(t('Se interrumpió la conexión antes de completar la carga.'))
   } finally {
     reader.releaseLock()
   }
@@ -43,25 +48,25 @@ function generator({request, result, apply}) {
   const defaultSource = result ? 'observed' : cases.length ? '0' : 'custom'
   const host = $('#qaGenerator')
   host.innerHTML = html`<div class="toolLine">
-    <label>Generar desde<select id="qaSource">
-      ${result ? html`<option value="observed">Última respuesta · ${result.status}</option>` : ''}
-      ${cases.map((c, i) => html`<option value="${i}">Contrato · HTTP ${c.status}${c.status >= 400 ? ' · Error' : ''}</option>`)}
-      <option value="custom">Ejemplo manual</option>
+    <label>${t('Generar desde')}<select id="qaSource">
+      ${result ? html`<option value="observed">${t('Última respuesta')} · ${result.status}</option>` : ''}
+      ${cases.map((c, i) => html`<option value="${i}">${t('Contrato')} · HTTP ${c.status}${c.status >= 400 ? ' · ' + t('Error') : ''}</option>`)}
+      <option value="custom">${t('Ejemplo manual')}</option>
     </select></label>
-    <label>Estado esperado<input id="qaStatus" type="number" min="100" max="599"></label>
-    <label>Tiempo máximo (ms)<input id="qaBudget" type="number" min="1" max="120000" placeholder="Opcional"></label>
+    <label>${t('Estado esperado')}<input id="qaStatus" type="number" min="100" max="599"></label>
+    <label>${t('Tiempo máximo (ms)')}<input id="qaBudget" type="number" min="1" max="120000" placeholder="${t('Opcional')}"></label>
     </div>
-    <label id="qaSampleBox">Ejemplo JSON opcional<textarea id="qaSample" spellcheck="false" placeholder='{"id": 1, "nombre": "Ejemplo"}'></textarea></label>
+    <label id="qaSampleBox">${t('Ejemplo JSON opcional')}<textarea id="qaSample" spellcheck="false" placeholder="${t('{"id": 1, "nombre": "Ejemplo"}')}"></textarea></label>
     <div class="toolLine">
-      <label class="toolCheck"><input type="checkbox" id="qaShape">Validar estructura JSON</label>
-      <label class="toolCheck"><input type="checkbox" id="qaMime">Comprobar Content-Type JSON</label>
+      <label class="toolCheck"><input type="checkbox" id="qaShape">${t('Validar estructura JSON')}</label>
+      <label class="toolCheck"><input type="checkbox" id="qaMime">${t('Comprobar Content-Type JSON')}</label>
     </div>
     <p id="qaExplain"></p>
-    <details open><summary>Vista previa del script posterior</summary><pre id="qaPreview"></pre></details>
+    <details open><summary>${t('Vista previa del script posterior')}</summary><pre id="qaPreview"></pre></details>
     <p class="danger" id="qaError" role="alert"></p>
-    <div class="toolEnd"><button type="button" id="qaClone" class="outline">Crear caso aparte</button>
-    <button type="button" id="qaAdd" class="primary">Añadir al script</button></div>
-    <p>Al añadir, se conservan tus pruebas. Un caso aparte abre un borrador con sus propias validaciones. Ajusta los datos para provocar el resultado esperado y guarda los cambios. Nada se envía desde aquí.</p>`
+    <div class="toolEnd"><button type="button" id="qaClone" class="outline">${t('Crear caso aparte')}</button>
+    <button type="button" id="qaAdd" class="primary">${t('Añadir al script')}</button></div>
+    <p>${t('Al añadir, se conservan tus pruebas. Un caso aparte abre un borrador con sus propias validaciones. Ajusta los datos para provocar el resultado esperado y guarda los cambios. Nada se envía desde aquí.')}</p>`
   const source = $('#qaSource'),
     status = $('#qaStatus'),
     body = $('#qaSample')
@@ -85,7 +90,7 @@ function generator({request, result, apply}) {
         try {
           value = JSON.parse(body.value)
         } catch {
-          throw Error('El ejemplo no es JSON válido.')
+          throw Error(t('El ejemplo no es JSON válido.'))
         }
         rule = inferShape(value)
       }
@@ -112,8 +117,12 @@ function generator({request, result, apply}) {
     shape.checked = c?.json ?? !!body.value
     mime.checked = shape.checked
     $('#qaExplain').textContent = c
-      ? 'Se usan los tipos y campos obligatorios declarados para este estado. Para probar un error, revisa el escenario en una copia.'
-      : 'Las claves presentes en todos los objetos de la muestra se consideran obligatorias. Solo se copian nombres y tipos. Revisa la vista previa antes de compartir el script.'
+      ? t(
+          'Se usan los tipos y campos obligatorios declarados para este estado. Para probar un error, revisa el escenario en una copia.'
+        )
+      : t(
+          'Las claves presentes en todos los objetos de la muestra se consideran obligatorias. Solo se copian nombres y tipos. Revisa la vista previa antes de compartir el script.'
+        )
     preview()
   }
   source.onchange = choose
@@ -134,36 +143,37 @@ function generator({request, result, apply}) {
 }
 
 const statusLabels = {
-  success: 'Flujos correctos',
-  error: 'Flujos fallidos',
-  execution: 'Fallo de ejecución',
-  network: 'Conexión o ejecución',
-  size: 'Tamaño excedido',
-  timeout: 'Tiempo agotado',
-  input: 'Datos de entrada',
-  token: 'Token inválido',
-  threshold: 'Umbral superado'
+  success: t('Flujos correctos'),
+  error: t('Flujos fallidos'),
+  execution: t('Fallo de ejecución'),
+  network: t('Conexión o ejecución'),
+  size: t('Tamaño excedido'),
+  timeout: t('Tiempo agotado'),
+  input: t('Datos de entrada'),
+  token: t('Token inválido'),
+  threshold: t('Umbral superado')
 }
 const label = status =>
-  statusLabels[status] ?? (String(status).startsWith('exit ') ? 'Salida ' + status.slice(5) : 'HTTP ' + status)
+  statusLabels[status] ??
+  (String(status).startsWith('exit ') ? t('Salida {code}', {code: status.slice(5)}) : 'HTTP ' + status)
 const duration = ms => (ms == null ? '—' : ms + ' ms')
 
 function serviceTable(services, esc) {
   const rows = services.map(({method, name, stats: s, skipped, recovered, listErrors, thresholdMs, samples}, i) => {
     const outcomes = Object.entries(s.statuses).map(([code, count]) => label(code) + ' × ' + count)
-    if (recovered) outcomes.push('Recuperados · ' + recovered)
-    if (skipped) outcomes.push('Lista vacía × ' + skipped)
-    if (listErrors) outcomes.push('Error de lista × ' + listErrors)
+    if (recovered) outcomes.push(t('Recuperados') + ' · ' + recovered)
+    if (skipped) outcomes.push(t('Lista vacía') + ' × ' + skipped)
+    if (listErrors) outcomes.push(t('Error de lista') + ' × ' + listErrors)
     const title = method + ' · ' + name
     const drill = samples?.length
     return html`<tr><th scope="row">${drill ? html`<button type="button" aria-expanded="false" aria-controls="attempts-${i}" data-attempts>${title}</button>` : title}
-        <small>${outcomes.join(' · ') || 'Sin ejecutar'}</small></th>
+        <small>${outcomes.join(' · ') || t('Sin ejecutar')}</small></th>
       <td>${s.count}</td><td class="${s.errors ? 'danger' : ''}">${s.errors} <small>${s.errorPercent} %</small></td>
       <td>${duration(s.mean)}</td><td>${duration(s.p50)}</td><td>${duration(s.p95)}</td><td>${duration(s.p99)}</td><td>${duration(s.max)}</td>
       <td>${s.slow}<small>&gt; ${thresholdMs} ms</small></td></tr>${
         drill
           ? html`<tr id="attempts-${i}" hidden><td colspan="9">
-      <div class="loadAttempts"><table><thead><tr><th>Usuario</th><th>Vuelta</th><th>Elemento</th><th>Intento</th><th>Tiempo</th><th>Resultado</th></tr></thead>
+      <div class="loadAttempts"><table><thead><tr><th>${t('Usuario')}</th><th>${t('Vuelta')}</th><th>${t('Elemento')}</th><th>${t('Intento')}</th><th>${t('Tiempo')}</th><th>${t('Resultado')}</th></tr></thead>
       <tbody>${[...samples]
         .sort((a, b) => Number(a.ok) - Number(b.ok))
         .map(
@@ -175,26 +185,31 @@ function serviceTable(services, esc) {
           : ''
       }`
   })
-  return html`<div class="toolLine"><strong>Servicios del flujo</strong><small>${services[0]?.samples ? 'Selecciona un servicio para ver los intentos, con los errores primero.' : 'Los reintentos cuentan por separado.'}</small></div>
-    <div class="loadServices"><table><thead><tr><th>Servicio</th><th>Intentos</th><th>Errores</th><th>Media</th><th>p50</th><th>p95</th><th>p99</th><th>Máx.</th><th>Lentos</th></tr></thead>
+  return html`<div class="toolLine"><strong>${t('Servicios del flujo')}</strong><small>${services[0]?.samples ? t('Selecciona un servicio para ver los intentos, con los errores primero.') : t('Los reintentos cuentan por separado.')}</small></div>
+    <div class="loadServices"><table><thead><tr><th>${t('Servicio')}</th><th>${t('Intentos')}</th><th>${t('Errores')}</th><th>${t('Media')}</th><th>p50</th><th>p95</th><th>p99</th><th>${t('Máx.')}</th><th>${t('Lentos')}</th></tr></thead>
     <tbody>${joinHtml(rows)}</tbody></table></div>`
 }
 
 function flowPreview(flow, esc) {
   const shell = flow.nodes.filter(n => n.type === 'bash')
   const requests = flow.nodes.filter(n => n.type === 'http' || (n.type === 'condition' && n.mode === 'refresh'))
-  return html`<p>Cada vuelta ejecuta el canvas actual desde el inicio, sin guardar cambios ni modificar cron. Máximo de 2 minutos, ${fields.users.max} intentos simultáneos y ${maxRequests} intentos entre todos los servicios, ramas, listas y reintentos.</p>
-    <details><summary>Revisar destinos · ${requests.length} HTTP · ${shell.length} Bash</summary>
+  return html`<p>${t('Cada vuelta ejecuta el canvas actual desde el inicio, sin guardar cambios ni modificar cron. Máximo de 2 minutos, {users} intentos simultáneos y {max} intentos entre todos los servicios, ramas, listas y reintentos.', {users: fields.users.max, max: maxRequests})}</p>
+    <details><summary>${t('Revisar destinos')} · ${requests.length} HTTP · ${shell.length} Bash</summary>
       ${requests.map(n => html`<div class="toolEndpoint">${n.name + ' · ' + n.method + ' ' + n.url.split(/[?#]/)[0]}</div>`)}</details>
     ${
       shell.length
         ? html`${shell.map(n => html`<div><b>${n.name}</b><pre>${n.command}</pre></div>`)}
-      <label class="toolCheck"><input type="checkbox" id="loadBash">Autorizo repetir estos comandos Bash con mi usuario.</label>`
+      <label class="toolCheck"><input type="checkbox" id="loadBash">${t('Autorizo repetir estos comandos Bash con mi usuario.')}</label>`
         : ''
     }`
 }
 
-export const gradeLabels = {idle: 'Esperando', good: 'Dentro del objetivo', warn: 'Cerca del límite', bad: 'Crítico'}
+export const gradeLabels = {
+  idle: t('Esperando'),
+  good: t('Dentro del objetivo'),
+  warn: t('Cerca del límite'),
+  bad: t('Crítico')
+}
 export const gradeMarks = {idle: '…', good: '✓', warn: '!', bad: '✕'}
 
 // Una sola carga de flujo visible en el canvas. Sigue activa aunque se cierre el detalle.
@@ -212,33 +227,33 @@ export function flowLoadDialog(options) {
   if (session?.flowId === options.flow.id && session.running()) return session.detail()
   closeFlowLoad()
   options.dialog(
-    'Prueba de carga · ' + options.flow.name,
+    t('Prueba de carga') + ' · ' + options.flow.name,
     html`<div class="toolStack wideTool" id="qaPanel"><div id="qaLoad" class="toolStack"></div></div>`
   )
   performancePanel(options)
 }
 
 const states = {
-  budget: 'Límite de intentos',
-  running: 'En curso',
-  completed: 'Finalizada',
-  cancelled: 'Cancelada',
-  deadline: 'Límite de tiempo'
+  budget: t('Límite de intentos'),
+  running: t('En curso'),
+  completed: t('Finalizada'),
+  cancelled: t('Cancelada'),
+  deadline: t('Límite de tiempo')
 }
 function display(report, esc, box) {
   const {stats: s, plan, state} = report
   const tiles = [
-    [report.services ? 'Flujos/s' : 'Peticiones/s', s.rps],
-    [report.services ? 'Flujos fallidos' : 'Errores', s.errors + ' · ' + s.errorPercent + ' %'],
-    ['Tiempo total', (s.elapsedMs / 1000).toFixed(2) + ' s'],
-    ['Media', duration(s.mean)],
+    [report.services ? t('Flujos/s') : t('Peticiones/s'), s.rps],
+    [report.services ? t('Flujos fallidos') : t('Errores'), s.errors + ' · ' + s.errorPercent + ' %'],
+    [t('Tiempo total'), (s.elapsedMs / 1000).toFixed(2) + ' s'],
+    [t('Media'), duration(s.mean)],
     ['p50', duration(s.p50)],
     ['p90', duration(s.p90)],
     ['p95', duration(s.p95)],
     ['p99', duration(s.p99)],
-    ['Máximo', duration(s.max)]
+    [t('Máximo'), duration(s.max)]
   ]
-  const grade = state === 'completed' ? (report.ok ? ' · Objetivo cumplido' : ' · Revisar resultados') : ''
+  const grade = state === 'completed' ? ' · ' + (report.ok ? t('Objetivo cumplido') : t('Revisar resultados')) : ''
   const outcomes = Object.entries(s.statuses).map(([status, count]) => {
     return html`<div><span>${label(status)}</span><progress value="${count}" max="${s.count}"></progress><b>${count}</b></div>`
   })
@@ -246,7 +261,12 @@ function display(report, esc, box) {
     <b>${s.count} / ${plan.total}</b></div><progress value="${s.count}" max="${plan.total}"></progress>
     <div class="loadTiles">${tiles.map(([k, v]) => html`<div>${k}<strong>${v}</strong></div>`)}</div>
     <div class="loadOutcomes">${joinHtml(outcomes)}</div>
-    <p>${s.slow} por encima de ${plan.thresholdMs} ms. El objetivo exige p95 dentro del límite y cero ${report.services ? 'flujos fallidos. Un intento recuperado sigue visible en el servicio.' : 'errores.'}</p>
+    <p>${t(
+      report.services
+        ? '{n} por encima de {ms} ms. El objetivo exige p95 dentro del límite y cero flujos fallidos. Un intento recuperado sigue visible en el servicio.'
+        : '{n} por encima de {ms} ms. El objetivo exige p95 dentro del límite y cero errores.',
+      {n: s.slow, ms: plan.thresholdMs}
+    )}</p>
     ${report.services ? serviceTable(report.services, esc) : ''}`
   for (const button of box.querySelectorAll('[data-attempts]')) {
     button.onclick = () => {
@@ -274,19 +294,19 @@ function performancePanel({prepareTarget, download, esc, hasScripts, flow, canva
   const preview = flow
     ? flowPreview(flow, esc)
     : html`<div class="toolEndpoint">${payload.method + ' ' + target.origin + target.pathname + (target.search ? '?…' : '')}</div>
-    <p>Se repite la petición actual con sus variables ya resueltas. ${hasScripts ? 'Esta solicitud tiene scripts. ' : ''}La carga omite scripts, pruebas y redirecciones. Duración máxima de dos minutos.</p>`
+    <p>${t('Se repite la petición actual con sus variables ya resueltas.')} ${hasScripts ? t('Esta solicitud tiene scripts.') + ' ' : ''}${t('La carga omite scripts, pruebas y redirecciones. Duración máxima de dos minutos.')}</p>`
   host.innerHTML = html`${preview}
     <div class="loadInputs">${Object.entries(fields).map(
       ([key, f]) =>
-        html`<label>${flow && key === 'iterations' ? 'Vueltas por usuario' : f.label}<input type="number" id="load-${key}" min="${f.min}" max="${f.max}" value="${f.initial}"></label>`
+        html`<label>${flow && key === 'iterations' ? t('Vueltas por usuario') : f.label}<input type="number" id="load-${key}" min="${f.min}" max="${f.max}" value="${f.initial}"></label>`
     )}</div>
     <p id="loadTotal"></p>
-    <label class="toolCheck"><input type="checkbox" id="loadConsent">Tengo permiso para probar ${flow ? 'este flujo y sus servicios' : 'este servicio'}.${['GET', 'HEAD', 'OPTIONS'].includes(payload?.method) ? '' : ' Entiendo que cada envío puede modificar datos.'}</label>
-    ${canvas ? html`<p>Los tiempos y errores de cada servicio se ven en directo sobre el canvas. Pulsa <b>Ver en el canvas</b> durante la carga.</p>` : ''}
-    <div class="toolEnd"><button type="button" id="loadDownload" class="outline" hidden>Exportar JSON</button>
-    ${canvas ? html`<button type="button" id="loadCanvas" class="outline" hidden>Ver en el canvas</button>` : ''}
-    <button type="button" id="loadStop" class="outline danger" hidden>Detener</button>
-    <button type="button" id="loadStart" class="primary">Iniciar carga</button></div>
+    <label class="toolCheck"><input type="checkbox" id="loadConsent">${flow ? t('Tengo permiso para probar este flujo y sus servicios.') : t('Tengo permiso para probar este servicio.')}${['GET', 'HEAD', 'OPTIONS'].includes(payload?.method) ? '' : ' ' + t('Entiendo que cada envío puede modificar datos.')}</label>
+    ${canvas ? html`<p>${t('Los tiempos y errores de cada servicio se ven en directo sobre el canvas.')} ${t('Pulsa')} <b>${t('Ver en el canvas')}</b> ${t('durante la carga.')}</p>` : ''}
+    <div class="toolEnd"><button type="button" id="loadDownload" class="outline" hidden>${t('Exportar JSON')}</button>
+    ${canvas ? html`<button type="button" id="loadCanvas" class="outline" hidden>${t('Ver en el canvas')}</button>` : ''}
+    <button type="button" id="loadStop" class="outline danger" hidden>${t('Detener')}</button>
+    <button type="button" id="loadStart" class="primary">${t('Iniciar carga')}</button></div>
     <p id="loadError" role="alert" class="danger"></p><div id="loadResult" class="toolStack"></div>`
   const controls = Object.keys(fields).map(key => [key, q('#load-' + key)])
   const consent = q('#loadConsent'),
@@ -313,8 +333,15 @@ function performancePanel({prepareTarget, download, esc, hasScripts, flow, canva
     try {
       const config = plan()
       q('#loadTotal').textContent = flow
-        ? `${config.total} ejecuciones · ${config.users} usuarios × ${config.iterations} vueltas. El p95 objetivo corresponde al flujo completo.`
-        : `${config.total} peticiones · ${config.users} usuarios × ${config.iterations} envíos.${config.total > 1 ? ' Se usarán las mismas credenciales en todas las peticiones.' : ''}`
+        ? t(
+            '{total} ejecuciones · {users} usuarios × {iterations} vueltas. El p95 objetivo corresponde al flujo completo.',
+            {total: config.total, users: config.users, iterations: config.iterations}
+          )
+        : t('{total} peticiones · {users} usuarios × {iterations} envíos.', {
+            total: config.total,
+            users: config.users,
+            iterations: config.iterations
+          }) + (config.total > 1 ? ' ' + t('Se usarán las mismas credenciales en todas las peticiones.') : '')
       start.disabled = !consent.checked || (bash !== null && !bash.checked)
     } catch (e) {
       q('#loadTotal').textContent = ''
@@ -333,20 +360,23 @@ function performancePanel({prepareTarget, download, esc, hasScripts, flow, canva
 
   function liveCanvas() {
     const panel = host.closest('#qaPanel'),
-      title = $('#dialogForm h2')?.textContent ?? 'Prueba de carga'
+      title = $('#dialogForm h2')?.textContent ?? t('Prueba de carga')
     function dock() {
       const box = canvas.dock()
       if (!box || !last) return
       box.hidden = false
       if (!box.firstChild) {
         box.innerHTML = html`<div class="toolLine"><strong role="status" data-dock="state"></strong><b data-dock="count"></b><span class="grow"></span>
-          <button type="button" class="outline danger" data-dock="stop">Detener</button>
-          <button type="button" class="outline" data-dock="detail">Ver detalle</button>
-          <button type="button" class="square" data-dock="close" title="Quitar resultados del canvas" aria-label="Quitar resultados del canvas">×</button></div>
+          <button type="button" class="outline danger" data-dock="stop">${t('Detener')}</button>
+          <button type="button" class="outline" data-dock="detail">${t('Ver detalle')}</button>
+          <button type="button" class="square" data-dock="close" title="${t('Quitar resultados del canvas')}" aria-label="${t('Quitar resultados del canvas')}">×</button></div>
           <progress data-dock="progress"></progress><p class="danger" data-dock="error"></p>
-          <div class="loadLegend" title="Verde: p95 bajo el ${gradeRules.warnRatio * 100} % del objetivo y sin errores ni lentos. Ámbar: p95 sobre el ${gradeRules.warnRatio * 100} %, lentos o errores recuperados o aislados. Rojo: p95 fuera del objetivo o al menos un ${gradeRules.badErrorPercent} % de errores sin recuperar."><span data-load="good"><i aria-hidden="true">${gradeMarks.good}</i>Dentro del objetivo</span>
-          <span data-load="warn"><i aria-hidden="true">${gradeMarks.warn}</i>Cerca del límite</span>
-          <span data-load="bad"><i aria-hidden="true">${gradeMarks.bad}</i>Crítico</span></div>`
+          <div class="loadLegend" title="${t(
+            'Verde: p95 bajo el {warn} % del objetivo y sin errores ni lentos. Ámbar: p95 sobre el {warn} %, lentos o errores recuperados o aislados. Rojo: p95 fuera del objetivo o al menos un {bad} % de errores sin recuperar.',
+            {warn: gradeRules.warnRatio * 100, bad: gradeRules.badErrorPercent}
+          )}"><span data-load="good"><i aria-hidden="true">${gradeMarks.good}</i>${gradeLabels.good}</span>
+          <span data-load="warn"><i aria-hidden="true">${gradeMarks.warn}</i>${gradeLabels.warn}</span>
+          <span data-load="bad"><i aria-hidden="true">${gradeMarks.bad}</i>${gradeLabels.bad}</span></div>`
         box.onclick = e => {
           const action = e.target.closest('[data-dock]')?.dataset.dock
           if (action === 'stop') stop.click()
@@ -358,9 +388,10 @@ function performancePanel({prepareTarget, download, esc, hasScripts, flow, canva
       const state = running ? 'running' : (outcome ?? last.state)
       const s = last.stats
       part('state').textContent =
-        'Carga · ' +
+        t('Carga') +
+        ' · ' +
         states[state] +
-        (state === 'completed' ? (last.ok ? ' · Objetivo cumplido' : ' · Revisar resultados') : '')
+        (state === 'completed' ? ' · ' + (last.ok ? t('Objetivo cumplido') : t('Revisar resultados')) : '')
       part('count').textContent = s.count + ' / ' + last.plan.total
       part('progress').max = last.plan.total
       part('progress').value = s.count
@@ -465,7 +496,7 @@ function performancePanel({prepareTarget, download, esc, hasScripts, flow, canva
     } catch (e) {
       run.abort()
       outcome = 'cancelled'
-      error.textContent = e.name === 'AbortError' ? 'Carga detenida.' : e.message
+      error.textContent = e.name === 'AbortError' ? t('Carga detenida.') : e.message
     } finally {
       modal.removeEventListener('close', close)
       running = false
@@ -484,10 +515,10 @@ function performancePanel({prepareTarget, download, esc, hasScripts, flow, canva
 
 export function testingDialog(options) {
   options.dialog(
-    'Pruebas · ' + options.request.name,
+    t('Pruebas') + ' · ' + options.request.name,
     html`<div class="toolStack wideTool" id="qaPanel">
-    <div class="toolLine"><button type="button" id="qaGenerateTab">Generar pruebas</button>
-      <button type="button" id="qaLoadTab">Prueba de carga</button></div>
+    <div class="toolLine"><button type="button" id="qaGenerateTab">${t('Generar pruebas')}</button>
+      <button type="button" id="qaLoadTab">${t('Prueba de carga')}</button></div>
     <div id="qaGenerator" class="toolStack"></div><div id="qaLoad" class="toolStack" hidden></div>
     </div>`
   )

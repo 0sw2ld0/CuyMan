@@ -1,5 +1,6 @@
 import {setTimeout as wait} from 'node:timers/promises'
 import {destinations, routes, retryPolicy} from './public/flow-vars.js'
+import {t} from './public/i18n.js'
 export const recovery = n => n?.type === 'condition' && n.mode !== 'route'
 const pathOK = p => typeof p === 'string' && p.length <= 512 && p.split('.').every(k => k.trim())
 const codes = /^([1-5]\d\d)(?:-([1-5]\d\d))?$/
@@ -11,18 +12,18 @@ export function validateControls(flow, nodes) {
   for (const n of nodes.values())
     if (n.type === 'parallel') {
       if (nodes.get(n.join)?.type !== 'join' || owners.has(n.join))
-        throw Error(n.name + ' · Cada bloque necesita su propia unión.')
+        throw Error(n.name + ' · ' + t('Cada bloque necesita su propia unión.'))
       const count = destinations(n).length
       if (
         n.concurrency !== undefined &&
         (!Number.isInteger(n.concurrency) || n.concurrency < 1 || n.concurrency > count)
       ) {
-        throw Error(n.name + ' · Elige entre 1 y ' + count + ' ramas simultáneas.')
+        throw Error(n.name + ' · ' + t('Elige entre 1 y {count} ramas simultáneas.', {count}))
       }
       retryPolicy(n)
       if (n.retryOverrides !== undefined) {
         if (!n.retryOverrides || typeof n.retryOverrides !== 'object' || Array.isArray(n.retryOverrides))
-          throw Error('Revisa los reintentos de ' + n.name)
+          throw Error(t('Revisa los reintentos de {name}', {name: n.name}))
         for (const [key, settings] of Object.entries(n.retryOverrides)) {
           if (
             !Object.hasOwn(routes(n), key) ||
@@ -31,7 +32,7 @@ export function validateControls(flow, nodes) {
             Array.isArray(settings) ||
             Object.keys(settings).some(k => !['retries', 'retryDelayMs'].includes(k))
           )
-            throw Error('Revisa los reintentos de la rama ' + key)
+            throw Error(t('Revisa los reintentos de la rama {key}', {key}))
           retryPolicy(settings)
         }
       }
@@ -42,22 +43,22 @@ export function validateControls(flow, nodes) {
     const fail = message => {
       throw Error(n.name + ' · ' + message)
     }
-    if (n.forEach) fail('Recorre listas en los servicios de la rama.')
+    if (n.forEach) fail(t('Recorre listas en los servicios de la rama.'))
     if (n.type === 'condition') {
-      if (flow.entry === n.id || !parents(n).length) fail('Conecta un paso antes de la condición.')
-      if (!['refresh', 'retry', 'route'].includes(n.mode)) fail('Acción de condición inválida.')
+      if (flow.entry === n.id || !parents(n).length) fail(t('Conecta un paso antes de la condición.'))
+      if (!['refresh', 'retry', 'route'].includes(n.mode)) fail(t('Acción de condición inválida.'))
       if (recovery(n) && parents(n).some(p => p.type !== 'http' || p.success === n.id)) {
-        fail('Conecta la recuperación únicamente a la salida de error de un servicio HTTP.')
+        fail(t('Conecta la recuperación únicamente a la salida de error de un servicio HTTP.'))
       }
       if (n.mode === 'refresh') {
-        if (!pathOK(n.tokenPath)) fail('Indica la ruta JSON del token.')
+        if (!pathOK(n.tokenPath)) fail(t('Indica la ruta JSON del token.'))
       } else {
         if (n.rule === 'status') {
           const m = typeof n.codes === 'string' && codes.exec(n.codes)
-          if (!m || (m[2] && m[2] < m[1])) fail('Usa un código HTTP o un intervalo como 500-599.')
+          if (!m || (m[2] && m[2] < m[1])) fail(t('Usa un código HTTP o un intervalo como 500-599.'))
         } else if (n.rule === 'json') {
-          if (!pathOK(n.path) || typeof n.equals !== 'string') fail('Revisa el campo JSON y su valor.')
-        } else if (n.rule !== 'timeout') fail('Regla de condición desconocida.')
+          if (!pathOK(n.path) || typeof n.equals !== 'string') fail(t('Revisa el campo JSON y su valor.'))
+        } else if (n.rule !== 'timeout') fail(t('Regla de condición desconocida.'))
         if (
           n.mode === 'retry' &&
           (!Number.isInteger(n.attempts) ||
@@ -67,7 +68,7 @@ export function validateControls(flow, nodes) {
             n.delay < 0 ||
             n.delay > 60000)
         )
-          fail('Usa 1 a 5 reintentos y 0 a 60000 ms de espera.')
+          fail(t('Usa 1 a 5 reintentos y 0 a 60000 ms de espera.'))
       }
     } else if (n.type === 'parallel') {
       const group = new Set(),
@@ -83,7 +84,7 @@ export function validateControls(flow, nodes) {
           }
           const step = nodes.get(id)
           if (step.type === 'join' || owners.has(id) || id === n.id)
-            fail('Mantén las ramas separadas hasta su propia unión.')
+            fail(t('Mantén las ramas separadas hasta su propia unión.'))
           branch.add(id)
           owners.set(id, n.id)
           group.add(id)
@@ -93,18 +94,18 @@ export function validateControls(flow, nodes) {
           for (const dest of destinations(exit)) walk(dest)
         }
         walk(start)
-        if (!branch.size || !reaches) fail('Cada rama debe tener un paso y conectarse a la unión.')
+        if (!branch.size || !reaches) fail(t('Cada rama debe tener un paso y conectarse a la unión.'))
       }
       for (const id of [...group, n.join]) {
         if (flow.entry === id || parents(nodes.get(id)).some(p => p !== n && !exits.has(p.id))) {
-          fail('Entra al bloque por el nodo Paralelo.')
+          fail(t('Entra al bloque por el nodo Paralelo.'))
         }
       }
     }
   }
   for (const n of nodes.values())
     if (n.type === 'join' && (!owners.has(n.id) || !['all', 'any'].includes(n.policy))) {
-      throw Error(n.name + ' · Vincula la unión a un bloque paralelo y elige su criterio.')
+      throw Error(n.name + ' · ' + t('Vincula la unión a un bloque paralelo y elige su criterio.'))
     }
   return owners
 }
@@ -122,9 +123,12 @@ export function field(text, path) {
   }
 }
 
+// La salida guarda el aviso en el idioma de la ejecución: «Tiempo de espera agotado…» o «Timed out…».
+const timedOut = output => /^(Tiempo de espera agotado|Timed out)/.test(output)
+
 export function matches(n, result) {
   if (n.mode === 'refresh') return result.status === 401
-  if (n.rule === 'timeout') return result.status === -1 && /^Tiempo de espera agotado/.test(result.output)
+  if (n.rule === 'timeout') return result.status === -1 && timedOut(result.output)
   if (n.rule === 'json') {
     const value = field(result.jsonText ?? result.output, n.path)
     return value !== undefined && String(value) === n.equals

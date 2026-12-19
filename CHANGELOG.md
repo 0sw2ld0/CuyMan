@@ -6,6 +6,7 @@ Cambios de cada versión de CuyMan, de la más reciente a la más antigua. Las v
 
 ### Cambios
 
+- CuyMan está disponible en inglés. El idioma sigue al del sistema y se puede elegir en **Preferencias → Idioma** (Automático, Español o English). Se traducen la interfaz, los mensajes del servidor, los avisos de los flujos programados, los menús de la app de Mac y los comandos de la extensión de VS Code. Las colecciones y flujos de ejemplo se crean en el idioma elegido.
 - Nueva paleta de colores tomada de Cuyturo, la mascota de CuyMan: el negro de su polo para los botones principales y el texto, el crema de su hocico para los fondos y el tostado de su pelaje para los detalles, en lugar del índigo y los lavandas. En el tema oscuro los botones principales son crema con texto negro. Todos los textos, incluidos los marcadores de posición, cumplen un contraste de al menos 4.5:1, y la selección de texto y las casillas usan los mismos colores.
 - Nuevo icono de Cuyturo para la app de Mac, la extensión de VS Code y la web: fondo crema y una tecla negra con llaves `{ }` en lugar del fondo índigo y el avión de papel. La web usa la misma paleta que la app.
 - El diálogo **Importar** muestra cada origen (Postman, OpenAPI / Swagger, cURL y flujo de CuyMan) como una tarjeta con icono y una línea que explica qué importa.

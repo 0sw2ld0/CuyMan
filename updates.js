@@ -1,4 +1,5 @@
 import {readFileSync} from 'node:fs'
+import {t} from './public/i18n.js'
 
 const current = JSON.parse(readFileSync(new URL('./package.json', import.meta.url))).version
 const repo = '0sw2ld0/CuyMan'
@@ -13,7 +14,7 @@ export function isNewer(candidate, installed) {
 
 export function releaseInfo(data, installed = current) {
   if (!/^v\d+\.\d+\.\d+$/.test(data.tag_name) || data.draft || data.prerelease)
-    throw new Error('Versión publicada no válida.')
+    throw new Error(t('Versión publicada no válida.'))
   const latest = data.tag_name.slice(1)
   const asset = data.assets?.find(a => a.name === 'CuyMan.dmg' && a.state === 'uploaded')
   return {
@@ -30,6 +31,6 @@ export async function checkUpdates() {
     signal: AbortSignal.timeout(10000),
     redirect: 'error'
   })
-  if (!res.ok) throw new Error('GitHub respondió HTTP ' + res.status + '. Inténtalo más tarde.')
+  if (!res.ok) throw new Error(t('GitHub respondió HTTP {status}. Inténtalo más tarde.', {status: res.status}))
   return releaseInfo(await res.json())
 }
