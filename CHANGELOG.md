@@ -2,6 +2,19 @@
 
 Cambios de cada versión de CuyMan, de la más reciente a la más antigua. Las versiones anteriores a la 0.27.0 se describen en [GitHub Releases](https://github.com/0sw2ld0/CuyMan/releases).
 
+## Sin publicar
+
+### Cambios
+
+- Nueva paleta de colores tomada de Cuyturo, la mascota de CuyMan: el negro de su polo para los botones principales y el texto, el crema de su hocico para los fondos y el tostado de su pelaje para los detalles, en lugar del índigo y los lavandas. En el tema oscuro los botones principales son crema con texto negro. Todos los textos, incluidos los marcadores de posición, cumplen un contraste de al menos 4.5:1, y la selección de texto y las casillas usan los mismos colores.
+- Nuevo icono de Cuyturo para la app de Mac, la extensión de VS Code y la web: fondo crema y una tecla negra con llaves `{ }` en lugar del fondo índigo y el avión de papel. La web usa la misma paleta que la app.
+- El diálogo **Importar** muestra cada origen (Postman, OpenAPI / Swagger, cURL y flujo de CuyMan) como una tarjeta con icono y una línea que explica qué importa.
+- Los flujos compartidos guardan las cabeceras y los cuerpos JSON como objetos. La vista previa, Git y los diffs muestran claves y valores en lugar de comillas y saltos de línea escapados. Los cuerpos que `JSON.parse` alteraría, como números enormes o claves repetidas, siguen como texto. CuyMan importa los dos formatos.
+
+### Correcciones
+
+- En **Programar**, las casillas «Activar horario» y «Notificaciones de macOS» vuelven a quedar junto a su texto.
+
 ## 0.28.0 · 2026-12-19
 
 ### Seguridad

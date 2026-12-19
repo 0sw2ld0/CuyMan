@@ -4,7 +4,7 @@
   padding-left: 13px;
 }
 .workspace .chosen {
-  color: var(--purple);
+  color: var(--accent-ink);
   background: var(--tint);
 }
 #flowActivity {
@@ -58,7 +58,7 @@
   font-weight: 600;
 }
 #wfDirty {
-  color: var(--purple);
+  color: var(--accent-ink);
 }
 #wfInfo {
   padding: 8px 20px;
@@ -153,7 +153,7 @@
   cursor: grab;
   user-select: none;
   touch-action: none;
-  box-shadow: 0 4px 12px #24233d0a;
+  box-shadow: 0 4px 12px var(--shadow);
 }
 .wfNode.selected {
   border-color: var(--accent);
@@ -178,7 +178,7 @@
   display: flex;
   gap: 6px;
   align-items: center;
-  color: var(--purple);
+  color: var(--accent-ink);
   font-weight: 650;
 }
 .wfKind.bash {
@@ -252,7 +252,7 @@
   text-overflow: ellipsis;
 }
 #flows input:focus:not([type='checkbox']) {
-  outline: 1px solid var(--purple);
+  outline: 1px solid var(--accent-ink);
 }
 #wfEdit textarea {
   margin: 0;
@@ -280,7 +280,8 @@
   align-items: center;
   gap: 6px;
 }
-.wfCheck input {
+.wfCheck input,
+.content label.wfCheck input {
   accent-color: var(--accent);
   width: 15px;
   height: 15px;
@@ -452,7 +453,7 @@
   gap: 8px;
 }
 .wfInput code {
-  color: var(--purple);
+  color: var(--accent-ink);
   overflow-wrap: anywhere;
 }
 .wfInput small {
@@ -484,10 +485,10 @@
   flex: 1;
   padding: 7px;
   font-size: 12px;
-  color: var(--purple);
+  color: var(--accent-ink);
 }
 .wfJson {
-  color: var(--purple);
+  color: var(--accent-ink);
   border-radius: 5px;
   padding: 4px;
   background: var(--tint);
@@ -515,7 +516,7 @@ dialog:has(#jsonPicker) {
 }
 .jsonMeta strong {
   background: var(--tint);
-  color: var(--purple);
+  color: var(--accent-ink);
   padding: 3px 7px;
   border-radius: 5px;
 }
@@ -540,7 +541,7 @@ dialog:has(#jsonPicker) {
   border-bottom: 1px solid var(--line);
 }
 #jsonFormat {
-  color: var(--purple);
+  color: var(--accent-ink);
   font-size: 12px;
   background: var(--tint);
 }
@@ -552,7 +553,7 @@ dialog:has(#jsonPicker) {
   font: 12px/1.65 var(--mono);
 }
 .jsonTitle svg {
-  color: var(--purple);
+  color: var(--accent-ink);
 }
 #jsonTree,
 #jsonLinks {
@@ -610,7 +611,7 @@ dialog:has(#jsonPicker) {
   align-self: center;
 }
 .jsonKey {
-  color: var(--purple);
+  color: var(--accent-ink);
 }
 .jsonKey:after {
   content: ':';
@@ -650,7 +651,7 @@ dialog:has(#jsonPicker) {
 .jsonChip {
   display: inline-block;
   background: var(--tint);
-  color: var(--purple);
+  color: var(--accent-ink);
   border-radius: 5px;
   padding: 2px 6px;
   margin: 10px 5px 8px 0;
@@ -667,7 +668,7 @@ dialog:has(#jsonPicker) {
 }
 .jsonMapping > div {
   justify-content: space-between;
-  color: var(--purple);
+  color: var(--accent-ink);
 }
 .jsonMapping p,
 .content .jsonNote {
@@ -694,7 +695,7 @@ dialog:has(#jsonPicker) {
 }
 .jsonRow .jsonRepeat {
   width: auto;
-  color: var(--purple);
+  color: var(--accent-ink);
   background: var(--tint);
   font:
     550 11px/1.4 -apple-system,
@@ -705,14 +706,14 @@ dialog:has(#jsonPicker) {
 }
 .jsonRow .jsonRepeat[aria-pressed='true'] {
   background: var(--accent);
-  color: white;
+  color: var(--on-accent);
 }
 #jsonLoop,
 .wfLoop {
   margin: 10px 14px 0;
   padding: 10px 12px;
   background: var(--tint);
-  color: var(--purple);
+  color: var(--accent-ink);
   border-radius: 7px;
   font-size: 12px;
   overflow-wrap: anywhere;
@@ -799,7 +800,7 @@ dialog:has(#jsonPicker) {
 #wfRetry {
   padding: 5px 10px;
   background: var(--tint);
-  color: var(--purple);
+  color: var(--accent-ink);
   font-size: 12px;
 }
 #flows .retrying {
@@ -828,7 +829,7 @@ dialog:has(#retryEditor) {
 }
 #wfBatchInfo code {
   overflow-wrap: anywhere;
-  color: var(--purple);
+  color: var(--accent-ink);
   background: var(--tint);
   padding: 3px 7px;
   border-radius: 5px;
@@ -887,12 +888,12 @@ dialog:has(#retryEditor) {
   text-align: left;
 }
 #retryRows .active button {
-  color: var(--purple);
+  color: var(--accent-ink);
   font-weight: 600;
 }
 #retryRows small {
   background: transparent;
-  color: var(--purple);
+  color: var(--accent-ink);
   padding: 0;
   flex-basis: 100%;
 }
@@ -941,8 +942,8 @@ dialog:has(#retryEditor) {
   padding: 8px;
 }
 #retryDetail nav [aria-pressed='true'] {
-  color: var(--purple);
-  box-shadow: inset 0 -2px var(--purple);
+  color: var(--accent-ink);
+  box-shadow: inset 0 -2px var(--accent-ink);
 }
 .retryInput {
   display: flex;
@@ -972,7 +973,7 @@ dialog:has(#retryEditor) {
 .retryTools button {
   font-size: 12px;
   padding: 4px;
-  color: var(--purple);
+  color: var(--accent-ink);
 }
 .content #retryHint,
 .retryInput p {
@@ -999,13 +1000,13 @@ dialog:has(#retryEditor) {
 #retryBulk {
   margin: 9px 12px;
   background: var(--tint);
-  color: var(--purple);
+  color: var(--accent-ink);
   font-weight: 600;
   flex: none;
 }
 #retryBulk:hover:enabled {
   background: var(--accent);
-  color: white;
+  color: var(--on-accent);
 }
 #bulkPanel {
   display: flex;
@@ -1140,7 +1141,7 @@ dialog:has(#retryEditor) {
 }
 #wfView button[aria-pressed='true'] {
   background: var(--tint);
-  color: var(--purple);
+  color: var(--accent-ink);
 }
 .wfScale {
   border: 1px solid var(--border);
@@ -1156,11 +1157,11 @@ dialog:has(#retryEditor) {
 }
 #wfView #wfExpand {
   font-weight: 600;
-  color: var(--purple);
+  color: var(--accent-ink);
   gap: 5px;
 }
 #wfHint.linking {
-  color: var(--purple);
+  color: var(--accent-ink);
   font-weight: 600;
 }
 #flows.wfNoPanel #wfEdit {
@@ -1319,7 +1320,7 @@ dialog:has(#retryEditor) {
   justify-content: space-between;
 }
 #wfRunFrom {
-  color: var(--purple);
+  color: var(--accent-ink);
   font-size: 12px;
 }
 #wfCurl {
@@ -1400,7 +1401,7 @@ dialog:has(#retryEditor) {
 }
 #wfGuides,
 .wfKind.condition {
-  color: var(--purple);
+  color: var(--accent-ink);
 }
 #flows .recovered,
 .wfNode[data-state='recovered'] .wfTiming {
@@ -1432,11 +1433,11 @@ dialog:has(#retryEditor) {
 }
 .wfGuideList button:hover,
 .wfGuideList button:focus-visible {
-  border-color: var(--purple);
+  border-color: var(--accent-ink);
   background: var(--tint);
 }
 .wfGuideList b {
-  color: var(--purple);
+  color: var(--accent-ink);
 }
 .wfGuideList span {
   color: var(--mid);
@@ -1466,7 +1467,7 @@ dialog:has(#retryEditor) {
 }
 .wfBranches summary {
   cursor: pointer;
-  color: var(--purple);
+  color: var(--accent-ink);
 }
 #wfEdit #wfRetrySummary {
   color: var(--mid);
@@ -1504,7 +1505,7 @@ dialog:has(#retryEditor) {
   padding: 5px 7px;
 }
 .wfBranches [data-nest] {
-  color: var(--purple);
+  color: var(--accent-ink);
 }
 .wfBranches select {
   width: 100%;
@@ -1518,7 +1519,7 @@ dialog:has(#retryEditor) {
 #wfNodeRetry {
   padding: 6px 10px;
   background: var(--tint);
-  color: var(--purple);
+  color: var(--accent-ink);
   font-size: 12px;
 }
 #wfNodeRetry {
@@ -1544,7 +1545,7 @@ dialog:has(#retryEditor) {
 #wfRetryChoices input {
   width: 16px;
   height: 16px;
-  accent-color: var(--purple);
+  accent-color: var(--accent-ink);
 }
 #wfRetryChoices span {
   margin-left: auto;
@@ -1650,7 +1651,7 @@ dialog:has(#retryEditor) {
   border: 1px solid var(--border);
   border-radius: 12px;
   background: var(--bg);
-  box-shadow: 0 8px 24px #24233d1f;
+  box-shadow: 0 8px 24px var(--shadow-strong);
   font-size: 12px;
 }
 .loadDock[hidden] {

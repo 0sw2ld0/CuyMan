@@ -5,6 +5,14 @@ import {prepare, request, uid, curl} from './model.js'
 import {icon} from './icons.js'
 import {html} from './html.js'
 
+// Opciones del diálogo Importar: acción, icono, nombre y qué trae cada una.
+const importChoices = [
+  ['postman', 'folderOpen', 'Postman', 'Una colección o un entorno en JSON.'],
+  ['openapi', 'braces', 'OpenAPI / Swagger', 'Desde una especificación JSON o YAML.'],
+  ['pasteCurl', 'terminal', 'Pegar cURL', 'Convierte un comando cURL en una solicitud.'],
+  ['importFlow', 'flow', 'Flujo de CuyMan', 'Abre como borrador un flujo compartido.']
+]
+
 export function appActions(ctx) {
   const {
     ask,
@@ -105,7 +113,10 @@ export function appActions(ctx) {
     import: () =>
       dialog(
         'Importar',
-        html`<div class="menu"><button type="button" class="outline" data-act="postman">Archivo Postman JSON</button><button type="button" class="outline" data-act="openapi">OpenAPI / Swagger</button><button type="button" class="outline" data-act="pasteCurl">Pegar cURL</button><button type="button" class="outline" data-act="importFlow">Flujo de CuyMan</button></div>`
+        html`<div class="choices">${importChoices.map(
+          ([act, name, title, detail]) =>
+            html`<button type="button" class="choice" data-act="${act}" aria-label="${title}" aria-describedby="choice-${act}">${icon(name, 20)}<span><strong>${title}</strong><small id="choice-${act}">${detail}</small></span></button>`
+        )}</div>`
       ),
     importFlow: () => ctx.flows.importFlow(),
     postman: () => {

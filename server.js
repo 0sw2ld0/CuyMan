@@ -49,6 +49,7 @@ const assets = new Map(
     'flows.js': 'text/javascript',
     'flows.css': 'text/css',
     'flow-vars.js': 'text/javascript',
+    'flow-format.js': 'text/javascript',
     'flow-json.js': 'text/javascript',
     'flow-labels.js': 'text/javascript',
     'flow-inspector.js': 'text/javascript',

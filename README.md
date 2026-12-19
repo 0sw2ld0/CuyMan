@@ -262,7 +262,7 @@ Prueba el [flujo de ejemplo UUID y eco local](docs/UUID.cuyman.flow.json) en la 
 
 La copia incluye las posiciones, conexiones, asignaciones entre pasos, listas, concurrencia, reintentos y umbrales. Por defecto se comparte para ejecución manual. Si el original tiene cron activo, puedes incluir su horario como referencia. Al importar, la programación siempre queda desactivada.
 
-El formato es propio de CuyMan. No incluye colecciones, historial, respuestas, lotes pendientes ni valores fijos de variables. La aplicación sustituye credenciales reconocidas en cabeceras, parámetros y campos JSON por variables para completar. **Revisa el JSON antes de enviarlo.** Los comandos, directorios, URL y cuerpos pueden contener otros datos privados. Importar una copia no ejecuta los pasos ni sobrescribe otro flujo.
+El formato es propio de CuyMan. Las cabeceras y los cuerpos JSON se guardan como objetos para leerlos y compararlos en Git; también se aceptan archivos anteriores con esos campos como texto. No incluye colecciones, historial, respuestas, lotes pendientes ni valores fijos de variables. La aplicación sustituye credenciales reconocidas en cabeceras, parámetros y campos JSON por variables para completar. **Revisa el JSON antes de enviarlo.** Los comandos, directorios, URL y cuerpos pueden contener otros datos privados. Importar una copia no ejecuta los pasos ni sobrescribe otro flujo.
 
 ### Ampliar y navegar por el canvas
 
@@ -561,7 +561,7 @@ El [plugin](vscode/README.md) incluye su propio servidor en el puerto local 4178
 
 ## Importar y exportar en formato Postman
 
-- **Importar → Archivo Postman JSON** abre una colección Postman JSON v2 o un entorno. Se añade una copia. Activa el entorno desde el selector superior.
+- **Importar → Postman** abre una colección Postman JSON v2 o un entorno. Se añade una copia. Activa el entorno desde el selector superior.
 - **Guardar → Exportar** permite elegir una colección guardada o un entorno, revisar el JSON y descargarlo. Para abrirlo en Postman importa el `.postman_collection.json` y, si corresponde, el `.postman_environment.json`. Activa el entorno.
 - Para descargar únicamente los bytes de una respuesta, usa el icono de descarga de **Respuesta**.
 

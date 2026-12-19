@@ -43,7 +43,7 @@
   background: var(--tint);
 }
 .loadTiles div:nth-child(7) strong {
-  color: var(--purple);
+  color: var(--accent-ink);
 }
 #loadResult progress {
   width: 100%;
@@ -107,7 +107,7 @@
 .loadServices button[data-attempts] {
   padding: 0;
   text-align: left;
-  color: var(--purple);
+  color: var(--accent-ink);
   font-weight: 600;
   white-space: normal;
   overflow-wrap: anywhere;

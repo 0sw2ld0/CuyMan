@@ -1,23 +1,28 @@
 :root {
-  --bg: #fff;
-  --side: #f8f9fc;
-  --soft: #f3f4f8;
-  --hover: #eceef4;
-  --ink: #232634;
-  --mid: #535b6b;
-  --muted: #767f91;
-  --line: #e4e6ed;
-  --border: #d8dce6;
-  --accent: #6845e8;
-  --purple: #613fde;
-  --tint: #eeeaff;
-  --green: #06845c;
-  --mint: #e3f8ee;
-  --gold: #b46105;
-  --blue: #2464d4;
-  --red: #d43b52;
-  --pink: #c13283;
-  --shadow: #24233d0b;
+  /* Paleta de Cuyturo: polo negro, hocico crema y pelaje tostado. */
+  --bg: #fffaf5;
+  --side: #fbf2ea;
+  --soft: #f6e8dc;
+  --hover: #f0dccd;
+  --ink: #1a1214;
+  --mid: #4f3d38;
+  --muted: #6e5750;
+  --line: #f1e3d7;
+  --border: #e6d0bf;
+  --accent: #1a1214;
+  --accent-hover: #3a2b2d;
+  --accent-ink: #a3471f;
+  --tint: #f6e9de;
+  --on-accent: #fffaf5;
+  --green: #16744c;
+  --mint: #e3f2e8;
+  --gold: #8a6400;
+  --blue: #2a5fb8;
+  --red: #c4354b;
+  --pink: #b03277;
+  --shadow: #1a12140d;
+  --shadow-strong: #1a121433;
+  --backdrop: #1a12144a;
   --mono: 'SFMono-Regular', 'Menlo', 'Consolas', monospace;
   font:
     14px/1.45 -apple-system,
@@ -27,27 +32,39 @@
     sans-serif;
   color: var(--ink);
   background: var(--bg);
+  accent-color: var(--accent);
+  caret-color: var(--accent-ink);
   -webkit-font-smoothing: antialiased;
+}
+::selection {
+  background: var(--tint);
+  color: var(--ink);
 }
 :root[data-theme='dark'] {
   color-scheme: dark;
-  --bg: #191b24;
-  --side: #151720;
-  --soft: #222632;
-  --hover: #292d3b;
-  --ink: #ececf5;
-  --mid: #bfc4d6;
-  --muted: #99a2b7;
-  --line: #303444;
-  --border: #3d4254;
-  --purple: #b4a0ff;
-  --tint: #322954;
-  --green: #54d5a3;
-  --mint: #143a36;
-  --gold: #f9ba73;
-  --blue: #83b2ff;
-  --red: #ff8495;
-  --pink: #f887b6;
+  --bg: #141011;
+  --side: #100c0d;
+  --soft: #1f191a;
+  --hover: #2a2223;
+  --ink: #f8ece4;
+  --mid: #d9c6ba;
+  --muted: #ad978b;
+  --line: #2c2425;
+  --border: #3d3233;
+  --accent: #f8ece4;
+  --accent-hover: #e6d6ca;
+  --accent-ink: #eba98a;
+  --tint: #2e2420;
+  --on-accent: #1a1214;
+  --green: #62d3a1;
+  --mint: #17332a;
+  --gold: #e5c158;
+  --blue: #8db4ff;
+  --red: #ff8b98;
+  --pink: #f38dba;
+  --shadow: #00000033;
+  --shadow-strong: #00000066;
+  --backdrop: #0000007a;
 }
 * {
   box-sizing: border-box;
@@ -109,7 +126,7 @@ button:disabled {
 button:focus-visible,
 select:focus-visible,
 input[type='checkbox']:focus-visible {
-  outline: 2px solid var(--purple);
+  outline: 2px solid var(--accent-ink);
   outline-offset: -2px;
 }
 svg,
@@ -120,7 +137,6 @@ img {
 input::placeholder,
 textarea::placeholder {
   color: var(--muted);
-  opacity: 0.8;
 }
 select {
   font-size: 13px;
@@ -159,13 +175,14 @@ kbd {
 .primary {
   background: var(--accent);
   border-color: var(--accent);
-  color: white;
+  color: var(--on-accent);
   font-weight: 600;
   padding: 9px 18px;
 }
 .primary:hover {
-  background: #5937d4;
-  color: white;
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
+  color: var(--on-accent);
 }
 .grow {
   flex: 1;
@@ -190,7 +207,7 @@ kbd {
 .dot {
   width: 7px;
   height: 7px;
-  background: #16b37e;
+  background: var(--green);
   border-radius: 50%;
   flex: none;
 }
@@ -322,10 +339,10 @@ aside {
 }
 .tabs > button:hover {
   background: transparent;
-  color: var(--purple);
+  color: var(--accent-ink);
 }
 .tabs > button.selected {
-  color: var(--purple);
+  color: var(--accent-ink);
   font-weight: 600;
 }
 .tabs > button.selected:after {
@@ -338,7 +355,7 @@ aside {
   border-radius: 2px;
 }
 .selected small {
-  color: var(--purple);
+  color: var(--accent-ink);
   background: var(--tint);
 }
 #sideTabs {
@@ -436,7 +453,7 @@ aside {
   background: var(--tint);
 }
 .row.current > button:first-child {
-  color: var(--purple);
+  color: var(--accent-ink);
   font-weight: 550;
 }
 .row .square,
@@ -475,7 +492,7 @@ aside {
 }
 .PATCH,
 .OPTIONS {
-  color: var(--purple);
+  color: var(--accent-ink);
 }
 .DELETE {
   color: var(--red);
@@ -552,7 +569,7 @@ main {
   width: 14px;
 }
 .tab b {
-  color: var(--purple);
+  color: var(--accent-ink);
 }
 #editor {
   display: flex;
@@ -651,7 +668,7 @@ textarea:focus,
   pointer-events: none;
 }
 mark {
-  color: var(--purple);
+  color: var(--accent-ink);
   background: var(--tint);
   border-radius: 4px;
   padding: 3px 0;
@@ -922,7 +939,7 @@ pre {
   overflow-wrap: anywhere;
 }
 .key {
-  color: var(--purple);
+  color: var(--accent-ink);
 }
 .string {
   color: var(--green);
@@ -942,7 +959,7 @@ pre {
   overflow-wrap: anywhere;
 }
 .headerPair strong {
-  color: var(--purple);
+  color: var(--accent-ink);
   font-weight: 500;
 }
 .empty {
@@ -967,10 +984,10 @@ dialog {
   border-radius: 14px;
   color: var(--ink);
   border: 1px solid var(--line);
-  box-shadow: 0 16px 70px #17152f33;
+  box-shadow: 0 16px 70px var(--shadow-strong);
 }
 dialog::backdrop {
-  background: #1612334a;
+  background: var(--backdrop);
 }
 .heading,
 .actions,
@@ -1035,6 +1052,58 @@ h2 {
 }
 .menu button {
   padding: 7px;
+}
+.choices {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.choice {
+  justify-content: flex-start;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 14px;
+  text-align: left;
+  white-space: normal;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg);
+  box-shadow: 0 1px 2px var(--shadow);
+  color: var(--ink);
+  transition:
+    border-color 0.12s,
+    background 0.12s;
+}
+.choice:hover {
+  border-color: var(--accent);
+  background: var(--side);
+}
+.choice > svg {
+  box-sizing: content-box;
+  padding: 8px;
+  border-radius: 9px;
+  background: var(--tint);
+  color: var(--accent-ink);
+}
+.choice strong {
+  display: block;
+  font-size: 14px;
+  font-weight: 600;
+}
+.choice small {
+  display: block;
+  margin-top: 4px;
+  padding: 0;
+  background: none;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.4;
+}
+@media (max-width: 520px) {
+  .choices {
+    grid-template-columns: 1fr;
+  }
 }
 #preview {
   min-height: 205px;
@@ -1104,7 +1173,7 @@ h2 {
     position: absolute;
     z-index: 2;
     inset: 48px auto 0 0;
-    box-shadow: 4px 8px 25px #16123325;
+    box-shadow: 4px 8px 25px var(--shadow-strong);
   }
   #env select {
     min-width: 0;
@@ -1291,7 +1360,7 @@ details pre {
 }
 details summary {
   cursor: pointer;
-  color: var(--purple);
+  color: var(--accent-ink);
 }
 .report {
   gap: 16px;
@@ -1336,7 +1405,7 @@ details summary {
   background: var(--tint);
 }
 .pick {
-  color: var(--purple);
+  color: var(--accent-ink);
   cursor: pointer;
   position: relative;
 }
@@ -1348,7 +1417,7 @@ details summary {
   cursor: pointer;
 }
 .content a {
-  color: var(--purple);
+  color: var(--accent-ink);
 }
 @media (max-width: 600px) {
   #fields {

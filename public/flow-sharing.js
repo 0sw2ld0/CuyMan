@@ -1,6 +1,7 @@
 // Compartir un flujo como JSON y revisar o importar uno recibido.
 import {$} from './flow-labels.js'
 import {html} from './html.js'
+import {readableNode} from './flow-format.js'
 
 export function flowSharing(ctx) {
   const {activate, api, apply, choices, dialog, download, icon, load, notify, syncControls} = ctx
@@ -109,7 +110,7 @@ export function flowSharing(ctx) {
           setTimeout(() => notify('Borrador importado para ejecución manual.'), 0)
         }
       )
-      $('#preview').value = JSON.stringify(draft.nodes, null, 2)
+      $('#preview').value = JSON.stringify(draft.nodes.map(readableNode), null, 2)
     } catch (e) {
       notify(e.message)
     }
