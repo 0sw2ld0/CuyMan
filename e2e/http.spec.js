@@ -1,0 +1,73 @@
+import {test, expect} from '@playwright/test'
+
+const response = page => page.locator('#response')
+const body = page => page.locator('#result')
+const open = (page, name) => page.locator('#tree').getByTitle(name, {exact: true}).click()
+
+test.beforeEach(async ({page}) => {
+  await page.goto('/')
+  await expect(page.locator('#send')).toBeEnabled()
+})
+
+test('envía la solicitud de demostración y muestra la respuesta JSON', async ({page}) => {
+  await open(page, 'Listar usuarios')
+  await page.locator('#send').click()
+  await expect(response(page).locator('.status')).toHaveText('200 OK')
+  await expect(body(page)).toContainText('"usuarios"')
+  await expect(body(page)).toContainText('Valentina Torres')
+  await page
+    .locator('#resultTabs')
+    .getByRole('button', {name: /Cabeceras/})
+    .click()
+  await expect(page.locator('#result')).toContainText(/content-type/i)
+})
+
+test('los parámetros editados cambian la URL y el resultado', async ({page}) => {
+  await open(page, 'Listar usuarios')
+  const limit = page.locator('#inputs .gridRow').filter({has: page.locator('input[value="limite"]')})
+  await limit.getByLabel('Valor').fill('1')
+  await expect(page.locator('#url')).toHaveValue('{{baseUrl}}/usuarios?pagina=1&limite=1')
+  await page.locator('#send').click()
+  await expect(response(page).locator('.status')).toHaveText('200 OK')
+  await expect(body(page)).toContainText('Valentina Torres')
+  await expect(body(page)).not.toContainText('Mateo Flores')
+})
+
+test('guarda una solicitud nueva y la conserva al recargar', async ({page}) => {
+  await page.locator('aside').getByRole('button', {name: 'Nueva solicitud'}).click()
+  await page.locator('#url').fill('{{baseUrl}}/usuarios/2')
+  await page.locator('#editor [data-act=save]').click()
+  const dialog = page.locator('#modal')
+  await dialog.getByLabel('Nombre').fill('Consultar a Mateo')
+  await dialog.getByRole('button', {name: 'Guardar', exact: true}).click()
+  await expect(dialog).not.toBeVisible()
+
+  await page.reload()
+  await open(page, 'Consultar a Mateo')
+  await expect(page.locator('#url')).toHaveValue('{{baseUrl}}/usuarios/2')
+  await page.locator('#send').click()
+  await expect(body(page)).toContainText('Mateo Flores')
+})
+
+test('ejecuta el script posterior en el intérprete aislado y muestra las pruebas', async ({page}) => {
+  await open(page, 'Listar usuarios')
+  await page.locator('#fields').getByRole('button', {name: 'Scripts'}).click()
+  await page.getByLabel('Fase del script').selectOption('test')
+  await page.getByLabel('Ejecutar scripts').check()
+  await page
+    .getByLabel('JavaScript')
+    .fill(
+      [
+        "pm.test('Responde 200', () => pm.response.to.have.status(200))",
+        "pm.test('Trae usuarios', () => pm.expect(pm.response.json().usuarios.length).to.be.above(0))",
+        "pm.test('Falla a propósito', () => pm.expect(pm.response.code).to.equal(500))"
+      ].join('\n')
+    )
+  await page.locator('#send').click()
+  // Con una prueba fallida, CuyMan abre la pestaña Pruebas por sí mismo.
+  const tab = page.locator('#resultTabs').getByRole('button', {name: /Pruebas/})
+  await expect(tab).toContainText('2/3')
+  await expect(tab).toHaveClass(/selected/)
+  await expect(response(page)).toContainText('Responde 200')
+  await expect(response(page)).toContainText('Falla a propósito')
+})

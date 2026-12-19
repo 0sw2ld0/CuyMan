@@ -6,3 +6,5 @@ coverage/
 
 .build/
 dist/macos/
+playwright-report/
+test-results/

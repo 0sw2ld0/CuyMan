@@ -662,10 +662,13 @@ El intérprete QuickJS usa 48 MiB, con 1,2 segundos de ejecución activa y el ti
 ```sh
 npm run lint
 npm test
+npm run test:e2e
 npm run vsix
 ```
 
-`npm run lint` revisa el código con ESLint y el CI lo ejecuta antes de las pruebas. Las reglas de [eslint.config.js](eslint.config.js) solo buscan errores, no imponen estilo. El formato se define en [.prettierrc.json](.prettierrc.json): El CI también ejecuta `npm run format:check`, que lista los archivos que no lo cumplen. Ejecuta `npm run format` antes de hacer un commit para reescribirlos. Las pruebas usan `node:test` y un puerto temporal local. El empaquetado usa Python 3 y los paquetes instalados según `package-lock.json`. El archivo generado se guarda en `dist/CuyMan.vsix`.
+`npm run lint` revisa el código con ESLint y el CI lo ejecuta antes de las pruebas. Las reglas de [eslint.config.js](eslint.config.js) solo buscan errores, no imponen estilo. El formato se define en [.prettierrc.json](.prettierrc.json). El CI también ejecuta `npm run format:check`, que lista los archivos que no lo cumplen. Ejecuta `npm run format` antes de hacer un commit para reescribirlos. Las pruebas usan `node:test` y un puerto temporal local.
+
+`npm run test:e2e` abre la interfaz en un navegador con [Playwright](playwright.config.js) y recorre lo que hace una persona: enviar solicitudes, guardar, ejecutar scripts, crear, ejecutar e importar flujos, y lanzar una prueba de carga con sus colores en el canvas. Las pruebas están en [e2e/](e2e). Arrancan su propio servidor en el puerto 4191 con [e2e/server.js](e2e/server.js), que guarda los datos en una carpeta temporal y la borra al terminar, sin avisos de macOS ni cambios en VS Code. En tu Mac usan Google Chrome. Si no lo tienes, ejecuta `npx playwright install chromium` y lanza las pruebas con `CI=1 npm run test:e2e`. El CI las ejecuta con Chromium en un trabajo aparte. Si una falla, `npx playwright show-trace` abre la traza guardada en `test-results/`. El empaquetado usa Python 3 y los paquetes instalados según `package-lock.json`. El archivo generado se guarda en `dist/CuyMan.vsix`.
 
 | Código | Función |
 | --- | --- |
