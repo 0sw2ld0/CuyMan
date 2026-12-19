@@ -1,12 +1,12 @@
 #!/usr/bin/env node
-import { parseArgs, stripVTControlCharacters } from 'node:util'
-import { basename, resolve } from 'node:path'
-import { readFile, stat } from 'node:fs/promises'
-import { startServer } from './server.js'
-import { exportCollection } from './public/model.js'
-import { single, select, describe, runCollection, asJSON, attach } from './client.js'
+import {parseArgs, stripVTControlCharacters} from 'node:util'
+import {basename, resolve} from 'node:path'
+import {readFile, stat} from 'node:fs/promises'
+import {startServer} from './server.js'
+import {exportCollection} from './public/model.js'
+import {single, select, describe, runCollection, asJSON, attach} from './client.js'
 
-import {describeFlow,flowPort,flowSuffix,getFlow,listFlows,prepareFlow,runFlow} from './flow-client.js'
+import {describeFlow, flowPort, flowSuffix, getFlow, listFlows, prepareFlow, runFlow} from './flow-client.js'
 
 const usage = `CuyMan · Cliente HTTP, flujos y colecciones Postman
 
@@ -49,31 +49,57 @@ const usage = `CuyMan · Cliente HTTP, flujos y colecciones Postman
   -v, --version            Mostrar versión
 
 Salidas: 0 éxito, 1 fallo HTTP, de red o de prueba, 2 configuración inválida.`
-const str = {type:'string'}, bool = {type:'boolean'}
-const many = { ...str, multiple:true, default:[] }
+const str = {type: 'string'},
+  bool = {type: 'boolean'}
+const many = {...str, multiple: true, default: []}
 const options = {
-  method:{...str,short:'X'},header:{...many,short:'H'}, data:{...str,short:'d'}, form:{...many,short:'F'},
-  env:{...str,short:'e'},var:many,request:{...str,short:'r'}, pre:str,test:str,scripts:bool,
-  'skip-scripts':bool,timeout:str,'fail-fast':bool,include:{...bool,short:'i'},json:bool,
-  'base-url':str,agent:str,'require-policy':bool,port:str,open:bool,help:{...bool,short:'h'},version:{...bool,short:'v'},dir:str,'allow-scripts':bool,
-  'allow-bash':bool,'saved-flows':bool,outputs:bool
+  method: {...str, short: 'X'},
+  header: {...many, short: 'H'},
+  data: {...str, short: 'd'},
+  form: {...many, short: 'F'},
+  env: {...str, short: 'e'},
+  var: many,
+  request: {...str, short: 'r'},
+  pre: str,
+  test: str,
+  scripts: bool,
+  'skip-scripts': bool,
+  timeout: str,
+  'fail-fast': bool,
+  include: {...bool, short: 'i'},
+  json: bool,
+  'base-url': str,
+  agent: str,
+  'require-policy': bool,
+  port: str,
+  open: bool,
+  help: {...bool, short: 'h'},
+  version: {...bool, short: 'v'},
+  dir: str,
+  'allow-scripts': bool,
+  'allow-bash': bool,
+  'saved-flows': bool,
+  outputs: bool
 }
 // eslint-disable-next-line no-control-regex -- Sustituye a propósito los caracteres de control de la terminal.
-const clean = value => stripVTControlCharacters(String(value)).replace(/[\x00-\x1f\x7f]/g,' ')
-const json = value => console.log(JSON.stringify(value,null,2))
-const load = async path => JSON.parse((await readFile(path,'utf8')).replace(/^\uFEFF/,''))
+const clean = value => stripVTControlCharacters(String(value)).replace(/[\x00-\x1f\x7f]/g, ' ')
+const json = value => console.log(JSON.stringify(value, null, 2))
+const load = async path => JSON.parse((await readFile(path, 'utf8')).replace(/^\uFEFF/, ''))
 
 function split(text, sep) {
   const i = text.indexOf(sep)
-  if (i < 1 || !text.slice(0,i).trim()) throw new Error('Se esperaba una clave seguida de «' + sep + '».')
-  return [text.slice(0,i).trim(),text.slice(i+1)]
+  if (i < 1 || !text.slice(0, i).trim()) throw new Error('Se esperaba una clave seguida de «' + sep + '».')
+  return [text.slice(0, i).trim(), text.slice(i + 1)]
 }
 
 async function setForm(r, forms, exporting) {
   let total = 0
   for (const field of forms) {
-    const [key,value] = split(field,'=')
-    if (!value.startsWith('@')) { attach(r,key,value); continue }
+    const [key, value] = split(field, '=')
+    if (!value.startsWith('@')) {
+      attach(r, key, value)
+      continue
+    }
     const path = value.slice(1)
     if (!path) throw new Error('Falta la ruta del archivo.')
     if (!exporting) {
@@ -82,139 +108,207 @@ async function setForm(r, forms, exporting) {
       total += info.size
       if (total > 25 * 1024 * 1024) throw new Error('Los archivos superan 25 MiB.')
     }
-    const file = new File(exporting ? [] : [await readFile(path)],basename(path),{type:'application/octet-stream'})
-    attach(r,key,null,file)
+    const file = new File(exporting ? [] : [await readFile(path)], basename(path), {type: 'application/octet-stream'})
+    attach(r, key, null, file)
   }
 }
 
 function printReport(report, v) {
   if (v.collection || !report.ok || report.skipped) {
-    console.error(clean([report.skipped && report.ok ? '– Omitida' : report.ok ? '✓' : '✕', report.method, report.name, report.status, report.error].filter(Boolean).join(' ')))
+    console.error(
+      clean(
+        [
+          report.skipped && report.ok ? '– Omitida' : report.ok ? '✓' : '✕',
+          report.method,
+          report.name,
+          report.status,
+          report.error
+        ]
+          .filter(Boolean)
+          .join(' ')
+      )
+    )
   }
   if (!v.collection && report.data !== undefined) {
     if (v.include) {
       console.log(clean(report.status + ' ' + report.reason))
-      for (const [key,value] of report.headers) console.log(clean(key + ': ' + value))
+      for (const [key, value] of report.headers) console.log(clean(key + ': ' + value))
       console.log()
     }
-    const bytes = Buffer.from(report.data,'base64')
+    const bytes = Buffer.from(report.data, 'base64')
     if (process.stdout.isTTY) console.log(stripVTControlCharacters(bytes.toString('utf8')))
     else process.stdout.write(bytes)
   }
-  for (const t of report.tests) console.error(clean([t.skipped ? '–' : t.ok ? '✓' : '✕',t.name,t.error].filter(Boolean).join(' ')))
+  for (const t of report.tests)
+    console.error(clean([t.skipped ? '–' : t.ok ? '✓' : '✕', t.name, t.error].filter(Boolean).join(' ')))
   for (const log of report.logs) console.error(clean(log))
 }
 
-async function flowCommand(args,v) {
-  const [action,ref]=args
-  if (v.method || v.header.length || v.form.length || v.data!==undefined || v.scripts || v['skip-scripts'] ||
-      v.pre || v.test || v.request || v['fail-fast'] || v.include || v.open || v['allow-scripts'] || v['saved-flows']) {
+async function flowCommand(args, v) {
+  const [action, ref] = args
+  if (
+    v.method ||
+    v.header.length ||
+    v.form.length ||
+    v.data !== undefined ||
+    v.scripts ||
+    v['skip-scripts'] ||
+    v.pre ||
+    v.test ||
+    v.request ||
+    v['fail-fast'] ||
+    v.include ||
+    v.open ||
+    v['allow-scripts'] ||
+    v['saved-flows']
+  ) {
     throw new Error('Opción no válida para flujos. Consulta cuyman --help.')
   }
-  const port=flowPort(v.port)
-  if (action==='list' && args.length===1) {
-    const items=await listFlows(v.dir ?? '.',port)
+  const port = flowPort(v.port)
+  if (action === 'list' && args.length === 1) {
+    const items = await listFlows(v.dir ?? '.', port)
     if (v.json) return json(items)
-    for (const f of items.saved) console.log(clean(`${f.id}  ${f.name} · ${f.steps} pasos${f.hasBash?' · Bash':''}`))
+    for (const f of items.saved)
+      console.log(clean(`${f.id}  ${f.name} · ${f.steps} pasos${f.hasBash ? ' · Bash' : ''}`))
     for (const file of items.files) console.log(clean(file))
-    if (!items.saved.length && !items.files.length) console.log('Sin flujos guardados ni archivos en el directorio indicado.')
+    if (!items.saved.length && !items.files.length)
+      console.log('Sin flujos guardados ni archivos en el directorio indicado.')
     return
   }
-  if (!['run','describe'].includes(action) || args.length!==2 || !ref) {
+  if (!['run', 'describe'].includes(action) || args.length !== 2 || !ref) {
     throw new Error('Usa cuyman flow list o cuyman flow describe|run ID|NOMBRE|archivo.cuyman.flow.json.')
   }
-  const source=await getFlow(ref,port,file=>load(resolve(v.dir ?? '.',file)))
-  const flow=prepareFlow(source,{
-    env:v.env?await load(v.env):undefined,
-    variables:Object.fromEntries(v.var.map(s=>split(s,'='))),
-    timeout:v.timeout===undefined?undefined:Number(v.timeout)
+  const source = await getFlow(ref, port, file => load(resolve(v.dir ?? '.', file)))
+  const flow = prepareFlow(source, {
+    env: v.env ? await load(v.env) : undefined,
+    variables: Object.fromEntries(v.var.map(s => split(s, '='))),
+    timeout: v.timeout === undefined ? undefined : Number(v.timeout)
   })
-  if (action==='describe') {
-    const info=describeFlow(flow)
+  if (action === 'describe') {
+    const info = describeFlow(flow)
     if (v.json) return json(info)
-    console.log(clean(info.name+' · Inicio '+info.entry))
+    console.log(clean(info.name + ' · Inicio ' + info.entry))
     for (const step of info.steps) {
-      const type=({bash:'Bash',http:step.method,parallel:'Paralelo',join:'Unión',condition:'Condición'})[step.type]
-      const ports=step.branches ?? (step.mode==='route'?{'Sí':step.success,No:step.error}:{'Éxito':step.success,Error:step.error})
-      const paths=Object.entries(ports).map(([label,id])=>label+' → '+(id || 'Fin')).join(' · ')
-      console.log(clean(`${step.id}  ${type}${step.concurrency?' ×'+step.concurrency:''}  ${step.name} · ${paths}`))
+      const type = {bash: 'Bash', http: step.method, parallel: 'Paralelo', join: 'Unión', condition: 'Condición'}[
+        step.type
+      ]
+      const ports =
+        step.branches ??
+        (step.mode === 'route' ? {Sí: step.success, No: step.error} : {Éxito: step.success, Error: step.error})
+      const paths = Object.entries(ports)
+        .map(([label, id]) => label + ' → ' + (id || 'Fin'))
+        .join(' · ')
+      console.log(
+        clean(`${step.id}  ${type}${step.concurrency ? ' ×' + step.concurrency : ''}  ${step.name} · ${paths}`)
+      )
     }
-    if (info.missing.length) console.log(clean('Faltan variables · '+info.missing.join(', ')))
+    if (info.missing.length) console.log(clean('Faltan variables · ' + info.missing.join(', ')))
     return
   }
-  const controller=new AbortController()
-  const stop=()=>controller.abort()
-  process.once('SIGINT',stop)
+  const controller = new AbortController()
+  const stop = () => controller.abort()
+  process.once('SIGINT', stop)
   try {
-    const report=await runFlow(flow,{allowBash:v['allow-bash'],includeOutput:v.outputs,signal:controller.signal})
+    const report = await runFlow(flow, {
+      allowBash: v['allow-bash'],
+      includeOutput: v.outputs,
+      signal: controller.signal
+    })
     if (v.json) json(report)
     else {
       for (const row of report.results) {
-        console.log(clean([row.state,row.type==='http'?row.method:({bash:'Bash',parallel:'Paralelo',join:'Unión',condition:'Condición'})[row.type],row.name,row.iteration && row.iteration+'/'+row.total,
-          row.status,row.ms+' ms',row.error].filter(v=>v!==undefined && v!==null).join('  ')))
-        if (row.output!==undefined) json(row.output)
+        console.log(
+          clean(
+            [
+              row.state,
+              row.type === 'http'
+                ? row.method
+                : {bash: 'Bash', parallel: 'Paralelo', join: 'Unión', condition: 'Condición'}[row.type],
+              row.name,
+              row.iteration && row.iteration + '/' + row.total,
+              row.status,
+              row.ms + ' ms',
+              row.error
+            ]
+              .filter(v => v !== undefined && v !== null)
+              .join('  ')
+          )
+        )
+        if (row.output !== undefined) json(row.output)
       }
-      if (report.omitted) console.log('Resultados omitidos · '+report.omitted)
-      console.log(clean(report.name+' · '+report.state+' · '+report.ms+' ms'))
+      if (report.omitted) console.log('Resultados omitidos · ' + report.omitted)
+      console.log(clean(report.name + ' · ' + report.state + ' · ' + report.ms + ' ms'))
     }
-    process.exitCode=report.state==='cancelled'?130:report.ok?0:1
-  } finally { process.removeListener('SIGINT',stop) }
+    process.exitCode = report.state === 'cancelled' ? 130 : report.ok ? 0 : 1
+  } finally {
+    process.removeListener('SIGINT', stop)
+  }
 }
 
 async function main() {
-  const flowLoad=process.argv[2]==='flow' && process.argv[3]==='load'
-  if (flowLoad || ['load','generate-tests'].includes(process.argv[2])) {
-    const {loadCommand,generateCommand}=await import('./testing-cli.js')
-    const args=process.argv.slice(flowLoad?4:3)
+  const flowLoad = process.argv[2] === 'flow' && process.argv[3] === 'load'
+  if (flowLoad || ['load', 'generate-tests'].includes(process.argv[2])) {
+    const {loadCommand, generateCommand} = await import('./testing-cli.js')
+    const args = process.argv.slice(flowLoad ? 4 : 3)
     if (args.includes('--help') || args.includes('-h')) return console.log(usage)
-    return process.argv[2]==='generate-tests'?generateCommand(args):loadCommand(args,{flowLoad})
+    return process.argv[2] === 'generate-tests' ? generateCommand(args) : loadCommand(args, {flowLoad})
   }
-  const {values:v,positionals:args} = parseArgs({options,allowPositionals:true})
-  if (v.version) return console.log((await load(new URL('package.json',import.meta.url))).version)
+  const {values: v, positionals: args} = parseArgs({options, allowPositionals: true})
+  if (v.version) return console.log((await load(new URL('package.json', import.meta.url))).version)
   if (v.help || !args.length || args[0] === 'help') return console.log(usage)
-  if (args[0]!=='mcp' && (v.agent!==undefined || v['require-policy'])) throw Error('Las opciones de agente requieren el comando mcp.')
-  if (args[0]==='discover') {
-    if (args.length!==2) throw Error('Uso: cuyman discover carpeta [--base-url URL]')
-    const {scanProject}=await import('./agent-tools.js')
-    const {collection,warnings}=await scanProject(args[1],v['base-url']??'http://127.0.0.1:8080')
+  if (args[0] !== 'mcp' && (v.agent !== undefined || v['require-policy']))
+    throw Error('Las opciones de agente requieren el comando mcp.')
+  if (args[0] === 'discover') {
+    if (args.length !== 2) throw Error('Uso: cuyman discover carpeta [--base-url URL]')
+    const {scanProject} = await import('./agent-tools.js')
+    const {collection, warnings} = await scanProject(args[1], v['base-url'] ?? 'http://127.0.0.1:8080')
     for (const warning of warnings) console.error(stripVTControlCharacters(warning))
     return json(collection)
   }
-  const command = ['serve','mcp','list','run','export','request','background','flow'].includes(args[0]) ? args.shift() : 'request'
-  if (command==='flow') return flowCommand(args,v)
-  if (['list','run'].includes(command) && args[0]?.endsWith(flowSuffix)) {
-    return flowCommand([command==='list'?'describe':'run',...args],v)
+  const command = ['serve', 'mcp', 'list', 'run', 'export', 'request', 'background', 'flow'].includes(args[0])
+    ? args.shift()
+    : 'request'
+  if (command === 'flow') return flowCommand(args, v)
+  if (['list', 'run'].includes(command) && args[0]?.endsWith(flowSuffix)) {
+    return flowCommand([command === 'list' ? 'describe' : 'run', ...args], v)
   }
-  if (command!=='mcp' && (v['allow-bash'] || v['saved-flows'] || v.outputs)) throw new Error('Estas opciones requieren un flujo o el servidor MCP.')
-  if (command==='background') {
-    const {background}=await import('./background.js')
+  if (command !== 'mcp' && (v['allow-bash'] || v['saved-flows'] || v.outputs))
+    throw new Error('Estas opciones requieren un flujo o el servidor MCP.')
+  if (command === 'background') {
+    const {background} = await import('./background.js')
     return background(...args)
   }
   if (command === 'mcp') {
-    if (args.length) throw new Error('Uso: cuyman mcp [--dir directorio] [--allow-scripts] [--saved-flows] [--allow-bash]')
+    if (args.length)
+      throw new Error('Uso: cuyman mcp [--dir directorio] [--allow-scripts] [--saved-flows] [--allow-bash]')
     const {startMcp} = await import('./mcp.js')
     if (v.port && !v['saved-flows']) throw new Error('Para elegir el puerto de flujos usa --saved-flows.')
-    return startMcp(v.dir,!!v['allow-scripts'],{
-      agent:v.agent,required:!!v['require-policy'],
-      port:v['saved-flows']?flowPort(v.port):undefined, allowBash:!!v['allow-bash']
+    return startMcp(v.dir, !!v['allow-scripts'], {
+      agent: v.agent,
+      required: !!v['require-policy'],
+      port: v['saved-flows'] ? flowPort(v.port) : undefined,
+      allowBash: !!v['allow-bash']
     })
   }
   if (command === 'serve') {
     if (args.length) throw new Error('Uso: cuyman serve [--port 4177] [--open]')
-    return startServer(v.port === undefined ? undefined : Number(v.port),v.open)
+    return startServer(v.port === undefined ? undefined : Number(v.port), v.open)
   }
   if (v.port || v.open) throw new Error('Usa --port y --open con cuyman serve.')
   if (v.scripts && v['skip-scripts']) throw new Error('Elige --scripts o --skip-scripts.')
   const exporting = command === 'export'
   v.collection = command === 'run' || command === 'list'
   let c
-  const headers = Object.fromEntries(v.header.map(h=>{
-    const [key,value] = split(h,':')
-    return [key,value.trim()]
-  }))
+  const headers = Object.fromEntries(
+    v.header.map(h => {
+      const [key, value] = split(h, ':')
+      return [key, value.trim()]
+    })
+  )
   if (v.collection) {
     if (args.length !== 1) throw new Error('Indica un archivo de colección Postman.')
-    if (v.method || v.pre || v.test || v.data !== undefined) throw new Error('-X, -d, --pre y --test son para solicitudes individuales.')
+    if (v.method || v.pre || v.test || v.data !== undefined)
+      throw new Error('-X, -d, --pre y --test son para solicitudes individuales.')
     const doc = await load(args[0])
     if (command === 'list') {
       const list = describe(doc)
@@ -222,44 +316,57 @@ async function main() {
       for (const row of list.items) console.log(clean(row.method + '  ' + row.name + '  (' + row.scripts + ' scripts)'))
       return
     }
-    const {collection,warnings} = select(doc,v.request)
+    const {collection, warnings} = select(doc, v.request)
     c = collection
     for (const warning of warnings) console.error('Se omite ' + clean(warning))
-    if (c.items.length > 1 && (v.form.length || v.header.length)) throw new Error('Para aplicar -F o -H selecciona una solicitud con -r.')
-    for (const [key,value] of Object.entries(headers)) {
+    if (c.items.length > 1 && (v.form.length || v.header.length))
+      throw new Error('Para aplicar -F o -H selecciona una solicitud con -r.')
+    for (const [key, value] of Object.entries(headers)) {
       const r = c.items[0]
-      r.headers = r.headers.filter(row=>row.key.toLowerCase() !== key.toLowerCase())
-      r.headers.push({key,value,enabled:true})
+      r.headers = r.headers.filter(row => row.key.toLowerCase() !== key.toLowerCase())
+      r.headers.push({key, value, enabled: true})
     }
   } else {
     if (v.request) throw new Error('Usa -r con cuyman run.')
-    const method = v.method ?? (args.length === 2 ? args.shift() : (v.data !== undefined || v.form.length) ? 'POST' : 'GET')
+    const method =
+      v.method ?? (args.length === 2 ? args.shift() : v.data !== undefined || v.form.length ? 'POST' : 'GET')
     if (args.length !== 1) throw new Error('Uso: cuyman [MÉTODO] URL')
-    c = single({method,url:args[0],headers,body:v.data,
-      pre:v.pre && await readFile(v.pre,'utf8'),test:v.test && await readFile(v.test,'utf8')})
+    c = single({
+      method,
+      url: args[0],
+      headers,
+      body: v.data,
+      pre: v.pre && (await readFile(v.pre, 'utf8')),
+      test: v.test && (await readFile(v.test, 'utf8'))
+    })
   }
-  if (v.form.length) await setForm(c.items[0],v.form,exporting)
+  if (v.form.length) await setForm(c.items[0], v.form, exporting)
   if (exporting) return json(exportCollection(c))
   const env = v.env ? await load(v.env) : undefined
-  const vars = Object.fromEntries(v.var.map(s=>split(s,'=')))
+  const vars = Object.fromEntries(v.var.map(s => split(s, '=')))
   const scripts = v['skip-scripts'] ? false : v.collection ? v.scripts : true
   const controller = new AbortController()
   const stop = () => controller.abort()
-  process.once('SIGINT',stop)
+  process.once('SIGINT', stop)
   const reports = []
   try {
-    const ok = await runCollection(c,{scripts,env,vars,timeout:Number(v.timeout ?? 30),
-      signal:controller.signal,failFast:v['fail-fast']},report=>{
-      if (v.json) reports.push(asJSON(report))
-      else printReport(report,v)
-    })
-    if (v.json) json(v.collection ? {ok,results:reports} : reports[0])
+    const ok = await runCollection(
+      c,
+      {scripts, env, vars, timeout: Number(v.timeout ?? 30), signal: controller.signal, failFast: v['fail-fast']},
+      report => {
+        if (v.json) reports.push(asJSON(report))
+        else printReport(report, v)
+      }
+    )
+    if (v.json) json(v.collection ? {ok, results: reports} : reports[0])
     process.exitCode = ok ? 0 : 1
-  } finally { process.removeListener('SIGINT',stop) }
+  } finally {
+    process.removeListener('SIGINT', stop)
+  }
 }
 
 main().catch(error => {
-  if (process.argv.includes('--json') && process.argv[2] !== 'mcp') json({ok:false,error:error.message})
+  if (process.argv.includes('--json') && process.argv[2] !== 'mcp') json({ok: false, error: error.message})
   else console.error('CuyMan · ' + clean(error.message))
   process.exitCode = error.name === 'AbortError' ? 130 : 2
 })

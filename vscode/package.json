@@ -6,20 +6,45 @@
   "version": "0.26.0",
   "description": "Cliente HTTP local con scripts, colecciones Postman y formularios multipart.",
   "license": "MIT",
-  "repository": { "type": "git", "url": "https://github.com/0sw2ld0/CuyMan.git" },
-  "engines": { "vscode": "^1.101.0" },
-  "categories": ["Other"],
-  "extensionKind": ["ui"],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/0sw2ld0/CuyMan.git"
+  },
+  "engines": {
+    "vscode": "^1.101.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "extensionKind": [
+    "ui"
+  ],
   "main": "./extension.cjs",
-  "capabilities": { "untrustedWorkspaces": { "supported": false } },
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": false
+    }
+  },
   "contributes": {
     "commands": [
-      { "command": "cuyman.open", "title": "Abrir cliente HTTP", "category": "CuyMan" },
-      { "command": "cuyman.selection", "title": "Abrir URL seleccionada en CuyMan", "category": "CuyMan" }
+      {
+        "command": "cuyman.open",
+        "title": "Abrir cliente HTTP",
+        "category": "CuyMan"
+      },
+      {
+        "command": "cuyman.selection",
+        "title": "Abrir URL seleccionada en CuyMan",
+        "category": "CuyMan"
+      }
     ],
     "menus": {
       "editor/context": [
-        { "command": "cuyman.selection", "when": "editorHasSelection", "group": "navigation@90" }
+        {
+          "command": "cuyman.selection",
+          "when": "editorHasSelection",
+          "group": "navigation@90"
+        }
       ]
     }
   }

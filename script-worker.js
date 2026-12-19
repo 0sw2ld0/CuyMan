@@ -1,101 +1,155 @@
-import { parentPort, workerData } from 'node:worker_threads'
-import { readFile } from 'node:fs/promises'
-import { getQuickJS } from 'quickjs-emscripten'
-import { dynamicValue } from './public/model.js'
-import { scriptRequest } from './script-http.js'
+import {parentPort, workerData} from 'node:worker_threads'
+import {readFile} from 'node:fs/promises'
+import {getQuickJS} from 'quickjs-emscripten'
+import {dynamicValue} from './public/model.js'
+import {scriptRequest} from './script-http.js'
 
 // Esta función se convierte en código para el intérprete WebAssembly. Ningún
 // objeto de Node, función del anfitrión ni descriptor de archivo cruza el límite.
 /* global chai -- chai lo carga el intérprete aislado, no Node. */
 function sandbox(input, generate) {
-  const { request, response, scopes, scripts, phase } = input
-  const tests = [], logs = [], changes = []
+  const {request, response, scopes, scripts, phase} = input
+  const tests = [],
+    logs = [],
+    changes = []
   const print = (...args) => {
-    if (logs.length < 100) logs.push(args.map(a => typeof a === 'string' ? a : JSON.stringify(a)).join(' ').slice(0, 4000))
+    if (logs.length < 100)
+      logs.push(
+        args
+          .map(a => (typeof a === 'string' ? a : JSON.stringify(a)))
+          .join(' ')
+          .slice(0, 4000)
+      )
   }
-  const console = { log: print, info: print, warn: print, error: print, debug: print }
+  const console = {log: print, info: print, warn: print, error: print, debug: print}
   const maps = {}
   const makeScope = name => {
-    const map = maps[name] = new Map((scopes[name] || []).filter(r => r.enabled).map(r => [r.key, r.value]))
+    const map = (maps[name] = new Map((scopes[name] || []).filter(r => r.enabled).map(r => [r.key, r.value])))
     return {
-      get: key => map.get(key), has: key => map.has(key),
+      get: key => map.get(key),
+      has: key => map.has(key),
       set(key, value) {
         key = String(key)
         map.set(key, value)
         changes.push([name, key, String(value)])
       },
-      unset(key) { map.delete(key); changes.push([name, String(key), null]) },
-      clear() { for (const key of map.keys()) this.unset(key) },
+      unset(key) {
+        map.delete(key)
+        changes.push([name, String(key), null])
+      },
+      clear() {
+        for (const key of map.keys()) this.unset(key)
+      },
       toObject: () => Object.fromEntries(map),
-      replaceIn: text => String(text).replace(/{{\s*([^{}]+?)\s*}}/g, (m,k) => map.has(k) ? map.get(k) : m)
+      replaceIn: text => String(text).replace(/{{\s*([^{}]+?)\s*}}/g, (m, k) => (map.has(k) ? map.get(k) : m))
     }
   }
-  function headers(rows=[], sensitive=false) {
-    const same = (h,k) => sensitive ? h.key===k : h.key.toLowerCase() === String(k).toLowerCase()
+  function headers(rows = [], sensitive = false) {
+    const same = (h, k) => (sensitive ? h.key === k : h.key.toLowerCase() === String(k).toLowerCase())
     return {
-      count: () => rows.length, idx: i => rows[i], one: k => rows.find(h=>same(h,k)),
-      find: fn => rows.find(fn), filter: fn => rows.filter(fn), map: fn => rows.map(fn),
-      clear() { rows.length=0 },
-      get: k => rows.find(h => same(h,k))?.value,
-      has: k => rows.some(h => same(h,k)),
-      add(h) { rows.push({key:String(h.key),value:String(h.value ?? '')}) },
-      remove(k) { for (let i = rows.length-1; i >= 0; i--) if (same(rows[i],k)) rows.splice(i,1) },
-      set(key,value) { this.upsert({key,value}) },
-      unset(key) { this.remove(key) },
+      count: () => rows.length,
+      idx: i => rows[i],
+      one: k => rows.find(h => same(h, k)),
+      find: fn => rows.find(fn),
+      filter: fn => rows.filter(fn),
+      map: fn => rows.map(fn),
+      clear() {
+        rows.length = 0
+      },
+      get: k => rows.find(h => same(h, k))?.value,
+      has: k => rows.some(h => same(h, k)),
+      add(h) {
+        rows.push({key: String(h.key), value: String(h.value ?? '')})
+      },
+      remove(k) {
+        for (let i = rows.length - 1; i >= 0; i--) if (same(rows[i], k)) rows.splice(i, 1)
+      },
+      set(key, value) {
+        this.upsert({key, value})
+      },
+      unset(key) {
+        this.remove(key)
+      },
       upsert(h) {
         if (!sensitive) this.remove(h.key)
-        const entry=this.one(h.key)
+        const entry = this.one(h.key)
         if (!entry) return this.add(h)
-        entry.value=String(h.value ?? '')
+        entry.value = String(h.value ?? '')
         delete entry.raw
       },
-      all: () => rows.slice(), each: fn => rows.forEach(fn),
-      toObject: () => Object.fromEntries(rows.map(h => [h.key,h.value]))
+      all: () => rows.slice(),
+      each: fn => rows.forEach(fn),
+      toObject: () => Object.fromEntries(rows.map(h => [h.key, h.value]))
     }
   }
-  const body = { mode: request.mode, raw: request.body, update(v) {
-    this.raw = String(v?.raw ?? v)
-  }, toString() { return this.raw } }
-  if (request.mode==='urlencoded') body.urlencoded=headers(request.encoded ??= [],true)
-  if (request.mode==='graphql') body.graphql=request.graphql
+  const body = {
+    mode: request.mode,
+    raw: request.body,
+    update(v) {
+      this.raw = String(v?.raw ?? v)
+    },
+    toString() {
+      return this.raw
+    }
+  }
+  if (request.mode === 'urlencoded') body.urlencoded = headers((request.encoded ??= []), true)
+  if (request.mode === 'graphql') body.graphql = request.graphql
 
-  const query=request.query ?? [], pathVars=request.pathVars ?? []
-  const initialQuery=JSON.stringify(query)
-  const originalQuery=new Map(query.map(p=>[p,[p.key,p.value]]))
+  const query = request.query ?? [],
+    pathVars = request.pathVars ?? []
+  const initialQuery = JSON.stringify(query)
+  const originalQuery = new Map(query.map(p => [p, [p.key, p.value]]))
   function rawPair(p) {
-    const old=originalQuery.get(p)
-    return old && old[0]===p.key && old[1]===p.value ? p.raw : undefined
+    const old = originalQuery.get(p)
+    return old && old[0] === p.key && old[1] === p.value ? p.raw : undefined
   }
-  const base=(request.url ?? '').split(/[?#]/,1)[0]
-  const hash=(request.url ?? '').match(/#.*/)?.[0] ?? ''
-  const encode=v=>encodeURIComponent(v).replace(/%7B/g,'{').replace(/%7D/g,'}')
-  const url={
-    query:headers(query,true),variables:headers(pathVars,true),
-    getPath:()=>base.replace(/^(?:https?:\/\/)?[^/]*/i,'') || '/',
-    getQueryString:()=>query.map(p=>rawPair(p) ?? (encode(p.key)+'='+encode(p.value))).join('&'),
-    toString() { return base+(query.length?'?'+this.getQueryString():'')+hash },
-    includes(...args) { return this.toString().includes(...args) },
-    startsWith(...args) { return this.toString().startsWith(...args) },
-    endsWith(...args) { return this.toString().endsWith(...args) },
-    toJSON() { return this.toString() }
+  const base = (request.url ?? '').split(/[?#]/, 1)[0]
+  const hash = (request.url ?? '').match(/#.*/)?.[0] ?? ''
+  const encode = v => encodeURIComponent(v).replace(/%7B/g, '{').replace(/%7D/g, '}')
+  const url = {
+    query: headers(query, true),
+    variables: headers(pathVars, true),
+    getPath: () => base.replace(/^(?:https?:\/\/)?[^/]*/i, '') || '/',
+    getQueryString: () => query.map(p => rawPair(p) ?? encode(p.key) + '=' + encode(p.value)).join('&'),
+    toString() {
+      return base + (query.length ? '?' + this.getQueryString() : '') + hash
+    },
+    includes(...args) {
+      return this.toString().includes(...args)
+    },
+    startsWith(...args) {
+      return this.toString().startsWith(...args)
+    },
+    endsWith(...args) {
+      return this.toString().endsWith(...args)
+    },
+    toJSON() {
+      return this.toString()
+    }
   }
-  let nextRequest, skipped=false
-  const skip=Error('Solicitud omitida')
-  const execution={
+  let nextRequest,
+    skipped = false
+  const skip = Error('Solicitud omitida')
+  const execution = {
     setNextRequest(target) {
-      if (target!==null && (typeof target!=='string' || !target.trim())) throw Error('Usa un nombre, ID o null en setNextRequest.')
-      nextRequest=target
+      if (target !== null && (typeof target !== 'string' || !target.trim()))
+        throw Error('Usa un nombre, ID o null en setNextRequest.')
+      nextRequest = target
     },
     skipRequest() {
-      if (phase!=='prerequest') throw Error('skipRequest solo se admite antes de enviar.')
-      skipped=true
+      if (phase !== 'prerequest') throw Error('skipRequest solo se admite antes de enviar.')
+      skipped = true
       throw skip
     }
   }
   // Las llamadas pendientes se completan desde el bucle de eventos del worker.
   // Tanto la entrada como la salida de la cola son JSON sin objetos del host.
-  const pending = new Set(), actions = [], callbacks = new Map()
-  let sequence = 0, failure, currentTest
+  const pending = new Set(),
+    actions = [],
+    callbacks = new Map()
+  let sequence = 0,
+    failure,
+    currentTest
   function track(promise, onFailure) {
     const task = Promise.resolve(promise).then(
       () => pending.delete(task),
@@ -107,40 +161,52 @@ function sandbox(input, generate) {
     pending.add(task)
     return promise
   }
-  const fail = error => { failure ??= new Error(String(error)) }
+  const fail = error => {
+    failure ??= new Error(String(error))
+  }
   function schedule(kind, value) {
     const id = ++sequence
-    const promise = new Promise((resolve,reject) => {
-      callbacks.set(id,{ resolve,reject,kind })
-      actions.push({ id,kind,value })
+    const promise = new Promise((resolve, reject) => {
+      callbacks.set(id, {resolve, reject, kind})
+      actions.push({id, kind, value})
     })
-    return {id,promise}
+    return {id, promise}
   }
   function setTimer(callback, delay, ...args) {
     if (typeof callback !== 'function') throw new TypeError('setTimeout requiere una función.')
-    const { id, promise } = schedule('timer', Number(delay) || 0)
-    track(promise.then(fired => fired && callback(...args)), currentTest ?? fail)
+    const {id, promise} = schedule('timer', Number(delay) || 0)
+    track(
+      promise.then(fired => fired && callback(...args)),
+      currentTest ?? fail
+    )
     return id
   }
   function clearTimer(id) {
     const job = callbacks.get(id)
     if (job?.kind !== 'timer') return
     callbacks.delete(id)
-    actions.push({ kind:'cancel',id })
+    actions.push({kind: 'cancel', id})
     job.resolve(false)
   }
   const pm = {
-    info: { eventName: phase, requestName: request.name, requestId: request.id, iteration:0, iterationCount:1 },
+    info: {eventName: phase, requestName: request.name, requestId: request.id, iteration: 0, iterationCount: 1},
     execution,
-    globals: makeScope('globals'), collectionVariables: makeScope('collection'), environment: makeScope('environment'),
-    variables: makeScope('local'), expect: chai.expect,
-    request: { method: request.method, url, headers: headers(request.headers), body,
+    globals: makeScope('globals'),
+    collectionVariables: makeScope('collection'),
+    environment: makeScope('environment'),
+    variables: makeScope('local'),
+    expect: chai.expect,
+    request: {
+      method: request.method,
+      url,
+      headers: headers(request.headers),
+      body,
       addQueryParams(values) {
-        if (typeof values==='string') {
-          for (const field of values.replace(/^\?/,'').split('&').filter(Boolean)) {
-            const [key,...rest]=field.split('=')
-            const decode=s=>decodeURIComponent(s.replace(/\+/g,' '))
-            url.query.add({key:decode(key),value:decode(rest.join('='))})
+        if (typeof values === 'string') {
+          for (const field of values.replace(/^\?/, '').split('&').filter(Boolean)) {
+            const [key, ...rest] = field.split('=')
+            const decode = s => decodeURIComponent(s.replace(/\+/g, ' '))
+            url.query.add({key: decode(key), value: decode(rest.join('='))})
           }
         } else for (const p of [].concat(values)) url.query.add(p)
       },
@@ -151,31 +217,45 @@ function sandbox(input, generate) {
     sendRequest(config, callback) {
       if (callback != null && typeof callback !== 'function') throw new TypeError('Callback no válido.')
       const promise = (async () => {
-        const value = JSON.parse(JSON.stringify(config, (_,v) => typeof v === 'string' ? pm.variables.replaceIn(v) : v))
-        const { promise } = schedule('http',value)
+        const value = JSON.parse(
+          JSON.stringify(config, (_, v) => (typeof v === 'string' ? pm.variables.replaceIn(v) : v))
+        )
+        const {promise} = schedule('http', value)
         return asResponse(await promise)
       })()
       if (!callback) return track(promise)
-      track(promise.then(res => callback(null,res), error => callback(error,undefined)), currentTest ?? fail)
+      track(
+        promise.then(
+          res => callback(null, res),
+          error => callback(error, undefined)
+        ),
+        currentTest ?? fail
+      )
     },
     test(name, fn) {
-      const test = { name:String(name) }
+      const test = {name: String(name)}
       tests.push(test)
       const runTest = async () => {
         try {
           if (!fn.length) await fn()
-          else await new Promise((resolve,reject) => {
-            const previous = currentTest
-            currentTest = reject
-            try {
-              const returned = fn(error => error ? reject(error) : resolve())
-              if (returned?.then) returned.catch(reject)
-            } finally { currentTest = previous }
-          })
+          else
+            await new Promise((resolve, reject) => {
+              const previous = currentTest
+              currentTest = reject
+              try {
+                const returned = fn(error => (error ? reject(error) : resolve()))
+                if (returned?.then) returned.catch(reject)
+              } finally {
+                currentTest = previous
+              }
+            })
           test.ok = true
-        } catch (e) { test.ok = false; test.error = String(e) }
+        } catch (e) {
+          test.ok = false
+          test.error = String(e)
+        }
       }
-      return track(runTest(),fail)
+      return track(runTest(), fail)
     }
   }
   pm.test.skip = name => tests.push({name: String(name), skipped: true})
@@ -183,11 +263,20 @@ function sandbox(input, generate) {
   const ordered = [maps.local, maps.environment, maps.collection, maps.globals]
   pm.variables.get = key => ordered.find(m => m.has(key))?.get(key)
   pm.variables.has = key => ordered.some(m => m.has(key))
-  pm.variables.toObject = () => Object.fromEntries(ordered.slice().reverse().flatMap(m => [...m]))
-  pm.variables.replaceIn = text => String(text).replace(/{{\s*([^{}]+?)\s*}}/g, (m,k) =>
-    generate(k) ?? (pm.variables.has(k) ? pm.variables.get(k) : m))
+  pm.variables.toObject = () =>
+    Object.fromEntries(
+      ordered
+        .slice()
+        .reverse()
+        .flatMap(m => [...m])
+    )
+  pm.variables.replaceIn = text =>
+    String(text).replace(
+      /{{\s*([^{}]+?)\s*}}/g,
+      (m, k) => generate(k) ?? (pm.variables.has(k) ? pm.variables.get(k) : m)
+    )
   function asResponse(response) {
-    const { status: code, reason: status, ms, size, text } = response
+    const {status: code, reason: status, ms, size, text} = response
     const responseHeaders = headers(response.headers)
     const have = {
       status: value => chai.expect(typeof value === 'number' ? code : status).to.equal(value),
@@ -195,7 +284,10 @@ function sandbox(input, generate) {
         chai.expect(responseHeaders.has(key), key).to.equal(true)
         if (value !== undefined) chai.expect(responseHeaders.get(key)).to.equal(value)
       },
-      body(value) { if (value === undefined) chai.expect(text).not.to.be.empty; else chai.expect(text).to.equal(value) },
+      body(value) {
+        if (value === undefined) chai.expect(text).not.to.be.empty
+        else chai.expect(text).to.equal(value)
+      },
       jsonBody(path, value) {
         const data = JSON.parse(text)
         if (path !== undefined) chai.expect(data).to.have.nested.property(path)
@@ -204,51 +296,118 @@ function sandbox(input, generate) {
     }
     have.statusCode = have.status
     const be = {}
-    for (const [name, valid] of Object.entries({ ok: code === 200, success: code >= 200 && code < 300,
-      accepted:code===202,created:code===201,noContent:code===204,badRequest:code===400,
-      unauthorized:code===401,forbidden:code===403,notFound:code===404,redirection:code>=300 && code<400,
-      error:code>=400 && code<600,
-      clientError: code >= 400 && code < 500, serverError: code >= 500, json: responseHeaders.get('Content-Type')?.includes('json') })) {
-      Object.defineProperty(be, name, { get() { chai.expect(!!valid, name).to.equal(true); return true } })
+    for (const [name, valid] of Object.entries({
+      ok: code === 200,
+      success: code >= 200 && code < 300,
+      accepted: code === 202,
+      created: code === 201,
+      noContent: code === 204,
+      badRequest: code === 400,
+      unauthorized: code === 401,
+      forbidden: code === 403,
+      notFound: code === 404,
+      redirection: code >= 300 && code < 400,
+      error: code >= 400 && code < 600,
+      clientError: code >= 400 && code < 500,
+      serverError: code >= 500,
+      json: responseHeaders.get('Content-Type')?.includes('json')
+    })) {
+      Object.defineProperty(be, name, {
+        get() {
+          chai.expect(!!valid, name).to.equal(true)
+          return true
+        }
+      })
     }
-    return { code, status, responseTime: ms, responseSize: size, headers: responseHeaders,
-      json: () => JSON.parse(text), text: () => text, to: { have, be } }
+    return {
+      code,
+      status,
+      responseTime: ms,
+      responseSize: size,
+      headers: responseHeaders,
+      json: () => JSON.parse(text),
+      text: () => text,
+      to: {have, be}
+    }
   }
   if (response) pm.response = asResponse(response)
-  const postman = {setNextRequest:execution.setNextRequest,
-    setEnvironmentVariable:pm.environment.set, getEnvironmentVariable:pm.environment.get,
-    unsetEnvironmentVariable:pm.environment.unset, clearEnvironmentVariables:()=>pm.environment.clear(),
-    setGlobalVariable:pm.globals.set, getGlobalVariable:pm.globals.get,
-    unsetGlobalVariable:pm.globals.unset, clearGlobalVariables:()=>pm.globals.clear()}
+  const postman = {
+    setNextRequest: execution.setNextRequest,
+    setEnvironmentVariable: pm.environment.set,
+    getEnvironmentVariable: pm.environment.get,
+    unsetEnvironmentVariable: pm.environment.unset,
+    clearEnvironmentVariables: () => pm.environment.clear(),
+    setGlobalVariable: pm.globals.set,
+    getGlobalVariable: pm.globals.get,
+    unsetGlobalVariable: pm.globals.unset,
+    clearGlobalVariables: () => pm.globals.clear()
+  }
   let result
   async function runPhase() {
     const AsyncFunction = (async () => {}).constructor
     for (const script of scripts) {
       try {
         const legacyTests = Object.create(null)
-        const run = new AsyncFunction('pm','console','responseBody','responseCode','setTimeout','clearTimeout','postman','responseTime','tests',
-          '"use strict";\n' + script.code)
-        await run(pm, console, response?.text, { code: response?.status, name: response?.reason }, setTimer,clearTimer,postman,response?.ms,legacyTests)
+        const run = new AsyncFunction(
+          'pm',
+          'console',
+          'responseBody',
+          'responseCode',
+          'setTimeout',
+          'clearTimeout',
+          'postman',
+          'responseTime',
+          'tests',
+          '"use strict";\n' + script.code
+        )
+        await run(
+          pm,
+          console,
+          response?.text,
+          {code: response?.status, name: response?.reason},
+          setTimer,
+          clearTimer,
+          postman,
+          response?.ms,
+          legacyTests
+        )
         // Un callback puede lanzar otra petición o registrar una nueva prueba.
         while (pending.size && !failure) await Promise.race(pending)
         if (failure) throw failure
-        for (const [name,value] of Object.entries(legacyTests)) {
-          tests.push({name,ok:!!value,...(!value?{error:'La expresión devolvió un valor falso.'}:{})})
+        for (const [name, value] of Object.entries(legacyTests)) {
+          tests.push({name, ok: !!value, ...(!value ? {error: 'La expresión devolvió un valor falso.'} : {})})
         }
       } catch (e) {
         if (skipped) break
-        return { error:script.label + ' · ' + String(e) }
+        return {error: script.label + ' · ' + String(e)}
       }
       if (skipped) break
     }
-    return { tests, logs, changes, headers: request.headers, body: body.raw,
-      query:JSON.stringify(query)===initialQuery ? undefined : query.map(p=>({...p,raw:rawPair(p)})),
-      pathVars, encoded:request.encoded, graphql:request.graphql, skipped, nextRequest }
+    return {
+      tests,
+      logs,
+      changes,
+      headers: request.headers,
+      body: body.raw,
+      query: JSON.stringify(query) === initialQuery ? undefined : query.map(p => ({...p, raw: rawPair(p)})),
+      pathVars,
+      encoded: request.encoded,
+      graphql: request.graphql,
+      skipped,
+      nextRequest
+    }
   }
-  runPhase().then(value => { result = value }, e => { result = { error:String(e) } })
+  runPhase().then(
+    value => {
+      result = value
+    },
+    e => {
+      result = {error: String(e)}
+    }
+  )
   return function exchange(message) {
-    if (!message) return JSON.stringify({ result, actions:actions.splice(0) })
-    const { id,value,error } = JSON.parse(message)
+    if (!message) return JSON.stringify({result, actions: actions.splice(0)})
+    const {id, value, error} = JSON.parse(message)
     const job = callbacks.get(id)
     callbacks.delete(id)
     if (!job) return
@@ -291,10 +450,12 @@ vm.runtime.setInterruptHandler(() => Date.now() >= deadline)
 const controller = new AbortController()
 const pending = new Map()
 const timers = new Map()
-let requests = 0, scheduled = 0, bytes = 0
+let requests = 0,
+  scheduled = 0,
+  bytes = 0
 
 function dispatch(action) {
-  const { kind, id, value } = action
+  const {kind, id, value} = action
   if (kind === 'cancel') {
     if (timers.has(id)) {
       clearTimeout(timers.get(id))
@@ -306,10 +467,13 @@ function dispatch(action) {
   if (!Number.isSafeInteger(id) || pending.has(id)) throw new Error('Acción de script inválida.')
   if (kind === 'timer') {
     if (++scheduled > 64) throw new Error('Máximo de 64 temporizadores por fase.')
-    pending.set(id,new Promise(resolve => {
-      const timer = setTimeout(() => resolve({id,value:true}), Math.min(120000,Math.max(0,Number(value) || 0)))
-      timers.set(id,timer)
-    }))
+    pending.set(
+      id,
+      new Promise(resolve => {
+        const timer = setTimeout(() => resolve({id, value: true}), Math.min(120000, Math.max(0, Number(value) || 0)))
+        timers.set(id, timer)
+      })
+    )
     return
   }
   if (kind !== 'http') throw new Error('Operación de script desconocida.')
@@ -317,10 +481,10 @@ function dispatch(action) {
   const call = scriptRequest(value, workerData.timeout, controller.signal).then(
     response => {
       bytes += response.size
-      if (bytes > 8 * 1024 * 1024) return {id,error:'Las respuestas del script superan 8 MiB en total.'}
-      return {id,value:response}
+      if (bytes > 8 * 1024 * 1024) return {id, error: 'Las respuestas del script superan 8 MiB en total.'}
+      return {id, value: response}
     },
-    e => ({ id, error:String(e.message || e) })
+    e => ({id, error: String(e.message || e)})
   )
   pending.set(id, call)
 }
@@ -340,11 +504,11 @@ function drainJobs() {
 async function drive(exchange) {
   while (true) {
     drainJobs()
-    const next = vm.unwrapResult(vm.callFunction(exchange,vm.undefined))
+    const next = vm.unwrapResult(vm.callFunction(exchange, vm.undefined))
     const json = vm.getString(next)
     next.dispose()
     if (json.length > 4 * 1024 * 1024) throw new Error('Mensaje de script demasiado grande.')
-    const { result,actions } = JSON.parse(json)
+    const {result, actions} = JSON.parse(json)
     if (result) {
       if (json.length > 2 * 1024 * 1024) throw new Error('Resultado de script demasiado grande.')
       return result
@@ -357,18 +521,34 @@ async function drive(exchange) {
     pending.delete(event.id)
     timers.delete(event.id)
     const message = vm.newString(JSON.stringify(event))
-    try { vm.unwrapResult(vm.callFunction(exchange,vm.undefined,message)).dispose() }
-    finally { message.dispose() }
+    try {
+      vm.unwrapResult(vm.callFunction(exchange, vm.undefined, message)).dispose()
+    } finally {
+      message.dispose()
+    }
   }
 }
 
 let exchange
 try {
   const source = await readFile(new URL(import.meta.resolve('chai')), 'utf8')
-  const chai = vm.unwrapResult(vm.evalCode(chaiEvents + source, 'chai.mjs', {type:'module'}))
-  try { vm.setProp(vm.global, 'chai', chai) }
-  finally { chai.dispose() }
-  exchange = vm.unwrapResult(vm.evalCode('(' + sandbox.toString() + ')(JSON.parse(' + JSON.stringify(JSON.stringify(workerData)) + '),'+dynamicValue.toString()+')'))
+  const chai = vm.unwrapResult(vm.evalCode(chaiEvents + source, 'chai.mjs', {type: 'module'}))
+  try {
+    vm.setProp(vm.global, 'chai', chai)
+  } finally {
+    chai.dispose()
+  }
+  exchange = vm.unwrapResult(
+    vm.evalCode(
+      '(' +
+        sandbox.toString() +
+        ')(JSON.parse(' +
+        JSON.stringify(JSON.stringify(workerData)) +
+        '),' +
+        dynamicValue.toString() +
+        ')'
+    )
+  )
   parentPort.postMessage(await drive(exchange))
 } catch (e) {
   parentPort.postMessage({error: Date.now() >= deadline ? 'Se agotó el tiempo del script.' : e.message})

@@ -6,32 +6,63 @@ import {mockServer} from './mock.js'
 import {openApi} from './openapi.js'
 import {shareFlow} from './flow-share.js'
 import {checkUpdates} from './updates.js'
-import { randomBytes } from 'node:crypto'
-import { readFile } from 'node:fs/promises'
-import { pathToFileURL } from 'node:url'
-import { spawn } from 'node:child_process'
-import { createDemo } from './demo.js'
-import { runScripts } from './scripts.js'
-import { schedulerFor, readFlowCommand } from './scheduler.js'
-import { extensionManager, packagePath } from './vscode.js'
-import { readBody, send } from './http.js'
-export { send } from './http.js'
+import {randomBytes} from 'node:crypto'
+import {readFile} from 'node:fs/promises'
+import {pathToFileURL} from 'node:url'
+import {spawn} from 'node:child_process'
+import {createDemo} from './demo.js'
+import {runScripts} from './scripts.js'
+import {schedulerFor, readFlowCommand} from './scheduler.js'
+import {extensionManager, packagePath} from './vscode.js'
+import {readBody, send} from './http.js'
+export {send} from './http.js'
 
 const MiB = 1024 * 1024
-const assets = new Map(Object.entries({
-  'testing.js':'text/javascript','testing.css':'text/css','load-plan.js':'text/javascript','generate-tests.js':'text/javascript',
-  'agents.js':'text/javascript','discovery.js':'text/javascript','context.js':'text/javascript','agents.css':'text/css',
-   'tools.js':'text/javascript','tools.css':'text/css','diff.js':'text/javascript',
-  'index.html': 'text/html', 'app.js': 'text/javascript', 'model.js': 'text/javascript',
-  'icons.js': 'text/javascript', 'style.css': 'text/css', 'icon.png': 'image/png',
-  'transport.js': 'text/javascript', 'runner.js': 'text/javascript',
-  'flow-guides.js':'text/javascript', 'flows.js':'text/javascript', 'flows.css':'text/css', 'flow-vars.js':'text/javascript', 'flow-json.js':'text/javascript', 'flow-view.js':'text/javascript', 'flow-edit.js':'text/javascript', 'curl-import.js':'text/javascript',
-  'retry-editor.js':'text/javascript', 'retry-bulk.js':'text/javascript'
-}))
+const assets = new Map(
+  Object.entries({
+    'testing.js': 'text/javascript',
+    'testing.css': 'text/css',
+    'load-plan.js': 'text/javascript',
+    'generate-tests.js': 'text/javascript',
+    'agents.js': 'text/javascript',
+    'discovery.js': 'text/javascript',
+    'context.js': 'text/javascript',
+    'agents.css': 'text/css',
+    'tools.js': 'text/javascript',
+    'tools.css': 'text/css',
+    'diff.js': 'text/javascript',
+    'index.html': 'text/html',
+    'app.js': 'text/javascript',
+    'model.js': 'text/javascript',
+    'icons.js': 'text/javascript',
+    'style.css': 'text/css',
+    'icon.png': 'image/png',
+    'transport.js': 'text/javascript',
+    'runner.js': 'text/javascript',
+    'flow-guides.js': 'text/javascript',
+    'flows.js': 'text/javascript',
+    'flows.css': 'text/css',
+    'flow-vars.js': 'text/javascript',
+    'flow-json.js': 'text/javascript',
+    'flow-view.js': 'text/javascript',
+    'flow-edit.js': 'text/javascript',
+    'curl-import.js': 'text/javascript',
+    'retry-editor.js': 'text/javascript',
+    'retry-bulk.js': 'text/javascript'
+  })
+)
 
-export function createServer({ embedKey, agentHome, workflowOptions, vault, syncVSCode=false, extensions=extensionManager() } = {}) {
-  const debug=debuggerSession(), mock=mockServer()
-  const handleLoad=loadEndpoint()
+export function createServer({
+  embedKey,
+  agentHome,
+  workflowOptions,
+  vault,
+  syncVSCode = false,
+  extensions = extensionManager()
+} = {}) {
+  const debug = debuggerSession(),
+    mock = mockServer()
+  const handleLoad = loadEndpoint()
   let extensionUpdate
   const token = randomBytes(32).toString('hex')
   const demo = createDemo()
@@ -42,124 +73,166 @@ export function createServer({ embedKey, agentHome, workflowOptions, vault, sync
     res.setHeader('X-Content-Type-Options', 'nosniff')
     res.setHeader('Referrer-Policy', 'no-referrer')
     res.setHeader('Cross-Origin-Resource-Policy', 'same-origin')
-    res.setHeader('Content-Security-Policy', "default-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'none'")
+    res.setHeader(
+      'Content-Security-Policy',
+      "default-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"
+    )
     const reply = (status, value) => {
-      res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' })
+      res.writeHead(status, {'Content-Type': 'application/json; charset=utf-8'})
       res.end(JSON.stringify(value))
     }
     try {
       if (req.headers.host !== origin.slice(7) || (req.headers.origin && req.headers.origin !== origin)) {
-        return reply(403, { error: 'Origen inválido' })
+        return reply(403, {error: 'Origen inválido'})
       }
       const url = new URL(req.url, origin)
-      if (['/load','/agents','/mock','/debug','/openapi','/send','/scripts','/install-vscode','/vscode-status','/flows','/updates'].includes(url.pathname) && req.method === 'POST') {
+      if (
+        [
+          '/load',
+          '/agents',
+          '/mock',
+          '/debug',
+          '/openapi',
+          '/send',
+          '/scripts',
+          '/install-vscode',
+          '/vscode-status',
+          '/flows',
+          '/updates'
+        ].includes(url.pathname) &&
+        req.method === 'POST'
+      ) {
         const binary = url.pathname === '/send' && req.headers['content-type'] === 'application/octet-stream'
-        if (req.headers.origin !== origin || req.headers['x-cuyman'] !== token || (!binary && req.headers['content-type'] !== 'application/json')) {
-          return reply(403, { error: 'Sesión inválida. Recarga CuyMan.' })
+        if (
+          req.headers.origin !== origin ||
+          req.headers['x-cuyman'] !== token ||
+          (!binary && req.headers['content-type'] !== 'application/json')
+        ) {
+          return reply(403, {error: 'Sesión inválida. Recarga CuyMan.'})
         }
-        if (url.pathname==='/load') {
-          if (req.headers['sec-fetch-site']!=='same-origin') return reply(403,{error:'Abre la prueba desde CuyMan.'})
-          const command=JSON.parse(await readBody(req,2*MiB))
-          return await handleLoad(command,res)
+        if (url.pathname === '/load') {
+          if (req.headers['sec-fetch-site'] !== 'same-origin')
+            return reply(403, {error: 'Abre la prueba desde CuyMan.'})
+          const command = JSON.parse(await readBody(req, 2 * MiB))
+          return await handleLoad(command, res)
         }
-        if (url.pathname==='/agents') {
-          if (req.headers['sec-fetch-site']!=='same-origin') return reply(403,{error:'Abre Agentes desde CuyMan.'})
-          const cmd=JSON.parse(await readBody(req,8192))
-          return reply(200,await agentTools(cmd,agentHome))
+        if (url.pathname === '/agents') {
+          if (req.headers['sec-fetch-site'] !== 'same-origin') return reply(403, {error: 'Abre Agentes desde CuyMan.'})
+          const cmd = JSON.parse(await readBody(req, 8192))
+          return reply(200, await agentTools(cmd, agentHome))
         }
-        if (url.pathname==='/openapi') {
-          const {text}=JSON.parse(await readBody(req,12*MiB))
-          if (typeof text!=='string'||Buffer.byteLength(text)>5*MiB) throw Error('El documento supera 5 MiB.')
-          return reply(200,openApi(text))
+        if (url.pathname === '/openapi') {
+          const {text} = JSON.parse(await readBody(req, 12 * MiB))
+          if (typeof text !== 'string' || Buffer.byteLength(text) > 5 * MiB) throw Error('El documento supera 5 MiB.')
+          return reply(200, openApi(text))
         }
-        if (url.pathname==='/debug'||url.pathname==='/mock') {
-          if (req.headers['sec-fetch-site']!=='same-origin') return reply(403,{error:'Abre CuyMan para usar esta herramienta.'})
-          const cmd=JSON.parse(await readBody(req,5*MiB))
-          return reply(200,url.pathname==='/debug'?debug.handle(cmd):await mock.handle(cmd))
+        if (url.pathname === '/debug' || url.pathname === '/mock') {
+          if (req.headers['sec-fetch-site'] !== 'same-origin')
+            return reply(403, {error: 'Abre CuyMan para usar esta herramienta.'})
+          const cmd = JSON.parse(await readBody(req, 5 * MiB))
+          return reply(200, url.pathname === '/debug' ? debug.handle(cmd) : await mock.handle(cmd))
         }
-        if (url.pathname === '/updates') return reply(200,await checkUpdates())
+        if (url.pathname === '/updates') return reply(200, await checkUpdates())
         if (url.pathname === '/flows') {
-          if (req.headers['sec-fetch-site'] !== 'same-origin') return reply(403,{error:'Abre Flujos desde CuyMan.'})
+          if (req.headers['sec-fetch-site'] !== 'same-origin') return reply(403, {error: 'Abre Flujos desde CuyMan.'})
           const command = await readFlowCommand(req)
-          if (['exportFlow','importFlow'].includes(command.action)) return reply(200,shareFlow(command))
-          return reply(200,await scheduler.handle(command))
+          if (['exportFlow', 'importFlow'].includes(command.action)) return reply(200, shareFlow(command))
+          return reply(200, await scheduler.handle(command))
         }
         if (url.pathname === '/vscode-status') {
-          if (!extensionUpdate) return reply(200,{state:'inactive'})
-          const result=await extensionUpdate
-          extensionUpdate=undefined
-          return reply(200,result)
+          if (!extensionUpdate) return reply(200, {state: 'inactive'})
+          const result = await extensionUpdate
+          extensionUpdate = undefined
+          return reply(200, result)
         }
         if (url.pathname === '/install-vscode') {
-          if (embedKey) return reply(403, { error: 'Ya estás en VS Code.' })
+          if (embedKey) return reply(403, {error: 'Ya estás en VS Code.'})
           return reply(200, await extensions.install())
         }
         const script = url.pathname === '/scripts'
         const buffer = await readBody(req, (binary ? 28 : script ? 16 : 2) * MiB)
         const length = binary ? Number(req.headers['x-cuyman-metadata']) : buffer.length
         if (binary && (!Number.isInteger(length) || length < 1 || length > 2 * MiB || length >= buffer.length)) {
-          return reply(400, { error: 'Formulario incompleto.' })
+          return reply(400, {error: 'Formulario incompleto.'})
         }
-        const input = JSON.parse(buffer.toString('utf8',0,length))
+        const input = JSON.parse(buffer.toString('utf8', 0, length))
         if (binary) input.body = buffer.subarray(length)
         const controller = new AbortController()
         res.on('close', () => controller.abort())
         if (script) return reply(200, await runScripts(input, controller.signal))
-        if (input.vault && vault) return reply(200,await vault.authorizedSend(input,controller.signal))
+        if (input.vault && vault) return reply(200, await vault.authorizedSend(input, controller.signal))
         return reply(200, await send(input, controller.signal))
       }
       if (url.pathname.startsWith('/api/')) {
         if (url.pathname === '/api/eco' && /^multipart\/form-data;/i.test(req.headers['content-type'])) {
-          const data = await new Response(await readBody(req, 28 * MiB), { headers: { 'content-type': req.headers['content-type'] } }).formData()
-          const campos = [], archivos = []
+          const data = await new Response(await readBody(req, 28 * MiB), {
+            headers: {'content-type': req.headers['content-type']}
+          }).formData()
+          const campos = [],
+            archivos = []
           for (const [clave, v] of data) {
-            if (typeof v === 'string') campos.push({ clave, valor:v })
-            else archivos.push({ clave, nombre:v.name, bytes:v.size, tipo:v.type })
+            if (typeof v === 'string') campos.push({clave, valor: v})
+            else archivos.push({clave, nombre: v.name, bytes: v.size, tipo: v.type})
           }
-          return reply(200, { metodo:req.method, campos, archivos, cabeceras:req.headers })
+          return reply(200, {metodo: req.method, campos, archivos, cabeceras: req.headers})
         }
         return demo(req, url, (await readBody(req, 2 * MiB)).toString(), reply)
       }
       if (!embedKey && url.pathname === '/CuyMan.vsix' && req.method === 'GET') {
         const vsix = await readFile(packagePath)
-        res.writeHead(200, { 'Content-Type':'application/octet-stream', 'Content-Disposition':'attachment; filename="CuyMan.vsix"' })
+        res.writeHead(200, {
+          'Content-Type': 'application/octet-stream',
+          'Content-Disposition': 'attachment; filename="CuyMan.vsix"'
+        })
         return res.end(vsix)
       }
       if (embedKey && url.pathname === '/' && url.searchParams.get('editor') === embedKey) {
-        res.setHeader('Content-Security-Policy', "default-src 'self'; frame-ancestors vscode-webview: vscode-file:; object-src 'none'; base-uri 'none'; form-action 'none'")
-        res.setHeader('Cross-Origin-Resource-Policy','cross-origin')
+        res.setHeader(
+          'Content-Security-Policy',
+          "default-src 'self'; frame-ancestors vscode-webview: vscode-file:; object-src 'none'; base-uri 'none'; form-action 'none'"
+        )
+        res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin')
       }
       const file = url.pathname === '/' ? 'index.html' : url.pathname.slice(1)
-      if (req.method !== 'GET' || !assets.has(file)) return reply(404, { error: 'Ruta desconocida' })
+      if (req.method !== 'GET' || !assets.has(file)) return reply(404, {error: 'Ruta desconocida'})
       let content = await readFile(new URL('./public/' + file, import.meta.url), file.endsWith('.png') ? null : 'utf8')
       if (file === 'index.html') content = content.replace('__TOKEN__', token)
-      res.writeHead(200, { 'Content-Type': assets.get(file) + (file.endsWith('.png') ? '' : '; charset=utf-8') })
+      res.writeHead(200, {'Content-Type': assets.get(file) + (file.endsWith('.png') ? '' : '; charset=utf-8')})
       res.end(content)
     } catch (error) {
-      if (!res.destroyed) reply(400, { error: error.message })
+      if (!res.destroyed) reply(400, {error: error.message})
     }
   })
-  server.on('listening',()=>{
-    scheduler = schedulerFor(server.address().port,workflowOptions)
+  server.on('listening', () => {
+    scheduler = schedulerFor(server.address().port, workflowOptions)
     if (syncVSCode && !embedKey) {
-      extensionUpdate=extensions.sync().catch(()=>({state:'failed'}))
+      extensionUpdate = extensions.sync().catch(() => ({state: 'failed'}))
     }
   })
-  server.stopFlows = () => { debug.stop(); mock.close(); scheduler?.close() }
-  server.on('close',server.stopFlows)
+  server.stopFlows = () => {
+    debug.stop()
+    mock.close()
+    scheduler?.close()
+  }
+  server.on('close', server.stopFlows)
   return server
 }
 
 export function startServer(port = Number(process.env.CUYMAN_PORT || 4177), open = false) {
   if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error('Puerto inválido.')
   const server = createServer()
-  for (const signal of ['SIGINT','SIGTERM']) process.once(signal,()=>{
-    server.stopFlows()
-    server.close()
-    server.closeAllConnections()
-  })
+  for (const signal of ['SIGINT', 'SIGTERM'])
+    process.once(signal, () => {
+      server.stopFlows()
+      server.close()
+      server.closeAllConnections()
+    })
   server.on('error', e => {
-    console.error(e.code === 'EADDRINUSE' ? 'Puerto ocupado. Si CuyMan ya está abierto, usa su ventana de Terminal. Puedes elegir otro puerto con CUYMAN_PORT.' : e.message)
+    console.error(
+      e.code === 'EADDRINUSE'
+        ? 'Puerto ocupado. Si CuyMan ya está abierto, usa su ventana de Terminal. Puedes elegir otro puerto con CUYMAN_PORT.'
+        : e.message
+    )
     process.exitCode = 1
   })
   server.listen(port, '127.0.0.1', () => {

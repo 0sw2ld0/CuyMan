@@ -1,378 +1,1698 @@
-.workspace { display:flex; gap:2px; padding-left:13px }
-.workspace .chosen { color:var(--purple); background:var(--tint) }
-#flowActivity { overflow:hidden; max-width:48vw; margin-left:16px; text-overflow:ellipsis; display:block }
-.wfDetails {display:grid;grid-template-columns:auto 1fr;gap:5px 18px;font-size:13px;overflow-wrap:anywhere}
-.wfDetails span {color:var(--muted)}
-.wfDetails b {font-weight:500}
-#flows { display:flex; flex-direction:column; flex:1; min-height:0 }
-.wfBar,.wfTools,.wfHandle,.wfEditTitle,.wfHistory>div:first-child,.wfUrl,.wfRoutes { display:flex; align-items:center; gap:9px }
-.wfBar { min-height:62px; padding:10px 20px; border-bottom:1px solid var(--line) }
-.wfBar .divider { margin:0 3px }
-.wfBar #wfName { width:210px; font-size:16px; font-weight:600 }
-#wfDirty { color:var(--purple) }
-#wfInfo { padding:8px 20px; color:var(--mid); font-size:12px; border-bottom:1px solid var(--line) }
-.wfMain { flex:1; min-height:0; display:flex }
-.wfPane { flex:1; display:flex; flex-direction:column; min-width:0 }
-.wfTools { background:var(--side); padding:8px 16px }
-.wfTools button { padding-block:5px }
-#wfHint { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; margin-left:6px; font-size:12px; color:var(--muted) }
-#wfScroll { min-height:0; position:relative; flex:1; overflow:clip; overscroll-behavior:none; touch-action:none; user-select:none; cursor:grab; background:radial-gradient(circle,var(--border) 1.1px,transparent 1.2px) 0 0/19px 19px var(--side) }
-#wfCanvas { position:absolute; inset:0 }
-#wfScroll,#wfScroll * { -webkit-user-select:none; user-select:none }
-#wfCanvas .wfNode { top:0; left:0; transform-origin:0 0 }
-#wfLines { position:absolute; inset:0; pointer-events:none }
-#wfLines>path { stroke:currentColor; fill:none; stroke-width:calc(2px * var(--wfZoom)) }
-#wfLines marker path { fill:currentColor }
-#flows .success { color:var(--green) }
-#flows .slow { color:var(--gold) }
-#flows .error { color:var(--red) }
-#flows .start { color:var(--blue) }
-.wfNode { position:absolute; width:226px; border:1px solid var(--border); background:var(--bg); border-radius:12px; padding:12px 0 7px; cursor:grab; user-select:none; touch-action:none; box-shadow:0 4px 12px #24233d0a }
-.wfNode.selected { border-color:var(--accent); box-shadow:0 0 0 3px var(--tint) }
-.wfNode:active { cursor:grabbing }
-.wfNode>strong { display:block; margin:6px 13px 7px; font-size:14px; line-height:24px }
-.wfHandle { margin:0 13px; font-size:12px; height:22px; color:var(--mid) }
-.wfKind { display:flex; gap:6px; align-items:center; color:var(--purple); font-weight:650 }
-.wfKind.bash { color:var(--mid) }
-.wfTiming { font:500 11px var(--mono) }
-.wfNode[data-state=success] .wfTiming { color:var(--green) }
-.wfNode[data-state=slow] .wfTiming { color:var(--gold) }
-.wfNode[data-state=error] .wfTiming { color:var(--red) }
-.wfPort { border-radius:0; display:flex; justify-content:space-between; position:relative; border-top:1px solid var(--line); padding:0 15px 0 13px; height:28px; width:100%; font-size:12px }
-.wfPort span { font-weight:400; color:var(--muted) }
-.wfPort i { position:absolute; right:-6px; width:10px; height:10px; border-radius:50%; background:currentColor; box-shadow:0 0 0 2px var(--bg) }
-#wfEdit { width:clamp(310px,27vw,378px); padding:14px 19px; overflow:auto; border-left:1px solid var(--line); font-size:13px }
-.wfEditTitle { height:30px; font-size:15px }
-#wfEdit label { display:grid; font-weight:550; font-size:12px; gap:6px; margin-top:13px; min-width:0 }
-#flows input:not([type=checkbox]):not(#wfName),#flows select { border:1px solid var(--border); border-radius:6px; background:var(--bg); color:var(--ink); font-size:13px; font-weight:400; padding:8px 10px; max-width:100%; text-overflow:ellipsis }
-#flows input:focus:not([type=checkbox]) { outline:1px solid var(--purple) }
-#wfEdit textarea { margin:0; min-height:75px; font-size:12px; font-weight:400 }
-#wfEdit textarea[data-prop=command] { min-height:117px }
-#wfEdit p { margin-top:10px; font-size:12px; line-height:1.55; color:var(--muted); overflow-wrap:anywhere }
-#wfEdit details { padding:12px 0; border-bottom:1px solid var(--line) }
-#wfEdit .wfCheck,.content .wfCheck { display:flex; align-items:center; gap:6px }
-.wfCheck input { accent-color:var(--accent); width:15px; height:15px; margin:0 2px 0 0 }
-.wfPreview { white-space:pre-wrap; background:var(--side); border-radius:8px; margin-top:8px; padding:12px; font:12px/1.6 var(--mono); overflow-wrap:anywhere }
-.wfUrl { margin-top:12px }
-.wfUrl input, .wfRoutes label { flex:1 }
-#wfPick { width:180px }
-.wfHistory { border-top:1px solid var(--border); height:clamp(145px,24vh,262px); display:flex; flex-direction:column }
-.wfHistory>div:first-child { padding:11px 20px; border-bottom:1px solid var(--line); font-size:13px }
-.wfHistory>div:first-child span { color:var(--muted); font-size:12px }
-#wfEvents { overflow:auto; padding:0 12px; flex:1 }
-#wfEvents button { width:100%; min-width:700px; display:grid; grid-template-columns:196px 65px 1fr 80px 90px 125px 20px; text-align:left; font-size:12px; color:var(--mid); font-weight:400; border-bottom:1px solid var(--line); border-radius:0; padding:9px }
-#wfEvents b { color:var(--ink); font-weight:500 }
-@media(max-width:1030px) {
-  #wfHint:not(.linking),.wfBar .divider {display:none}
-  .wfBar {padding:9px;gap:5px}
-  .wfBar #wfName {width:140px}
-  #wfPick {width:125px}
-  header button span {display:none}
+.workspace {
+  display: flex;
+  gap: 2px;
+  padding-left: 13px;
 }
-@media(max-width:780px) {
-  #flows {overflow:auto; display:block}
-  .wfMain {flex-direction:column}
-  .wfPane {min-height:400px;max-height:440px}
-  #wfEdit {width:100%;border:0;max-height:460px}
-  .wfBar {flex-wrap:wrap}
-  .wfHistory {height:220px}
-  .wfHistory>div:first-child span,.workspace svg, .workspace #showHttp svg {display:none}
-  .workspace {padding:0;border:0}
-  .workspace button {font-size:12px;padding:6px}
-  header .brand {font-size:0;gap:0}
-  #env {max-width:112px}
-  #flowActivity {max-width:25vw}
+.workspace .chosen {
+  color: var(--purple);
+  background: var(--tint);
 }
-@media(max-width:500px) {
-  header [data-act=vscode],header [data-act=theme] {display:none}
-  .flowMode header [data-act=theme] {display:inline-flex}
-  .flowMode header [data-act=import],.flowMode header [data-act=export] {display:none}
+#flowActivity {
+  overflow: hidden;
+  max-width: 48vw;
+  margin-left: 16px;
+  text-overflow: ellipsis;
+  display: block;
 }
-.wfNeeds { margin:0 13px; height:22px; color:var(--mid); font:11px/16px var(--mono) }
-#wfVars { background:var(--side); border:1px solid var(--line); border-radius:9px; padding:12px; margin-top:12px; font-size:12px }
-#wfVars p { margin:6px 0 0 }
-.wfInput { border-top:1px solid var(--line); margin-top:9px; padding-top:9px; display:grid; grid-template-columns:minmax(0,1fr); gap:6px }
-.wfInput>div { display:flex; justify-content:space-between; gap:8px }
-.wfInput code { color:var(--purple); overflow-wrap:anywhere }
-.wfInput small { color:var(--mid); overflow-wrap:anywhere; font-size:11px }
-#wfEdit .wfInput select,#wfEdit .wfInput input { width:100%; min-width:0 }
-.wfMissing { display:block; white-space:normal; text-align:left; font-size:12px; margin-top:8px; padding:5px 0; overflow-wrap:anywhere }
-.wfTestBar {display:flex;gap:8px;margin-top:9px}
-.wfTestBar button,.wfChoose {flex:1;padding:7px;font-size:12px;color:var(--purple)}
-.wfJson {color:var(--purple);border-radius:5px;padding:4px;background:var(--tint)}
-dialog:has(#jsonPicker) {width:min(900px,95vw)}
-.jsonMeta,.jsonTitle,.jsonRow,.jsonMapping>div {display:flex;align-items:center;gap:10px}
-.jsonMeta {color:var(--mid);font-size:12px;flex-wrap:wrap}
-.jsonMeta b {color:var(--ink);font-size:14px;overflow-wrap:anywhere}
-.jsonMeta strong {background:var(--tint);color:var(--purple);padding:3px 7px;border-radius:5px}
-#jsonPicker {display:grid;grid-template-columns:minmax(0,1.4fr) minmax(285px,1fr);border:1px solid var(--line);border-radius:9px;overflow:hidden}
-#jsonPicker section {min-width:0;display:flex;flex-direction:column;height:clamp(280px,54vh,520px)}
-.jsonTitle {padding:7px 14px;min-height:46px;font-size:13px;font-weight:600;border-bottom:1px solid var(--line)}
-#jsonFormat {color:var(--purple);font-size:12px;background:var(--tint)}
-#jsonText {padding:14px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font:12px/1.65 var(--mono)}
-.jsonTitle svg {color:var(--purple)}
-#jsonTree,#jsonLinks {padding:10px;overflow:auto;flex:1;overscroll-behavior:contain}
-#jsonTree,.jsonMapping code,.jsonChip {font:12px/1.65 var(--mono);overflow-wrap:anywhere}
-.jsonRow {gap:2px;min-width:200px}
-.jsonRow>button,.jsonRow>i {width:20px;flex:none;padding:4px}
-.jsonRow button[aria-expanded=true] svg {transform:rotate(90deg)}
-.jsonChildren {margin-left:10px;padding-left:8px;border-left:1px solid var(--line)}
-.jsonRow label {display:flex;align-items:baseline;min-width:0;flex:1;cursor:pointer;gap:9px;font:inherit;padding:6px 8px;border-radius:6px}
-.jsonRow label:hover {background:var(--soft)}
-.jsonRow label:has(:checked) {background:var(--tint)}
-.jsonRow input[type=checkbox] {width:14px;flex:none;accent-color:var(--accent);margin:0;align-self:center}
-.jsonKey {color:var(--purple)}
-.jsonKey:after {content:":";color:var(--mid)}
-.jsonValue {color:var(--mid)}
-.jsonValue.string {color:var(--green)}
-.jsonValue.number {color:var(--blue)}
-.jsonValue.boolean {color:var(--gold)}
-.jsonDestination {border-left:1px solid var(--line);background:var(--side)}
-#jsonTarget {margin:12px 14px 0}
-#jsonPicker select,#jsonPicker input:not([type=checkbox]) {background:var(--bg);width:100%;text-overflow:ellipsis}
-#jsonPicker #jsonTarget {width:calc(100% - 28px)}
-#jsonLinks {padding:14px}
-.jsonChip {display:inline-block;background:var(--tint);color:var(--purple);border-radius:5px;padding:2px 6px;margin:10px 5px 8px 0}
-.jsonMapping {border:1px solid var(--line);border-radius:9px;background:var(--bg);padding:7px 12px 12px;margin-bottom:9px;display:grid;gap:6px;grid-template-columns:minmax(0,1fr)}
-.jsonMapping>div {justify-content:space-between;color:var(--purple)}
-.jsonMapping p,.content .jsonNote {font-size:12px}
-@media(max-width:700px) {
-  #jsonPicker {grid-template-columns:minmax(0,1fr)}
-  #jsonPicker section {height:30dvh}
-  .jsonDestination {border-left:none;border-top:1px solid var(--line)}
-  .jsonTitle {padding:7px 12px}
-  dialog:has(#jsonPicker) .content {padding:12px;gap:9px}
+.wfDetails {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 5px 18px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
 }
-.jsonRow .jsonRepeat {width:auto;color:var(--purple);background:var(--tint);font:550 11px/1.4 -apple-system,BlinkMacSystemFont,sans-serif;padding:5px 8px;margin-left:auto}
-.jsonRow .jsonRepeat[aria-pressed=true] {background:var(--accent);color:white}
-#jsonLoop,.wfLoop {margin:10px 14px 0;padding:10px 12px;background:var(--tint);color:var(--purple);border-radius:7px;font-size:12px;overflow-wrap:anywhere}
-#jsonLoop p {font-size:12px;margin-top:4px}
-.wfLoop {margin:9px 0}
-.wfLoop button {font-size:12px;margin-top:8px}
-#wfEdit .wfLoop label {margin-top:8px;color:var(--ink)}
-#wfEdit .wfLoop p {color:var(--mid)}
-@media(max-width:600px) {
-  .jsonRow:has(.jsonRepeat) {flex-wrap:wrap}
-  .jsonRow .jsonRepeat {margin:0 0 6px 23px}
+.wfDetails span {
+  color: var(--muted);
 }
-.loopControls {display:grid;gap:8px;color:var(--ink);margin-top:8px}
-.loopControls.parallel {grid-template-columns:minmax(0,1fr) minmax(86px,36%)}
-#wfEdit .loopControls label,#jsonLoop .loopControls label {margin:0;min-width:0;display:grid;gap:5px;font-size:12px}
-.loopControls input,.loopControls select {width:100%;height:35px}
-.loopControls input:invalid {outline:1px solid var(--red)}
-#jsonPicker .jsonDestination:has(#jsonLoop:not([hidden])) {overflow:auto}
-#jsonPicker .jsonDestination:has(#jsonLoop:not([hidden])) #jsonLinks {flex:1 0 auto;overflow:visible}
-#jsonPicker .jsonDestination>* {flex-shrink:0}
-.retryControls {grid-column:1/-1;display:grid;gap:6px 10px;grid-template-columns:1fr 1fr}
-.retryControls p {grid-column:1/-1}
-.retryControls input:disabled {opacity:.55;cursor:not-allowed}
-#jsonLoop .retryControls p,#wfEdit .retryControls p {font-size:11px;margin:0}
-#wfRetry {padding:5px 10px;background:var(--tint);color:var(--purple);font-size:12px}
-#flows .retrying {color:var(--gold)}
-@media(max-width:520px){.wfHistory>div:first-child {flex-wrap:wrap;gap:4px;padding:6px 12px}}
-dialog:has(#retryEditor) {width:min(900px,95vw)}
-#wfBatchInfo {font-size:12px;color:var(--mid);display:flex;flex-wrap:wrap;align-items:center;gap:8px}
-#wfBatchInfo span {margin-left:auto}
-#wfBatchInfo code {overflow-wrap:anywhere;color:var(--purple);background:var(--tint);padding:3px 7px;border-radius:5px;max-height:65px;overflow:auto}
-#retryEditor {border:1px solid var(--line);border-radius:10px;display:grid;grid-template-columns:240px minmax(0,1fr);overflow:hidden;height:clamp(380px,55vh,512px)}
-.retryList {background:var(--side);border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
-.retryList>label,#retryRows>div {display:flex;align-items:center;gap:10px;padding:0 13px;border-bottom:1px solid var(--line)}
-.retryList>label {min-height:45px;cursor:pointer;font-size:12px}
-#retryEditor input[type=checkbox] {width:15px;height:15px;flex:none;accent-color:var(--accent);margin:0}
-#retryRows {overflow:auto;overscroll-behavior:contain}
-#retryRows .active {background:var(--tint);box-shadow:inset 3px 0 var(--accent)}
-#retryRows button {flex:1;justify-content:space-between;flex-wrap:wrap;padding:12px 0;gap:6px;text-align:left}
-#retryRows .active button {color:var(--purple);font-weight:600}
-#retryRows small {background:transparent;color:var(--purple);padding:0;flex-basis:100%}
-#retryCount,.retryTitle span {margin-left:auto;font-size:12px;color:var(--mid)}
-#retryRows b,.retryTitle b {font:600 12px var(--mono);color:var(--red)}
-#retryEditor .invalid,.content .retryReason {color:var(--red)}
-#retryDetail {min-width:0;overflow:auto;padding:16px;display:flex;flex-direction:column;gap:10px;font-size:13px}
-.retryTitle,.retryTools,#retryDetail nav {display:flex;gap:10px;align-items:center;flex-wrap:wrap}
-.retryTitle strong {font-size:15px}
-#retryDetail nav {gap:2px;border-bottom:1px solid var(--line)}
-#retryDetail nav button {font-size:12px;border-radius:5px 5px 0 0;padding:8px}
-#retryDetail nav [aria-pressed=true] {color:var(--purple);box-shadow:inset 0 -2px var(--purple)}
-.retryInput {display:flex;flex:1;flex-direction:column;gap:7px}
-#retryJson,#retryRead {flex:1;background:var(--side);margin:0;resize:none;min-height:150px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.6 var(--mono);padding:12px;border-radius:8px}
-.retryTools span {font-size:12px;color:var(--mid);margin-right:auto}
-.retryTools button {font-size:12px;padding:4px;color:var(--purple)}
-.content #retryHint,.retryInput p {font-size:12px}
-@media(max-width:700px) {
-  #retryEditor {height:auto;grid-template-columns:minmax(0,1fr)}
-  .retryList {max-height:170px;border-right:0}
-  #retryDetail {min-height:350px}
-  #retryJson,#retryRead {max-height:240px}
+.wfDetails b {
+  font-weight: 500;
+}
+#flows {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+.wfBar,
+.wfTools,
+.wfHandle,
+.wfEditTitle,
+.wfHistory > div:first-child,
+.wfUrl,
+.wfRoutes {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.wfBar {
+  min-height: 62px;
+  padding: 10px 20px;
+  border-bottom: 1px solid var(--line);
+}
+.wfBar .divider {
+  margin: 0 3px;
+}
+.wfBar #wfName {
+  width: 210px;
+  font-size: 16px;
+  font-weight: 600;
+}
+#wfDirty {
+  color: var(--purple);
+}
+#wfInfo {
+  padding: 8px 20px;
+  color: var(--mid);
+  font-size: 12px;
+  border-bottom: 1px solid var(--line);
+}
+.wfMain {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+.wfPane {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.wfTools {
+  background: var(--side);
+  padding: 8px 16px;
+}
+.wfTools button {
+  padding-block: 5px;
+}
+#wfHint {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  margin-left: 6px;
+  font-size: 12px;
+  color: var(--muted);
+}
+#wfScroll {
+  min-height: 0;
+  position: relative;
+  flex: 1;
+  overflow: clip;
+  overscroll-behavior: none;
+  touch-action: none;
+  user-select: none;
+  cursor: grab;
+  background: radial-gradient(circle, var(--border) 1.1px, transparent 1.2px) 0 0/19px 19px var(--side);
+}
+#wfCanvas {
+  position: absolute;
+  inset: 0;
+}
+#wfScroll,
+#wfScroll * {
+  -webkit-user-select: none;
+  user-select: none;
+}
+#wfCanvas .wfNode {
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
+}
+#wfLines {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+#wfLines > path {
+  stroke: currentColor;
+  fill: none;
+  stroke-width: calc(2px * var(--wfZoom));
+}
+#wfLines marker path {
+  fill: currentColor;
+}
+#flows .success {
+  color: var(--green);
+}
+#flows .slow {
+  color: var(--gold);
+}
+#flows .error {
+  color: var(--red);
+}
+#flows .start {
+  color: var(--blue);
+}
+.wfNode {
+  position: absolute;
+  width: 226px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  border-radius: 12px;
+  padding: 12px 0 7px;
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+  box-shadow: 0 4px 12px #24233d0a;
+}
+.wfNode.selected {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--tint);
+}
+.wfNode:active {
+  cursor: grabbing;
+}
+.wfNode > strong {
+  display: block;
+  margin: 6px 13px 7px;
+  font-size: 14px;
+  line-height: 24px;
+}
+.wfHandle {
+  margin: 0 13px;
+  font-size: 12px;
+  height: 22px;
+  color: var(--mid);
+}
+.wfKind {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  color: var(--purple);
+  font-weight: 650;
+}
+.wfKind.bash {
+  color: var(--mid);
+}
+.wfTiming {
+  font: 500 11px var(--mono);
+}
+.wfNode[data-state='success'] .wfTiming {
+  color: var(--green);
+}
+.wfNode[data-state='slow'] .wfTiming {
+  color: var(--gold);
+}
+.wfNode[data-state='error'] .wfTiming {
+  color: var(--red);
+}
+.wfPort {
+  border-radius: 0;
+  display: flex;
+  justify-content: space-between;
+  position: relative;
+  border-top: 1px solid var(--line);
+  padding: 0 15px 0 13px;
+  height: 28px;
+  width: 100%;
+  font-size: 12px;
+}
+.wfPort span {
+  font-weight: 400;
+  color: var(--muted);
+}
+.wfPort i {
+  position: absolute;
+  right: -6px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: currentColor;
+  box-shadow: 0 0 0 2px var(--bg);
+}
+#wfEdit {
+  width: clamp(310px, 27vw, 378px);
+  padding: 14px 19px;
+  overflow: auto;
+  border-left: 1px solid var(--line);
+  font-size: 13px;
+}
+.wfEditTitle {
+  height: 30px;
+  font-size: 15px;
+}
+#wfEdit label {
+  display: grid;
+  font-weight: 550;
+  font-size: 12px;
+  gap: 6px;
+  margin-top: 13px;
+  min-width: 0;
+}
+#flows input:not([type='checkbox']):not(#wfName),
+#flows select {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 400;
+  padding: 8px 10px;
+  max-width: 100%;
+  text-overflow: ellipsis;
+}
+#flows input:focus:not([type='checkbox']) {
+  outline: 1px solid var(--purple);
+}
+#wfEdit textarea {
+  margin: 0;
+  min-height: 75px;
+  font-size: 12px;
+  font-weight: 400;
+}
+#wfEdit textarea[data-prop='command'] {
+  min-height: 117px;
+}
+#wfEdit p {
+  margin-top: 10px;
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+#wfEdit details {
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+}
+#wfEdit .wfCheck,
+.content .wfCheck {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.wfCheck input {
+  accent-color: var(--accent);
+  width: 15px;
+  height: 15px;
+  margin: 0 2px 0 0;
+}
+.wfPreview {
+  white-space: pre-wrap;
+  background: var(--side);
+  border-radius: 8px;
+  margin-top: 8px;
+  padding: 12px;
+  font: 12px/1.6 var(--mono);
+  overflow-wrap: anywhere;
+}
+.wfUrl {
+  margin-top: 12px;
+}
+.wfUrl input,
+.wfRoutes label {
+  flex: 1;
+}
+#wfPick {
+  width: 180px;
+}
+.wfHistory {
+  border-top: 1px solid var(--border);
+  height: clamp(145px, 24vh, 262px);
+  display: flex;
+  flex-direction: column;
+}
+.wfHistory > div:first-child {
+  padding: 11px 20px;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+}
+.wfHistory > div:first-child span {
+  color: var(--muted);
+  font-size: 12px;
+}
+#wfEvents {
+  overflow: auto;
+  padding: 0 12px;
+  flex: 1;
+}
+#wfEvents button {
+  width: 100%;
+  min-width: 700px;
+  display: grid;
+  grid-template-columns: 196px 65px 1fr 80px 90px 125px 20px;
+  text-align: left;
+  font-size: 12px;
+  color: var(--mid);
+  font-weight: 400;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  padding: 9px;
+}
+#wfEvents b {
+  color: var(--ink);
+  font-weight: 500;
+}
+@media (max-width: 1030px) {
+  #wfHint:not(.linking),
+  .wfBar .divider {
+    display: none;
+  }
+  .wfBar {
+    padding: 9px;
+    gap: 5px;
+  }
+  .wfBar #wfName {
+    width: 140px;
+  }
+  #wfPick {
+    width: 125px;
+  }
+  header button span {
+    display: none;
+  }
+}
+@media (max-width: 780px) {
+  #flows {
+    overflow: auto;
+    display: block;
+  }
+  .wfMain {
+    flex-direction: column;
+  }
+  .wfPane {
+    min-height: 400px;
+    max-height: 440px;
+  }
+  #wfEdit {
+    width: 100%;
+    border: 0;
+    max-height: 460px;
+  }
+  .wfBar {
+    flex-wrap: wrap;
+  }
+  .wfHistory {
+    height: 220px;
+  }
+  .wfHistory > div:first-child span,
+  .workspace svg,
+  .workspace #showHttp svg {
+    display: none;
+  }
+  .workspace {
+    padding: 0;
+    border: 0;
+  }
+  .workspace button {
+    font-size: 12px;
+    padding: 6px;
+  }
+  header .brand {
+    font-size: 0;
+    gap: 0;
+  }
+  #env {
+    max-width: 112px;
+  }
+  #flowActivity {
+    max-width: 25vw;
+  }
+}
+@media (max-width: 500px) {
+  header [data-act='vscode'],
+  header [data-act='theme'] {
+    display: none;
+  }
+  .flowMode header [data-act='theme'] {
+    display: inline-flex;
+  }
+  .flowMode header [data-act='import'],
+  .flowMode header [data-act='export'] {
+    display: none;
+  }
+}
+.wfNeeds {
+  margin: 0 13px;
+  height: 22px;
+  color: var(--mid);
+  font: 11px/16px var(--mono);
+}
+#wfVars {
+  background: var(--side);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: 12px;
+  margin-top: 12px;
+  font-size: 12px;
+}
+#wfVars p {
+  margin: 6px 0 0;
+}
+.wfInput {
+  border-top: 1px solid var(--line);
+  margin-top: 9px;
+  padding-top: 9px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+}
+.wfInput > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+.wfInput code {
+  color: var(--purple);
+  overflow-wrap: anywhere;
+}
+.wfInput small {
+  color: var(--mid);
+  overflow-wrap: anywhere;
+  font-size: 11px;
+}
+#wfEdit .wfInput select,
+#wfEdit .wfInput input {
+  width: 100%;
+  min-width: 0;
+}
+.wfMissing {
+  display: block;
+  white-space: normal;
+  text-align: left;
+  font-size: 12px;
+  margin-top: 8px;
+  padding: 5px 0;
+  overflow-wrap: anywhere;
+}
+.wfTestBar {
+  display: flex;
+  gap: 8px;
+  margin-top: 9px;
+}
+.wfTestBar button,
+.wfChoose {
+  flex: 1;
+  padding: 7px;
+  font-size: 12px;
+  color: var(--purple);
+}
+.wfJson {
+  color: var(--purple);
+  border-radius: 5px;
+  padding: 4px;
+  background: var(--tint);
+}
+dialog:has(#jsonPicker) {
+  width: min(900px, 95vw);
+}
+.jsonMeta,
+.jsonTitle,
+.jsonRow,
+.jsonMapping > div {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.jsonMeta {
+  color: var(--mid);
+  font-size: 12px;
+  flex-wrap: wrap;
+}
+.jsonMeta b {
+  color: var(--ink);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.jsonMeta strong {
+  background: var(--tint);
+  color: var(--purple);
+  padding: 3px 7px;
+  border-radius: 5px;
+}
+#jsonPicker {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(285px, 1fr);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  overflow: hidden;
+}
+#jsonPicker section {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  height: clamp(280px, 54vh, 520px);
+}
+.jsonTitle {
+  padding: 7px 14px;
+  min-height: 46px;
+  font-size: 13px;
+  font-weight: 600;
+  border-bottom: 1px solid var(--line);
+}
+#jsonFormat {
+  color: var(--purple);
+  font-size: 12px;
+  background: var(--tint);
+}
+#jsonText {
+  padding: 14px;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: 12px/1.65 var(--mono);
+}
+.jsonTitle svg {
+  color: var(--purple);
+}
+#jsonTree,
+#jsonLinks {
+  padding: 10px;
+  overflow: auto;
+  flex: 1;
+  overscroll-behavior: contain;
+}
+#jsonTree,
+.jsonMapping code,
+.jsonChip {
+  font: 12px/1.65 var(--mono);
+  overflow-wrap: anywhere;
+}
+.jsonRow {
+  gap: 2px;
+  min-width: 200px;
+}
+.jsonRow > button,
+.jsonRow > i {
+  width: 20px;
+  flex: none;
+  padding: 4px;
+}
+.jsonRow button[aria-expanded='true'] svg {
+  transform: rotate(90deg);
+}
+.jsonChildren {
+  margin-left: 10px;
+  padding-left: 8px;
+  border-left: 1px solid var(--line);
+}
+.jsonRow label {
+  display: flex;
+  align-items: baseline;
+  min-width: 0;
+  flex: 1;
+  cursor: pointer;
+  gap: 9px;
+  font: inherit;
+  padding: 6px 8px;
+  border-radius: 6px;
+}
+.jsonRow label:hover {
+  background: var(--soft);
+}
+.jsonRow label:has(:checked) {
+  background: var(--tint);
+}
+.jsonRow input[type='checkbox'] {
+  width: 14px;
+  flex: none;
+  accent-color: var(--accent);
+  margin: 0;
+  align-self: center;
+}
+.jsonKey {
+  color: var(--purple);
+}
+.jsonKey:after {
+  content: ':';
+  color: var(--mid);
+}
+.jsonValue {
+  color: var(--mid);
+}
+.jsonValue.string {
+  color: var(--green);
+}
+.jsonValue.number {
+  color: var(--blue);
+}
+.jsonValue.boolean {
+  color: var(--gold);
+}
+.jsonDestination {
+  border-left: 1px solid var(--line);
+  background: var(--side);
+}
+#jsonTarget {
+  margin: 12px 14px 0;
+}
+#jsonPicker select,
+#jsonPicker input:not([type='checkbox']) {
+  background: var(--bg);
+  width: 100%;
+  text-overflow: ellipsis;
+}
+#jsonPicker #jsonTarget {
+  width: calc(100% - 28px);
+}
+#jsonLinks {
+  padding: 14px;
+}
+.jsonChip {
+  display: inline-block;
+  background: var(--tint);
+  color: var(--purple);
+  border-radius: 5px;
+  padding: 2px 6px;
+  margin: 10px 5px 8px 0;
+}
+.jsonMapping {
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--bg);
+  padding: 7px 12px 12px;
+  margin-bottom: 9px;
+  display: grid;
+  gap: 6px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.jsonMapping > div {
+  justify-content: space-between;
+  color: var(--purple);
+}
+.jsonMapping p,
+.content .jsonNote {
+  font-size: 12px;
+}
+@media (max-width: 700px) {
+  #jsonPicker {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  #jsonPicker section {
+    height: 30dvh;
+  }
+  .jsonDestination {
+    border-left: none;
+    border-top: 1px solid var(--line);
+  }
+  .jsonTitle {
+    padding: 7px 12px;
+  }
+  dialog:has(#jsonPicker) .content {
+    padding: 12px;
+    gap: 9px;
+  }
+}
+.jsonRow .jsonRepeat {
+  width: auto;
+  color: var(--purple);
+  background: var(--tint);
+  font:
+    550 11px/1.4 -apple-system,
+    BlinkMacSystemFont,
+    sans-serif;
+  padding: 5px 8px;
+  margin-left: auto;
+}
+.jsonRow .jsonRepeat[aria-pressed='true'] {
+  background: var(--accent);
+  color: white;
+}
+#jsonLoop,
+.wfLoop {
+  margin: 10px 14px 0;
+  padding: 10px 12px;
+  background: var(--tint);
+  color: var(--purple);
+  border-radius: 7px;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+#jsonLoop p {
+  font-size: 12px;
+  margin-top: 4px;
+}
+.wfLoop {
+  margin: 9px 0;
+}
+.wfLoop button {
+  font-size: 12px;
+  margin-top: 8px;
+}
+#wfEdit .wfLoop label {
+  margin-top: 8px;
+  color: var(--ink);
+}
+#wfEdit .wfLoop p {
+  color: var(--mid);
+}
+@media (max-width: 600px) {
+  .jsonRow:has(.jsonRepeat) {
+    flex-wrap: wrap;
+  }
+  .jsonRow .jsonRepeat {
+    margin: 0 0 6px 23px;
+  }
+}
+.loopControls {
+  display: grid;
+  gap: 8px;
+  color: var(--ink);
+  margin-top: 8px;
+}
+.loopControls.parallel {
+  grid-template-columns: minmax(0, 1fr) minmax(86px, 36%);
+}
+#wfEdit .loopControls label,
+#jsonLoop .loopControls label {
+  margin: 0;
+  min-width: 0;
+  display: grid;
+  gap: 5px;
+  font-size: 12px;
+}
+.loopControls input,
+.loopControls select {
+  width: 100%;
+  height: 35px;
+}
+.loopControls input:invalid {
+  outline: 1px solid var(--red);
+}
+#jsonPicker .jsonDestination:has(#jsonLoop:not([hidden])) {
+  overflow: auto;
+}
+#jsonPicker .jsonDestination:has(#jsonLoop:not([hidden])) #jsonLinks {
+  flex: 1 0 auto;
+  overflow: visible;
+}
+#jsonPicker .jsonDestination > * {
+  flex-shrink: 0;
+}
+.retryControls {
+  grid-column: 1/-1;
+  display: grid;
+  gap: 6px 10px;
+  grid-template-columns: 1fr 1fr;
+}
+.retryControls p {
+  grid-column: 1/-1;
+}
+.retryControls input:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+#jsonLoop .retryControls p,
+#wfEdit .retryControls p {
+  font-size: 11px;
+  margin: 0;
+}
+#wfRetry {
+  padding: 5px 10px;
+  background: var(--tint);
+  color: var(--purple);
+  font-size: 12px;
+}
+#flows .retrying {
+  color: var(--gold);
+}
+@media (max-width: 520px) {
+  .wfHistory > div:first-child {
+    flex-wrap: wrap;
+    gap: 4px;
+    padding: 6px 12px;
+  }
+}
+dialog:has(#retryEditor) {
+  width: min(900px, 95vw);
+}
+#wfBatchInfo {
+  font-size: 12px;
+  color: var(--mid);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+#wfBatchInfo span {
+  margin-left: auto;
+}
+#wfBatchInfo code {
+  overflow-wrap: anywhere;
+  color: var(--purple);
+  background: var(--tint);
+  padding: 3px 7px;
+  border-radius: 5px;
+  max-height: 65px;
+  overflow: auto;
+}
+#retryEditor {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  display: grid;
+  grid-template-columns: 240px minmax(0, 1fr);
+  overflow: hidden;
+  height: clamp(380px, 55vh, 512px);
+}
+.retryList {
+  background: var(--side);
+  border-right: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.retryList > label,
+#retryRows > div {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 13px;
+  border-bottom: 1px solid var(--line);
+}
+.retryList > label {
+  min-height: 45px;
+  cursor: pointer;
+  font-size: 12px;
+}
+#retryEditor input[type='checkbox'] {
+  width: 15px;
+  height: 15px;
+  flex: none;
+  accent-color: var(--accent);
+  margin: 0;
+}
+#retryRows {
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+#retryRows .active {
+  background: var(--tint);
+  box-shadow: inset 3px 0 var(--accent);
+}
+#retryRows button {
+  flex: 1;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  padding: 12px 0;
+  gap: 6px;
+  text-align: left;
+}
+#retryRows .active button {
+  color: var(--purple);
+  font-weight: 600;
+}
+#retryRows small {
+  background: transparent;
+  color: var(--purple);
+  padding: 0;
+  flex-basis: 100%;
+}
+#retryCount,
+.retryTitle span {
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--mid);
+}
+#retryRows b,
+.retryTitle b {
+  font: 600 12px var(--mono);
+  color: var(--red);
+}
+#retryEditor .invalid,
+.content .retryReason {
+  color: var(--red);
+}
+#retryDetail {
+  min-width: 0;
+  overflow: auto;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  font-size: 13px;
+}
+.retryTitle,
+.retryTools,
+#retryDetail nav {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.retryTitle strong {
+  font-size: 15px;
+}
+#retryDetail nav {
+  gap: 2px;
+  border-bottom: 1px solid var(--line);
+}
+#retryDetail nav button {
+  font-size: 12px;
+  border-radius: 5px 5px 0 0;
+  padding: 8px;
+}
+#retryDetail nav [aria-pressed='true'] {
+  color: var(--purple);
+  box-shadow: inset 0 -2px var(--purple);
+}
+.retryInput {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 7px;
+}
+#retryJson,
+#retryRead {
+  flex: 1;
+  background: var(--side);
+  margin: 0;
+  resize: none;
+  min-height: 150px;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: 13px/1.6 var(--mono);
+  padding: 12px;
+  border-radius: 8px;
+}
+.retryTools span {
+  font-size: 12px;
+  color: var(--mid);
+  margin-right: auto;
+}
+.retryTools button {
+  font-size: 12px;
+  padding: 4px;
+  color: var(--purple);
+}
+.content #retryHint,
+.retryInput p {
+  font-size: 12px;
+}
+@media (max-width: 700px) {
+  #retryEditor {
+    height: auto;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .retryList {
+    max-height: 170px;
+    border-right: 0;
+  }
+  #retryDetail {
+    min-height: 350px;
+  }
+  #retryJson,
+  #retryRead {
+    max-height: 240px;
+  }
 }
 
-#retryBulk {margin:9px 12px;background:var(--tint);color:var(--purple);font-weight:600;flex:none}
-#retryBulk:hover:enabled {background:var(--accent);color:white}
-#bulkPanel {display:flex;flex-direction:column;gap:15px;min-width:0}
-#bulkPanel .retryTitle b {font:inherit;font-weight:600;color:var(--ink)}
-.bulkInputs {display:grid;grid-template-columns:minmax(0,1fr) 140px minmax(0,1.25fr);gap:12px;align-items:start}
-.bulkInputs label {min-width:0}
-.bulkInputs select,.bulkInputs input {height:37px;min-width:0}
-.bulkInputs textarea {font:13px/1.45 var(--mono);resize:vertical}
-#bulkCreateLabel {display:flex;align-items:center;font-weight:400;cursor:pointer}
-#bulkCreateLabel input {width:15px;height:15px;margin:0;accent-color:var(--accent)}
-.bulkTable {border:1px solid var(--line);border-radius:9px;overflow:auto;max-height:32vh;min-height:155px}
-.bulkTable table {border-collapse:collapse;width:100%;table-layout:fixed;font-size:12px}
-.bulkTable th {text-align:left;position:sticky;top:0;background:var(--side);color:var(--mid)}
-.bulkTable th:first-child {width:94px}
-.bulkTable th,.bulkTable td {padding:11px 14px;border-bottom:1px solid var(--line)}
-.bulkTable td {font:13px/1.5 var(--mono);overflow-wrap:anywhere;vertical-align:top}
-.bulkTable td:first-child {font-weight:600}
-.bulkTable td.bulkNew {background:var(--mint);color:var(--green)}
-#bulkPanel .invalid {color:var(--red)}
-.bulkActions {display:flex;justify-content:flex-end;flex-wrap:wrap;gap:10px}
-@media(max-width:700px) {
-  .bulkInputs {grid-template-columns:minmax(0,1fr) 110px}
-  #bulkControl {grid-column:1/-1}
-  .bulkTable th,.bulkTable td {padding:8px}
-  .bulkTable th:first-child {width:77px}
-  .retryList:has(#retryBulk) {max-height:218px}
+#retryBulk {
+  margin: 9px 12px;
+  background: var(--tint);
+  color: var(--purple);
+  font-weight: 600;
+  flex: none;
+}
+#retryBulk:hover:enabled {
+  background: var(--accent);
+  color: white;
+}
+#bulkPanel {
+  display: flex;
+  flex-direction: column;
+  gap: 15px;
+  min-width: 0;
+}
+#bulkPanel .retryTitle b {
+  font: inherit;
+  font-weight: 600;
+  color: var(--ink);
+}
+.bulkInputs {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 140px minmax(0, 1.25fr);
+  gap: 12px;
+  align-items: start;
+}
+.bulkInputs label {
+  min-width: 0;
+}
+.bulkInputs select,
+.bulkInputs input {
+  height: 37px;
+  min-width: 0;
+}
+.bulkInputs textarea {
+  font: 13px/1.45 var(--mono);
+  resize: vertical;
+}
+#bulkCreateLabel {
+  display: flex;
+  align-items: center;
+  font-weight: 400;
+  cursor: pointer;
+}
+#bulkCreateLabel input {
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+.bulkTable {
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  overflow: auto;
+  max-height: 32vh;
+  min-height: 155px;
+}
+.bulkTable table {
+  border-collapse: collapse;
+  width: 100%;
+  table-layout: fixed;
+  font-size: 12px;
+}
+.bulkTable th {
+  text-align: left;
+  position: sticky;
+  top: 0;
+  background: var(--side);
+  color: var(--mid);
+}
+.bulkTable th:first-child {
+  width: 94px;
+}
+.bulkTable th,
+.bulkTable td {
+  padding: 11px 14px;
+  border-bottom: 1px solid var(--line);
+}
+.bulkTable td {
+  font: 13px/1.5 var(--mono);
+  overflow-wrap: anywhere;
+  vertical-align: top;
+}
+.bulkTable td:first-child {
+  font-weight: 600;
+}
+.bulkTable td.bulkNew {
+  background: var(--mint);
+  color: var(--green);
+}
+#bulkPanel .invalid {
+  color: var(--red);
+}
+.bulkActions {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+@media (max-width: 700px) {
+  .bulkInputs {
+    grid-template-columns: minmax(0, 1fr) 110px;
+  }
+  #bulkControl {
+    grid-column: 1/-1;
+  }
+  .bulkTable th,
+  .bulkTable td {
+    padding: 8px;
+  }
+  .bulkTable th:first-child {
+    width: 77px;
+  }
+  .retryList:has(#retryBulk) {
+    max-height: 218px;
+  }
 }
 
 /* Vista del canvas */
-.wfPane {container-type:inline-size}
-#wfScroll.panning {cursor:grabbing}
-#wfView,.wfScale {display:flex;align-items:center;gap:3px}
-#wfView {flex:none;border-left:1px solid var(--border);padding-left:10px}
-#wfView button {height:30px;padding:0 7px}
-#wfView button[aria-pressed=true] {background:var(--tint);color:var(--purple)}
-.wfScale {border:1px solid var(--border);background:var(--bg);border-radius:8px;margin-right:4px;gap:0}
-#wfView #wfPercent {width:52px;font:600 12px var(--mono);color:var(--ink)}
-#wfView #wfExpand {font-weight:600;color:var(--purple);gap:5px}
-#wfHint.linking {color:var(--purple);font-weight:600}
-#flows.wfNoPanel #wfEdit {display:none}
-#flows.wfWide {position:fixed;inset:0;z-index:5;background:var(--bg);display:flex;overflow:hidden}
-#flows.wfWide .wfHistory,#flows.wfWide #wfInfo {display:none}
-#flows.wfWide .wfMain {flex-direction:row;position:relative}
-#flows.wfWide .wfPane {max-height:none;min-height:0}
+.wfPane {
+  container-type: inline-size;
+}
+#wfScroll.panning {
+  cursor: grabbing;
+}
+#wfView,
+.wfScale {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+#wfView {
+  flex: none;
+  border-left: 1px solid var(--border);
+  padding-left: 10px;
+}
+#wfView button {
+  height: 30px;
+  padding: 0 7px;
+}
+#wfView button[aria-pressed='true'] {
+  background: var(--tint);
+  color: var(--purple);
+}
+.wfScale {
+  border: 1px solid var(--border);
+  background: var(--bg);
+  border-radius: 8px;
+  margin-right: 4px;
+  gap: 0;
+}
+#wfView #wfPercent {
+  width: 52px;
+  font: 600 12px var(--mono);
+  color: var(--ink);
+}
+#wfView #wfExpand {
+  font-weight: 600;
+  color: var(--purple);
+  gap: 5px;
+}
+#wfHint.linking {
+  color: var(--purple);
+  font-weight: 600;
+}
+#flows.wfNoPanel #wfEdit {
+  display: none;
+}
+#flows.wfWide {
+  position: fixed;
+  inset: 0;
+  z-index: 5;
+  background: var(--bg);
+  display: flex;
+  overflow: hidden;
+}
+#flows.wfWide .wfHistory,
+#flows.wfWide #wfInfo {
+  display: none;
+}
+#flows.wfWide .wfMain {
+  flex-direction: row;
+  position: relative;
+}
+#flows.wfWide .wfPane {
+  max-height: none;
+  min-height: 0;
+}
 @container (max-width:870px) {
-  #wfHint:not(.linking) {display:none}
-  #wfHint.linking {flex-basis:100%;order:1}
-  .wfTools {flex-wrap:wrap;gap:5px;padding:7px 11px}
+  #wfHint:not(.linking) {
+    display: none;
+  }
+  #wfHint.linking {
+    flex-basis: 100%;
+    order: 1;
+  }
+  .wfTools {
+    flex-wrap: wrap;
+    gap: 5px;
+    padding: 7px 11px;
+  }
 }
 @container (max-width:595px) {
-  #wfExpand span {display:none}
-  .wfTools button {padding-inline:6px}
-  #wfView {gap:0;padding-left:4px}
+  #wfExpand span {
+    display: none;
+  }
+  .wfTools button {
+    padding-inline: 6px;
+  }
+  #wfView {
+    gap: 0;
+    padding-left: 4px;
+  }
 }
 @container (max-width:465px) {
-  #wfView {border:0;justify-content:center;width:100%}
+  #wfView {
+    border: 0;
+    justify-content: center;
+    width: 100%;
+  }
 }
-@media(max-width:780px) {
-  #flows.wfWide #wfEdit {position:absolute;right:0;top:80px;bottom:0;background:var(--bg);border-left:1px solid var(--line);width:min(340px,95vw);max-height:none}
-}
-
-.wfPort {touch-action:none;cursor:crosshair}
-.wfPort i::after {content:'';position:absolute;inset:-7px;border-radius:50%}
-.wfPort:hover i,.wfPort.wiring i,.wfPort[aria-pressed=true] i {
-  transform:scale(1.3);box-shadow:0 0 0 2px var(--bg),0 0 0 4px currentColor
-}
-.wfPort[aria-pressed=true],.wfPort.wiring {background:var(--soft)}
-#wfLines {overflow:visible}
-#wfLines .wfPreviewLine {stroke-width:2.5;stroke-dasharray:7 4;vector-effect:non-scaling-stroke}
-#wfCanvas.wiring,#wfCanvas.wiring * {cursor:crosshair}
-#wfCanvas .wfTarget {border-color:var(--target);box-shadow:0 0 0 2px var(--target),0 0 0 7px var(--soft)}
-.wfTarget.successTarget {--target:var(--green)}
-.wfTarget.errorTarget {--target:var(--red)}
-.wfTarget::before {content:'';position:absolute;top:72px;left:-6px;width:10px;height:10px;border-radius:50%;background:var(--target);box-shadow:0 0 0 2px var(--bg)}
-#wfCanvas.wiring .wfBlocked:not(:has(.wiring)) {opacity:.65}
-
-.wfUndo,.wfNodeActions {display:flex;align-items:center;gap:4px}
-.wfUndo {border-left:1px solid var(--line);padding-left:6px}
-.wfUndo button,#wfDiscard {padding:5px}
-#wfDirty {font-size:11px;background:var(--tint);padding:3px 6px;border-radius:5px;white-space:nowrap}
-.wfNodeActions {margin-top:10px;justify-content:space-between}
-#wfRunFrom {color:var(--purple);font-size:12px}
-#wfCurl {font-size:12px}
-#curlText {font:13px/1.5 var(--mono);width:100%;min-height:156px;resize:vertical;border:1px solid var(--border);border-radius:7px;padding:12px}
-#updateResult:empty {display:none}
-@media(max-width:1160px) {
-  .wfBar {flex-wrap:wrap;gap:4px;padding:6px 10px}
-  .wfBar #wfName {width:135px}
-  #wfPick {width:130px}
-}
-.flowSummary {border-left:3px solid var(--accent);background:var(--tint);padding:11px 14px;border-radius:6px;overflow-wrap:anywhere}
-.flowSummary p {margin:4px 0 0}
-.sharedCommands {font-size:13px}
-.sharedCommands .wfPreview {max-height:160px;overflow:auto}
-#wfPaste {font:12px/1.55 var(--mono)}
-@media(max-width:1340px) {
-  .wfBar {flex-wrap:wrap;gap:6px}
-  .wfBar #wfName {width:150px}
-  #wfPick {width:142px}
+@media (max-width: 780px) {
+  #flows.wfWide #wfEdit {
+    position: absolute;
+    right: 0;
+    top: 80px;
+    bottom: 0;
+    background: var(--bg);
+    border-left: 1px solid var(--line);
+    width: min(340px, 95vw);
+    max-height: none;
+  }
 }
 
-.wfTools {flex-wrap:wrap;gap:6px}
-.wfTools button {white-space:nowrap}
+.wfPort {
+  touch-action: none;
+  cursor: crosshair;
+}
+.wfPort i::after {
+  content: '';
+  position: absolute;
+  inset: -7px;
+  border-radius: 50%;
+}
+.wfPort:hover i,
+.wfPort.wiring i,
+.wfPort[aria-pressed='true'] i {
+  transform: scale(1.3);
+  box-shadow:
+    0 0 0 2px var(--bg),
+    0 0 0 4px currentColor;
+}
+.wfPort[aria-pressed='true'],
+.wfPort.wiring {
+  background: var(--soft);
+}
+#wfLines {
+  overflow: visible;
+}
+#wfLines .wfPreviewLine {
+  stroke-width: 2.5;
+  stroke-dasharray: 7 4;
+  vector-effect: non-scaling-stroke;
+}
+#wfCanvas.wiring,
+#wfCanvas.wiring * {
+  cursor: crosshair;
+}
+#wfCanvas .wfTarget {
+  border-color: var(--target);
+  box-shadow:
+    0 0 0 2px var(--target),
+    0 0 0 7px var(--soft);
+}
+.wfTarget.successTarget {
+  --target: var(--green);
+}
+.wfTarget.errorTarget {
+  --target: var(--red);
+}
+.wfTarget::before {
+  content: '';
+  position: absolute;
+  top: 72px;
+  left: -6px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--target);
+  box-shadow: 0 0 0 2px var(--bg);
+}
+#wfCanvas.wiring .wfBlocked:not(:has(.wiring)) {
+  opacity: 0.65;
+}
+
+.wfUndo,
+.wfNodeActions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.wfUndo {
+  border-left: 1px solid var(--line);
+  padding-left: 6px;
+}
+.wfUndo button,
+#wfDiscard {
+  padding: 5px;
+}
+#wfDirty {
+  font-size: 11px;
+  background: var(--tint);
+  padding: 3px 6px;
+  border-radius: 5px;
+  white-space: nowrap;
+}
+.wfNodeActions {
+  margin-top: 10px;
+  justify-content: space-between;
+}
+#wfRunFrom {
+  color: var(--purple);
+  font-size: 12px;
+}
+#wfCurl {
+  font-size: 12px;
+}
+#curlText {
+  font: 13px/1.5 var(--mono);
+  width: 100%;
+  min-height: 156px;
+  resize: vertical;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  padding: 12px;
+}
+#updateResult:empty {
+  display: none;
+}
+@media (max-width: 1160px) {
+  .wfBar {
+    flex-wrap: wrap;
+    gap: 4px;
+    padding: 6px 10px;
+  }
+  .wfBar #wfName {
+    width: 135px;
+  }
+  #wfPick {
+    width: 130px;
+  }
+}
+.flowSummary {
+  border-left: 3px solid var(--accent);
+  background: var(--tint);
+  padding: 11px 14px;
+  border-radius: 6px;
+  overflow-wrap: anywhere;
+}
+.flowSummary p {
+  margin: 4px 0 0;
+}
+.sharedCommands {
+  font-size: 13px;
+}
+.sharedCommands .wfPreview {
+  max-height: 160px;
+  overflow: auto;
+}
+#wfPaste {
+  font: 12px/1.55 var(--mono);
+}
+@media (max-width: 1340px) {
+  .wfBar {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .wfBar #wfName {
+    width: 150px;
+  }
+  #wfPick {
+    width: 142px;
+  }
+}
+
+.wfTools {
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.wfTools button {
+  white-space: nowrap;
+}
 @container (max-width:1060px) {
-  .wfTools button {padding-inline:7px}
-  #wfHint:not(.linking) {display:none}
+  .wfTools button {
+    padding-inline: 7px;
+  }
+  #wfHint:not(.linking) {
+    display: none;
+  }
 }
-#wfGuides,.wfKind.condition {color:var(--purple)}
-#flows .recovered,.wfNode[data-state=recovered] .wfTiming {color:var(--green)}
-#flows .wfNode[data-kind=parallel] .wfPort,#flows .wfKind.parallel,#flows .wfKind.join,
-#flows #wfLines .parallel {color:var(--blue)}
-#flows .wfNode[data-kind=condition] .wfPort span {max-width:96px}
-.wfGuideList {display:grid;gap:9px;padding:4px 0 10px}
-.wfGuideList button {display:grid;gap:5px;text-align:left;justify-content:stretch;padding:13px 15px;border-radius:10px;border:1px solid var(--line);white-space:normal}
-.wfGuideList button:hover,.wfGuideList button:focus-visible {border-color:var(--purple);background:var(--tint)}
-.wfGuideList b {color:var(--purple)}
-.wfGuideList span {color:var(--mid);font-size:13px;font-weight:400;line-height:1.4}
+#wfGuides,
+.wfKind.condition {
+  color: var(--purple);
+}
+#flows .recovered,
+.wfNode[data-state='recovered'] .wfTiming {
+  color: var(--green);
+}
+#flows .wfNode[data-kind='parallel'] .wfPort,
+#flows .wfKind.parallel,
+#flows .wfKind.join,
+#flows #wfLines .parallel {
+  color: var(--blue);
+}
+#flows .wfNode[data-kind='condition'] .wfPort span {
+  max-width: 96px;
+}
+.wfGuideList {
+  display: grid;
+  gap: 9px;
+  padding: 4px 0 10px;
+}
+.wfGuideList button {
+  display: grid;
+  gap: 5px;
+  text-align: left;
+  justify-content: stretch;
+  padding: 13px 15px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  white-space: normal;
+}
+.wfGuideList button:hover,
+.wfGuideList button:focus-visible {
+  border-color: var(--purple);
+  background: var(--tint);
+}
+.wfGuideList b {
+  color: var(--purple);
+}
+.wfGuideList span {
+  color: var(--mid);
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.4;
+}
 
-.wfTarget.parallelTarget {--target:var(--blue)}
-.wfBranchRetries {display:grid;grid-template-columns:1fr 1fr;gap:10px}
-#wfEdit .wfBranchRetries label {margin-top:8px}
-.wfBranchRetries input {min-width:0;width:100%}
-.wfBranches details {margin-top:8px;font-size:12px}
-.wfBranches summary {cursor:pointer;color:var(--purple)}
-#wfEdit #wfRetrySummary {color:var(--mid)}
+.wfTarget.parallelTarget {
+  --target: var(--blue);
+}
+.wfBranchRetries {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+#wfEdit .wfBranchRetries label {
+  margin-top: 8px;
+}
+.wfBranchRetries input {
+  min-width: 0;
+  width: 100%;
+}
+.wfBranches details {
+  margin-top: 8px;
+  font-size: 12px;
+}
+.wfBranches summary {
+  cursor: pointer;
+  color: var(--purple);
+}
+#wfEdit #wfRetrySummary {
+  color: var(--mid);
+}
 
-.wfBranchTitle,.wfBranches>div>div {display:flex;align-items:center;gap:5px}
-.wfBranchTitle {justify-content:space-between;margin-top:16px;font-size:13px}
-.wfBranches {display:grid;gap:10px;margin:12px 0}
-.wfBranches>div {border:1px solid var(--border);border-radius:9px;padding:8px 10px;min-width:0}
-.wfBranches b {font-size:12px;color:var(--blue)}
-.wfBranches button,.wfBranchTitle button {font-size:12px;padding:5px 7px}
-.wfBranches [data-nest] {color:var(--purple)}
-.wfBranches select {width:100%;margin-top:5px}
-#flows .wfNode[data-kind=parallel] .wfPort span {max-width:128px}
+.wfBranchTitle,
+.wfBranches > div > div {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.wfBranchTitle {
+  justify-content: space-between;
+  margin-top: 16px;
+  font-size: 13px;
+}
+.wfBranches {
+  display: grid;
+  gap: 10px;
+  margin: 12px 0;
+}
+.wfBranches > div {
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  padding: 8px 10px;
+  min-width: 0;
+}
+.wfBranches b {
+  font-size: 12px;
+  color: var(--blue);
+}
+.wfBranches button,
+.wfBranchTitle button {
+  font-size: 12px;
+  padding: 5px 7px;
+}
+.wfBranches [data-nest] {
+  color: var(--purple);
+}
+.wfBranches select {
+  width: 100%;
+  margin-top: 5px;
+}
+#flows .wfNode[data-kind='parallel'] .wfPort span {
+  max-width: 128px;
+}
 
-#wfRetryBranches,#wfNodeRetry {padding:6px 10px;background:var(--tint);color:var(--purple);font-size:12px}
-#wfNodeRetry {margin-top:10px}
-#wfRetryChoices {display:grid;gap:8px;margin:12px 0}
-#wfRetryChoices>div {padding:10px;border:1px solid var(--line);border-radius:8px}
-#wfRetryChoices label {display:flex;align-items:center;gap:8px;margin:0;cursor:pointer}
-#wfRetryChoices input {width:16px;height:16px;accent-color:var(--purple)}
-#wfRetryChoices span {margin-left:auto;color:var(--red);font-family:var(--mono)}
+#wfRetryBranches,
+#wfNodeRetry {
+  padding: 6px 10px;
+  background: var(--tint);
+  color: var(--purple);
+  font-size: 12px;
+}
+#wfNodeRetry {
+  margin-top: 10px;
+}
+#wfRetryChoices {
+  display: grid;
+  gap: 8px;
+  margin: 12px 0;
+}
+#wfRetryChoices > div {
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+#wfRetryChoices label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  cursor: pointer;
+}
+#wfRetryChoices input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--purple);
+}
+#wfRetryChoices span {
+  margin-left: auto;
+  color: var(--red);
+  font-family: var(--mono);
+}
 
 /* Prueba de carga en directo sobre el canvas */
-.wfPane { position:relative }
-.wfNode[data-load] { transition:border-color .2s, box-shadow .2s }
-.wfNode[data-load=good] { border-color:var(--green); box-shadow:0 0 0 3px color-mix(in srgb,var(--green) 22%,transparent) }
-.wfNode[data-load=warn] { border-color:var(--gold); box-shadow:0 0 0 3px color-mix(in srgb,var(--gold) 26%,transparent) }
-.wfNode[data-load=bad] { border-color:var(--red); box-shadow:0 0 0 3px color-mix(in srgb,var(--red) 26%,transparent) }
-.wfLoad { position:absolute; left:8px; right:8px; bottom:calc(100% + 5px); display:flex; align-items:center; gap:7px; padding:3px 8px; border-radius:8px; font:500 11px/16px var(--mono); color:var(--muted); background:var(--bg); border:1px solid var(--border); white-space:nowrap; overflow:hidden; pointer-events:auto }
-.wfLoad b { font-weight:600 }
-.wfLoad small { margin-left:auto; font-size:11px; padding:0; color:inherit; background:none }
-.wfLoad i,.loadLegend i { font-style:normal; font-weight:700; width:16px; height:16px; line-height:16px; border-radius:50%; text-align:center; flex:none; color:var(--bg); background:var(--muted) }
-.wfNode[data-load=good] .wfLoad { color:var(--green); border-color:var(--green); background:var(--mint) }
-.wfNode[data-load=warn] .wfLoad { color:var(--gold); border-color:var(--gold); background:color-mix(in srgb,var(--gold) 12%,var(--bg)) }
-.wfNode[data-load=bad] .wfLoad { color:var(--red); border-color:var(--red); background:color-mix(in srgb,var(--red) 12%,var(--bg)) }
-[data-load=good] i { background:var(--green) }
-[data-load=warn] i { background:var(--gold) }
-[data-load=bad] i { background:var(--red) }
-.loadDock { position:absolute; left:12px; bottom:12px; z-index:5; width:min(400px,calc(100% - 24px)); display:grid; gap:6px; padding:8px 10px; border:1px solid var(--border); border-radius:12px; background:var(--bg); box-shadow:0 8px 24px #24233d1f; font-size:12px }
-.loadDock[hidden] { display:none }
-.loadDock .toolLine { display:flex; align-items:center; gap:8px }
-.loadDock .toolLine button { padding-block:3px; font-size:12px }
-.loadDock .toolLine .square { width:26px; height:26px }
-.loadDock progress { width:100% }
-.loadDock p:empty { display:none }
-.loadDock p { margin:0 }
-.loadLegend { display:flex; flex-wrap:wrap; gap:4px 12px; color:var(--mid); font-size:11px }
-.loadLegend span { display:flex; align-items:center; gap:5px }
-.loadLegend i { width:14px; height:14px; line-height:14px; font-size:10px }
+.wfPane {
+  position: relative;
+}
+.wfNode[data-load] {
+  transition:
+    border-color 0.2s,
+    box-shadow 0.2s;
+}
+.wfNode[data-load='good'] {
+  border-color: var(--green);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--green) 22%, transparent);
+}
+.wfNode[data-load='warn'] {
+  border-color: var(--gold);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--gold) 26%, transparent);
+}
+.wfNode[data-load='bad'] {
+  border-color: var(--red);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--red) 26%, transparent);
+}
+.wfLoad {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: calc(100% + 5px);
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 3px 8px;
+  border-radius: 8px;
+  font: 500 11px/16px var(--mono);
+  color: var(--muted);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  white-space: nowrap;
+  overflow: hidden;
+  pointer-events: auto;
+}
+.wfLoad b {
+  font-weight: 600;
+}
+.wfLoad small {
+  margin-left: auto;
+  font-size: 11px;
+  padding: 0;
+  color: inherit;
+  background: none;
+}
+.wfLoad i,
+.loadLegend i {
+  font-style: normal;
+  font-weight: 700;
+  width: 16px;
+  height: 16px;
+  line-height: 16px;
+  border-radius: 50%;
+  text-align: center;
+  flex: none;
+  color: var(--bg);
+  background: var(--muted);
+}
+.wfNode[data-load='good'] .wfLoad {
+  color: var(--green);
+  border-color: var(--green);
+  background: var(--mint);
+}
+.wfNode[data-load='warn'] .wfLoad {
+  color: var(--gold);
+  border-color: var(--gold);
+  background: color-mix(in srgb, var(--gold) 12%, var(--bg));
+}
+.wfNode[data-load='bad'] .wfLoad {
+  color: var(--red);
+  border-color: var(--red);
+  background: color-mix(in srgb, var(--red) 12%, var(--bg));
+}
+[data-load='good'] i {
+  background: var(--green);
+}
+[data-load='warn'] i {
+  background: var(--gold);
+}
+[data-load='bad'] i {
+  background: var(--red);
+}
+.loadDock {
+  position: absolute;
+  left: 12px;
+  bottom: 12px;
+  z-index: 5;
+  width: min(400px, calc(100% - 24px));
+  display: grid;
+  gap: 6px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--bg);
+  box-shadow: 0 8px 24px #24233d1f;
+  font-size: 12px;
+}
+.loadDock[hidden] {
+  display: none;
+}
+.loadDock .toolLine {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.loadDock .toolLine button {
+  padding-block: 3px;
+  font-size: 12px;
+}
+.loadDock .toolLine .square {
+  width: 26px;
+  height: 26px;
+}
+.loadDock progress {
+  width: 100%;
+}
+.loadDock p:empty {
+  display: none;
+}
+.loadDock p {
+  margin: 0;
+}
+.loadLegend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  color: var(--mid);
+  font-size: 11px;
+}
+.loadLegend span {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.loadLegend i {
+  width: 14px;
+  height: 14px;
+  line-height: 14px;
+  font-size: 10px;
+}

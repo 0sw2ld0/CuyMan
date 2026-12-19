@@ -1,202 +1,252 @@
-export const sensitive=/authorization|cookie|token|secret|password|passwd|clave|api[-_]?key|signature|credential/i
+export const sensitive = /authorization|cookie|token|secret|password|passwd|clave|api[-_]?key|signature|credential/i
 
 // Los flujos de 0.19 usaban los dos puertos HTTP para las ramas A y B.
 export function routes(n) {
-  if (n.type==='parallel') return n.branches ?? {A:n.success,B:n.error}
-  return {success:n.success,error:n.error}
+  if (n.type === 'parallel') return n.branches ?? {A: n.success, B: n.error}
+  return {success: n.success, error: n.error}
 }
 
 export function destinations(n) {
   return Object.values(routes(n))
 }
 
-export function setRoute(n,key,id) {
-  if (n.type!=='parallel') {n[key]=id;return}
-  n.branches={...routes(n),[key]:id}
+export function setRoute(n, key, id) {
+  if (n.type !== 'parallel') {
+    n[key] = id
+    return
+  }
+  n.branches = {...routes(n), [key]: id}
   delete n.success
   delete n.error
 }
 
 // Las claves de las ramas restantes no cambian al retirar otra.
 export function nextBranch(n) {
-  const used=routes(n)
-  for (let index=1;;index++) {
-    let key=''
-    for (let i=index;i;i=Math.floor((i-1)/26)) key=String.fromCharCode(65+(i-1)%26)+key
-    if (!Object.hasOwn(used,key)) return key
+  const used = routes(n)
+  for (let index = 1; ; index++) {
+    let key = ''
+    for (let i = index; i; i = Math.floor((i - 1) / 26)) key = String.fromCharCode(65 + ((i - 1) % 26)) + key
+    if (!Object.hasOwn(used, key)) return key
   }
 }
 
 // El editor y el ejecutor comparten las mismas reglas de dependencias.
 export function requirements(n) {
-  if (!['http','bash'].includes(n.type) && !(n.type==='condition' && n.mode==='refresh')) return []
-  const keys=new Map()
-  function add(key,field) {
-    if (!keys.has(key)) keys.set(key,new Set())
+  if (!['http', 'bash'].includes(n.type) && !(n.type === 'condition' && n.mode === 'refresh')) return []
+  const keys = new Map()
+  function add(key, field) {
+    if (!keys.has(key)) keys.set(key, new Set())
     keys.get(key).add(field)
   }
-  if (n.type==='bash') {
-    for (const [,key] of n.command.matchAll(/\$\{?CUYMAN_(PREVIOUS_OUTPUT|PREVIOUS_STATUS|VAR_[a-zA-Z0-9_]+)\b/g)) {
-      add(key==='PREVIOUS_OUTPUT'?'previousOutput':key==='PREVIOUS_STATUS'?'previousStatus':key.slice(4),'Bash')
+  if (n.type === 'bash') {
+    for (const [, key] of n.command.matchAll(/\$\{?CUYMAN_(PREVIOUS_OUTPUT|PREVIOUS_STATUS|VAR_[a-zA-Z0-9_]+)\b/g)) {
+      add(
+        key === 'PREVIOUS_OUTPUT' ? 'previousOutput' : key === 'PREVIOUS_STATUS' ? 'previousStatus' : key.slice(4),
+        'Bash'
+      )
     }
   } else {
-    function scan(text,field) {
-      for (const [,key] of text.matchAll(/{{\s*([^{}]+?)\s*}}/g)) add(key,field)
+    function scan(text, field) {
+      for (const [, key] of text.matchAll(/{{\s*([^{}]+?)\s*}}/g)) add(key, field)
     }
-    scan(n.url,'URL')
+    scan(n.url, 'URL')
     let headers
-    try { headers=Object.entries(JSON.parse(n.headers)).flat() } catch {}
-    for (const text of headers ?? [n.headers]) scan(String(text),'Cabeceras')
-    if (!['GET','HEAD'].includes(n.method)) scan(n.body,'Cuerpo')
+    try {
+      headers = Object.entries(JSON.parse(n.headers)).flat()
+    } catch {}
+    for (const text of headers ?? [n.headers]) scan(String(text), 'Cabeceras')
+    if (!['GET', 'HEAD'].includes(n.method)) scan(n.body, 'Cuerpo')
   }
-  return [...keys].map(([key,fields])=>({key,fields:[...fields],automatic:['previousOutput','previousStatus'].includes(key)}))
+  return [...keys].map(([key, fields]) => ({
+    key,
+    fields: [...fields],
+    automatic: ['previousOutput', 'previousStatus'].includes(key)
+  }))
 }
 
 export function dependencies(flow) {
-  const nodes=new Map(flow.nodes.map(n=>[n.id,n]))
-  const parents=new Map(flow.nodes.map(n=>[n.id,[]]))
+  const nodes = new Map(flow.nodes.map(n => [n.id, n]))
+  const parents = new Map(flow.nodes.map(n => [n.id, []]))
   for (const n of flow.nodes) for (const dest of new Set(destinations(n))) parents.get(dest)?.push(n)
   // Intersección de antecesores en todas las rutas, incluida la rama de error.
-  const memo=new Map()
+  const memo = new Map()
   function upstream(n) {
     if (memo.has(n.id)) return memo.get(n.id)
-    memo.set(n.id,[])
-    if (n.id===flow.entry) return []
-    const paths=parents.get(n.id).map(p=>[p,...upstream(p)])
+    memo.set(n.id, [])
+    if (n.id === flow.entry) return []
+    const paths = parents.get(n.id).map(p => [p, ...upstream(p)])
     // La unión siempre espera todas las entradas, también con el criterio «una».
-    const fork=n.type==='join' && flow.nodes.find(p=>p.type==='parallel' && p.join===n.id)
-    const shared=fork ? blockSources(fork) : (paths[0]??[]).filter(p=>p!==n && paths.every(path=>path.includes(p)))
-    memo.set(n.id,shared)
+    const fork = n.type === 'join' && flow.nodes.find(p => p.type === 'parallel' && p.join === n.id)
+    const shared = fork
+      ? blockSources(fork)
+      : (paths[0] ?? []).filter(p => p !== n && paths.every(path => path.includes(p)))
+    memo.set(n.id, shared)
     return shared
   }
   function blockSources(fork) {
-    const sources=new Set(upstream(fork))
+    const sources = new Set(upstream(fork))
     function include(n) {
       if (!n || sources.has(n)) return
       sources.add(n)
-      if (n.type==='parallel') {
+      if (n.type === 'parallel') {
         for (const id of destinations(n)) include(nodes.get(id))
-        const join=nodes.get(n.join)
+        const join = nodes.get(n.join)
         if (join) sources.add(join)
       }
     }
     include(fork)
     return [...sources]
   }
-  return new Map(flow.nodes.map(n=>{
-    const sources=upstream(n).filter(p=>!['parallel','condition'].includes(p.type))
-    const needs=requirements(n).map(item=>{
-      const {key,automatic}=item
-      const binding=Object.hasOwn(n.bindings??{},key)?n.bindings[key]:undefined
-      const provider=nodes.get(binding?.from)
-      const ready=automatic ? n.id!==flow.entry && parents.get(n.id).length>0 :
-        binding?.from ? sources.includes(provider) && (['status','output'].includes(binding.field) ||
-          binding.field==='json' && (Array.isArray(binding.path)
-            ? binding.path.length>0 && binding.path.every(key=>typeof key==='string')
-            : typeof binding.path==='string' && binding.path.trim()!=='')) :
-        typeof binding?.value==='string' && binding.value!==''
-      const origin=automatic ? parents.get(n.id).map(p=>p.name).join(' / ') :
-        provider?.name ?? (typeof binding?.label==='string'?binding.label:'Valor fijo')
-      return {...item,binding,ready,origin}
+  return new Map(
+    flow.nodes.map(n => {
+      const sources = upstream(n).filter(p => !['parallel', 'condition'].includes(p.type))
+      const needs = requirements(n).map(item => {
+        const {key, automatic} = item
+        const binding = Object.hasOwn(n.bindings ?? {}, key) ? n.bindings[key] : undefined
+        const provider = nodes.get(binding?.from)
+        const ready = automatic
+          ? n.id !== flow.entry && parents.get(n.id).length > 0
+          : binding?.from
+            ? sources.includes(provider) &&
+              (['status', 'output'].includes(binding.field) ||
+                (binding.field === 'json' &&
+                  (Array.isArray(binding.path)
+                    ? binding.path.length > 0 && binding.path.every(key => typeof key === 'string')
+                    : typeof binding.path === 'string' && binding.path.trim() !== '')))
+            : typeof binding?.value === 'string' && binding.value !== ''
+        const origin = automatic
+          ? parents
+              .get(n.id)
+              .map(p => p.name)
+              .join(' / ')
+          : (provider?.name ?? (typeof binding?.label === 'string' ? binding.label : 'Valor fijo'))
+        return {...item, binding, ready, origin}
+      })
+      return [n.id, {sources, needs, missing: needs.filter(i => !i.ready)}]
     })
-    return [n.id,{sources,needs,missing:needs.filter(i=>!i.ready)}]
-  }))
+  )
 }
 
-const parts=path=>Array.isArray(path)?path:path.trim().split('.')
-function readField(value,keys) {
+const parts = path => (Array.isArray(path) ? path : path.trim().split('.'))
+function readField(value, keys) {
   for (const key of keys) {
-    if (!value || typeof value!=='object' || !Object.hasOwn(value,key)) throw new Error()
-    value=value[key]
+    if (!value || typeof value !== 'object' || !Object.hasOwn(value, key)) throw new Error()
+    value = value[key]
   }
   return value
 }
 
-export const defaultLoopLimit=1000
-export const maxConcurrency=64
-export const maxRetries=20, maxRetryDelay=3600000
-export function retryPolicy({retries=0,retryDelayMs=1000}={}) {
-  if (!Number.isInteger(retries) || retries<0 || retries>maxRetries) throw new Error('Usa de 0 a '+maxRetries+' reintentos.')
-  if (!Number.isInteger(retryDelayMs) || retryDelayMs<0 || retryDelayMs>maxRetryDelay) {
-    throw new Error('La espera debe ser de 0 a '+maxRetryDelay+' milisegundos.')
+export const defaultLoopLimit = 1000
+export const maxConcurrency = 64
+export const maxRetries = 20,
+  maxRetryDelay = 3600000
+export function retryPolicy({retries = 0, retryDelayMs = 1000} = {}) {
+  if (!Number.isInteger(retries) || retries < 0 || retries > maxRetries)
+    throw new Error('Usa de 0 a ' + maxRetries + ' reintentos.')
+  if (!Number.isInteger(retryDelayMs) || retryDelayMs < 0 || retryDelayMs > maxRetryDelay) {
+    throw new Error('La espera debe ser de 0 a ' + maxRetryDelay + ' milisegundos.')
   }
-  return {retries,retryDelayMs}
+  return {retries, retryDelayMs}
 }
 export function loopConcurrency(loop) {
-  const value=loop?.concurrency===undefined?1:loop.concurrency
-  if (!Number.isInteger(value) || value<1 || value>maxConcurrency) {
-    throw new Error('Elige ejecución secuencial o entre 2 y '+maxConcurrency+' ejecuciones simultáneas.')
+  const value = loop?.concurrency === undefined ? 1 : loop.concurrency
+  if (!Number.isInteger(value) || value < 1 || value > maxConcurrency) {
+    throw new Error('Elige ejecución secuencial o entre 2 y ' + maxConcurrency + ' ejecuciones simultáneas.')
   }
   return value
 }
 export function listLabel(path) {
-  return path.map(k=>/^[\w-]+$/.test(k)?'.'+k:'['+JSON.stringify(k)+']').join('').replace(/^\./,'') || '$'
+  return (
+    path
+      .map(k => (/^[\w-]+$/.test(k) ? '.' + k : '[' + JSON.stringify(k) + ']'))
+      .join('')
+      .replace(/^\./, '') || '$'
+  )
 }
 
-export function readList(loop,results) {
-  const result=results.get(loop.from)
+export function readList(loop, results) {
+  const result = results.get(loop.from)
   if (!result) throw new Error('Prueba primero el servicio que devuelve la lista.')
-  let root,items
+  let root, items
   try {
-    root=JSON.parse(result.jsonText ?? result.output)
-    items=readField(root,loop.path)
+    root = JSON.parse(result.jsonText ?? result.output)
+    items = readField(root, loop.path)
     if (!Array.isArray(items)) throw new Error()
-  } catch { throw new Error('No se encontró la lista JSON «'+listLabel(loop.path)+'».') }
-  const limit=loop.limit ?? defaultLoopLimit
-  if (items.length>limit) throw new Error('La lista tiene '+items.length+' elementos y supera el máximo de '+limit+'. No se ejecutó el paso.')
-  return {loop,root,items}
+  } catch {
+    throw new Error('No se encontró la lista JSON «' + listLabel(loop.path) + '».')
+  }
+  const limit = loop.limit ?? defaultLoopLimit
+  if (items.length > limit)
+    throw new Error(
+      'La lista tiene ' + items.length + ' elementos y supera el máximo de ' + limit + '. No se ejecutó el paso.'
+    )
+  return {loop, root, items}
 }
 
 // El índice elegido en la muestra se sustituye solo dentro de la lista activa.
-function relativePath(binding,loop) {
-  if (!loop || binding.from!==loop.from || binding.field!=='json' || !binding.path) return
-  const keys=parts(binding.path)
-  if (!loop.path.every((k,i)=>keys[i]===k)) return
-  if (keys.length===loop.path.length) return []
-  if (/^\d+$/.test(keys[loop.path.length])) return keys.slice(loop.path.length+1)
+function relativePath(binding, loop) {
+  if (!loop || binding.from !== loop.from || binding.field !== 'json' || !binding.path) return
+  const keys = parts(binding.path)
+  if (!loop.path.every((k, i) => keys[i] === k)) return
+  if (keys.length === loop.path.length) return []
+  if (/^\d+$/.test(keys[loop.path.length])) return keys.slice(loop.path.length + 1)
 }
-export function loopField(binding,loop) {
+export function loopField(binding, loop) {
   if (!binding) return
-  const rel=relativePath(binding,loop)
-  if (rel) return listLabel(loop.path)+'[*]'+(rel.length?'.'+listLabel(rel):'')
+  const rel = relativePath(binding, loop)
+  if (rel) return listLabel(loop.path) + '[*]' + (rel.length ? '.' + listLabel(rel) : '')
 }
 
 // Los valores externos al elemento pertenecen a la ejecución original.
-export function editedInputs(node,vars,item) {
-  const needs=requirements(node).map(i=>({...i,binding:node.bindings?.[i.key]}))
-  const dynamic=needs.filter(i=>!i.automatic && relativePath(i.binding ?? {},node.forEach))
-  const changed=resolveInputs(dynamic,new Map(),null,{loop:node.forEach,items:[item]})
-  return {...vars,...changed}
+export function editedInputs(node, vars, item) {
+  const needs = requirements(node).map(i => ({...i, binding: node.bindings?.[i.key]}))
+  const dynamic = needs.filter(i => !i.automatic && relativePath(i.binding ?? {}, node.forEach))
+  const changed = resolveInputs(dynamic, new Map(), null, {loop: node.forEach, items: [item]})
+  return {...vars, ...changed}
 }
 
-export function resolveInputs(needs,results,previous,batch,index=0) {
-  return Object.fromEntries(needs.map(({key,automatic,binding:b})=>{
-    if (automatic) return [key,String(key==='previousOutput'?previous.output:previous.status)]
-    if (!b.from) return [key,b.value]
-    const result=results.get(b.from)
-    if (b.field==='status') return [key,String(result.status)]
-    if (b.field==='output') return [key,result.output]
-    try {
-      const rel=relativePath(b,batch?.loop)
-      const value=rel ? readField(batch.items[index],rel) :
-        readField(batch?.loop.from===b.from?batch.root:JSON.parse(result.jsonText ?? result.output),parts(b.path))
-      if (value==null) throw new Error()
-      const text=typeof value==='string'?value:JSON.stringify(value)
-      return [key,b.encodeQuery?encodeURIComponent(text):text]
-    } catch { throw new Error('No se pudo leer «'+(loopField(b,batch?.loop) || pathLabel(b.path))+'» para {{'+key+'}} en la respuesta de origen.') }
-  }))
+export function resolveInputs(needs, results, previous, batch, index = 0) {
+  return Object.fromEntries(
+    needs.map(({key, automatic, binding: b}) => {
+      if (automatic) return [key, String(key === 'previousOutput' ? previous.output : previous.status)]
+      if (!b.from) return [key, b.value]
+      const result = results.get(b.from)
+      if (b.field === 'status') return [key, String(result.status)]
+      if (b.field === 'output') return [key, result.output]
+      try {
+        const rel = relativePath(b, batch?.loop)
+        const value = rel
+          ? readField(batch.items[index], rel)
+          : readField(
+              batch?.loop.from === b.from ? batch.root : JSON.parse(result.jsonText ?? result.output),
+              parts(b.path)
+            )
+        if (value == null) throw new Error()
+        const text = typeof value === 'string' ? value : JSON.stringify(value)
+        return [key, b.encodeQuery ? encodeURIComponent(text) : text]
+      } catch {
+        throw new Error(
+          'No se pudo leer «' +
+            (loopField(b, batch?.loop) || pathLabel(b.path)) +
+            '» para {{' +
+            key +
+            '}} en la respuesta de origen.'
+        )
+      }
+    })
+  )
 }
 
 export function pathLabel(path) {
-  return Array.isArray(path)?path.map(k=>'['+JSON.stringify(k)+']').join(''):path
+  return Array.isArray(path) ? path.map(k => '[' + JSON.stringify(k) + ']').join('') : path
 }
 
-export function downstream(flow,start) {
-  const nodes=new Map(flow.nodes.map(n=>[n.id,n]))
-  const ids=new Set()
+export function downstream(flow, start) {
+  const nodes = new Map(flow.nodes.map(n => [n.id, n]))
+  const ids = new Set()
   function visit(id) {
     if (!id || ids.has(id)) return
-    const n=nodes.get(id)
+    const n = nodes.get(id)
     if (!n) throw new Error('Paso de inicio no disponible.')
     ids.add(id)
     for (const dest of destinations(n)) visit(dest)

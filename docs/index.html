@@ -1,92 +1,155 @@
 <!doctype html>
 <html lang="es-PE">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>CuyMan · Cliente HTTP de código abierto para Mac | CuyCoders</title>
-  <meta name="description" content="Prueba tus APIs, simula respuestas y conecta solicitudes HTTP y tareas Bash en un canvas. CuyMan funciona en tu Mac sin cuenta.">
-  <link rel="canonical" href="https://cuyman.cuycoders.dev/">
-  <link rel="icon" href="cuyturo.png">
-  <meta name="theme-color" content="#f8f7fc">
-  <meta property="og:title" content="CuyMan · Prueba tus APIs en tu Mac">
-  <meta property="og:description" content="Cliente HTTP, mocks y flujos visuales. Código abierto de CuyCoders.">
-  <meta property="og:image" content="https://cuyman.cuycoders.dev/cuyman.png">
-  <meta property="og:url" content="https://cuyman.cuycoders.dev/">
-  <meta property="og:type" content="website">
-  <link rel="stylesheet" href="sitio.css">
-  <script src="demo.js" defer></script>
-</head>
-<body>
-<header class="wrap">
-  <a class="brand" href="./"><img src="cuyturo.png" alt="" width="43" height="43">CuyMan</a>
-  <nav aria-label="Principal">
-    <a href="#recorrido">Recorrido</a>
-    <a href="#productos">CuyCoders</a>
-    <a class="repo" href="https://github.com/0sw2ld0/CuyMan">GitHub <span aria-hidden="true">↗</span></a>
-  </nav>
-</header>
-<main>
-  <section class="hero wrap">
-    <div>
-      <p class="eyebrow">Cliente HTTP · Código abierto</p>
-      <h1>Prueba tus APIs.<br><em>En tu Mac.</em></h1>
-      <p class="lead">Envía solicitudes, simula respuestas y conecta servicios en un canvas. Trabaja con tus colecciones de Postman sin crear una cuenta.</p>
-      <a class="button" href="https://github.com/0sw2ld0/CuyMan/releases/latest/download/CuyMan.dmg">
-        <svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>
-        Descargar para Mac
-      </a>
-      <p class="meta">macOS 13 o superior · Apple Silicon e Intel</p>
-      <div class="links"><a href="https://github.com/0sw2ld0/CuyMan/releases/latest/download/CuyMan.vsix">Extensión de VS Code</a><a href="https://github.com/0sw2ld0/CuyMan/releases">Versiones y SHA-256</a></div>
-    </div>
-    <article class="demo" aria-label="Ejemplo interactivo de un mock">
-      <div class="bar"><span aria-hidden="true"><i></i><i></i><i></i></span>Mock · Inventario</div>
-      <div class="request"><code><b>GET</b> /inventario</code><button id="run" hidden>Ejecutar <span aria-hidden="true">▶</span></button></div>
-      <div class="timeline" aria-hidden="true">
-        <span>503<small>Intento 1</small></span>
-        <span>503<small>Intento 2</small></span>
-        <span>200<small>Intento 3</small></span>
-      </div>
-      <div class="response" role="status" aria-live="polite" aria-atomic="true">
-        <div id="result">200 OK · 2 reintentos</div>
-        <pre id="body">{
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>CuyMan · Cliente HTTP de código abierto para Mac | CuyCoders</title>
+    <meta
+      name="description"
+      content="Prueba tus APIs, simula respuestas y conecta solicitudes HTTP y tareas Bash en un canvas. CuyMan funciona en tu Mac sin cuenta."
+    />
+    <link rel="canonical" href="https://cuyman.cuycoders.dev/" />
+    <link rel="icon" href="cuyturo.png" />
+    <meta name="theme-color" content="#f8f7fc" />
+    <meta property="og:title" content="CuyMan · Prueba tus APIs en tu Mac" />
+    <meta property="og:description" content="Cliente HTTP, mocks y flujos visuales. Código abierto de CuyCoders." />
+    <meta property="og:image" content="https://cuyman.cuycoders.dev/cuyman.png" />
+    <meta property="og:url" content="https://cuyman.cuycoders.dev/" />
+    <meta property="og:type" content="website" />
+    <link rel="stylesheet" href="sitio.css" />
+    <script src="demo.js" defer></script>
+  </head>
+  <body>
+    <header class="wrap">
+      <a class="brand" href="./"><img src="cuyturo.png" alt="" width="43" height="43" />CuyMan</a>
+      <nav aria-label="Principal">
+        <a href="#recorrido">Recorrido</a>
+        <a href="#productos">CuyCoders</a>
+        <a class="repo" href="https://github.com/0sw2ld0/CuyMan">GitHub <span aria-hidden="true">↗</span></a>
+      </nav>
+    </header>
+    <main>
+      <section class="hero wrap">
+        <div>
+          <p class="eyebrow">Cliente HTTP · Código abierto</p>
+          <h1>Prueba tus APIs.<br /><em>En tu Mac.</em></h1>
+          <p class="lead">
+            Envía solicitudes, simula respuestas y conecta servicios en un canvas. Trabaja con tus colecciones de
+            Postman sin crear una cuenta.
+          </p>
+          <a class="button" href="https://github.com/0sw2ld0/CuyMan/releases/latest/download/CuyMan.dmg">
+            <svg
+              aria-hidden="true"
+              width="21"
+              height="21"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              stroke-width="2"
+            >
+              <path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4" />
+            </svg>
+            Descargar para Mac
+          </a>
+          <p class="meta">macOS 13 o superior · Apple Silicon e Intel</p>
+          <div class="links">
+            <a href="https://github.com/0sw2ld0/CuyMan/releases/latest/download/CuyMan.vsix">Extensión de VS Code</a
+            ><a href="https://github.com/0sw2ld0/CuyMan/releases">Versiones y SHA-256</a>
+          </div>
+        </div>
+        <article class="demo" aria-label="Ejemplo interactivo de un mock">
+          <div class="bar">
+            <span aria-hidden="true"><i></i><i></i><i></i></span>Mock · Inventario
+          </div>
+          <div class="request">
+            <code><b>GET</b> /inventario</code
+            ><button id="run" hidden>Ejecutar <span aria-hidden="true">▶</span></button>
+          </div>
+          <div class="timeline" aria-hidden="true">
+            <span>503<small>Intento 1</small></span>
+            <span>503<small>Intento 2</small></span>
+            <span>200<small>Intento 3</small></span>
+          </div>
+          <div class="response" role="status" aria-live="polite" aria-atomic="true">
+            <div id="result">200 OK · 2 reintentos</div>
+            <pre id="body">
+{
   "disponible": true
 }</pre>
-      </div>
-      <p>Simulación en tu navegador. Tras dos fallos, el servicio responde. CuyMan espera 500 ms entre intentos.</p>
-    </article>
-  </section>
-  <section id="recorrido">
-    <div class="wrap tour">
-      <div>
-        <p class="eyebrow">Dentro de CuyMan</p>
-        <h2>De una petición a un flujo completo</h2>
-        <div class="features">
-          <button aria-pressed="true" data-shot="cuyman.png" data-alt="Editor de una petición GET con su respuesta JSON"><strong>01 &nbsp; Solicitudes HTTP</strong>Importa colecciones, usa variables y prueba scripts con pm.sendRequest.</button>
-          <button aria-pressed="false" data-shot="canvas-ampliado.png" data-alt="Canvas con rutas de éxito y error conectadas a dos tareas Bash"><strong>02 &nbsp; Flujos visuales</strong>Conecta HTTP y Bash. Decide qué hacer ante un error y programa el flujo con cron.</button>
-          <button aria-pressed="false" data-shot="paralelo.png" data-alt="Selector de campos JSON y control de concurrencia"><strong>03 &nbsp; Ejecución en paralelo</strong>Elige campos del JSON, recorre listas y vuelve a ejecutar solo lo que falló.</button>
+          </div>
+          <p>Simulación en tu navegador. Tras dos fallos, el servicio responde. CuyMan espera 500 ms entre intentos.</p>
+        </article>
+      </section>
+      <section id="recorrido">
+        <div class="wrap tour">
+          <div>
+            <p class="eyebrow">Dentro de CuyMan</p>
+            <h2>De una petición a un flujo completo</h2>
+            <div class="features">
+              <button
+                aria-pressed="true"
+                data-shot="cuyman.png"
+                data-alt="Editor de una petición GET con su respuesta JSON"
+              >
+                <strong>01 &nbsp; Solicitudes HTTP</strong>Importa colecciones, usa variables y prueba scripts con
+                pm.sendRequest.
+              </button>
+              <button
+                aria-pressed="false"
+                data-shot="canvas-ampliado.png"
+                data-alt="Canvas con rutas de éxito y error conectadas a dos tareas Bash"
+              >
+                <strong>02 &nbsp; Flujos visuales</strong>Conecta HTTP y Bash. Decide qué hacer ante un error y programa
+                el flujo con cron.
+              </button>
+              <button
+                aria-pressed="false"
+                data-shot="paralelo.png"
+                data-alt="Selector de campos JSON y control de concurrencia"
+              >
+                <strong>03 &nbsp; Ejecución en paralelo</strong>Elige campos del JSON, recorre listas y vuelve a
+                ejecutar solo lo que falló.
+              </button>
+            </div>
+          </div>
+          <a id="zoom" href="cuyman.png"
+            ><img
+              id="shot"
+              src="cuyman.png"
+              alt="Editor de una petición GET con su respuesta JSON"
+              width="1400"
+              height="920"
+            /><span>Ampliar captura ↗</span></a
+          >
         </div>
+      </section>
+      <section class="quick wrap">
+        <h2>Tu primer flujo local</h2>
+        <p>
+          Descarga el ejemplo y ábrelo en <strong>Importar → Flujo de CuyMan</strong>. Revisa el archivo, impórtalo y
+          pulsa <strong>Ejecutar</strong> para generar un identificador y enviarlo al servicio de eco de CuyMan en el
+          puerto 4177.
+        </p>
+        <div class="links">
+          <a download href="UUID.cuyman.flow.json">Descargar flujo de ejemplo ↓</a
+          ><a href="https://github.com/0sw2ld0/CuyMan#readme">Guía de la app, CLI y MCP ↗</a>
+        </div>
+      </section>
+    </main>
+    <footer id="productos">
+      <div class="wrap">
+        <h2>Más productos de <a href="https://cuycoders.dev/#proyectos">CuyCoders ↗</a></h2>
+        <nav aria-label="Productos de CuyCoders">
+          <a href="https://alfalfacode.cuycoders.dev/">AlfalfaCode</a>
+          <a href="https://cuysalud.cuycoders.dev/">CuySalud</a>
+          <a href="https://cuysecreto.cuycoders.dev/">CuySecreto</a>
+          <a href="https://cuymercado.cuycoders.dev/">CuyMercado</a>
+          <a href="https://aguacerca.cuycoders.dev/">Agua Cerca</a>
+          <a href="https://github.com/0sw2ld0/CuySearch">CuySearch</a>
+        </nav>
       </div>
-      <a id="zoom" href="cuyman.png"><img id="shot" src="cuyman.png" alt="Editor de una petición GET con su respuesta JSON" width="1400" height="920"><span>Ampliar captura ↗</span></a>
-    </div>
-  </section>
-  <section class="quick wrap">
-    <h2>Tu primer flujo local</h2>
-    <p>Descarga el ejemplo y ábrelo en <strong>Importar → Flujo de CuyMan</strong>. Revisa el archivo, impórtalo y pulsa <strong>Ejecutar</strong> para generar un identificador y enviarlo al servicio de eco de CuyMan en el puerto 4177.</p>
-    <div class="links"><a download href="UUID.cuyman.flow.json">Descargar flujo de ejemplo ↓</a><a href="https://github.com/0sw2ld0/CuyMan#readme">Guía de la app, CLI y MCP ↗</a></div>
-  </section>
-</main>
-<footer id="productos">
-  <div class="wrap">
-    <h2>Más productos de <a href="https://cuycoders.dev/#proyectos">CuyCoders ↗</a></h2>
-    <nav aria-label="Productos de CuyCoders">
-      <a href="https://alfalfacode.cuycoders.dev/">AlfalfaCode</a>
-      <a href="https://cuysalud.cuycoders.dev/">CuySalud</a>
-      <a href="https://cuysecreto.cuycoders.dev/">CuySecreto</a>
-      <a href="https://cuymercado.cuycoders.dev/">CuyMercado</a>
-      <a href="https://aguacerca.cuycoders.dev/">Agua Cerca</a>
-      <a href="https://github.com/0sw2ld0/CuySearch">CuySearch</a>
-    </nav>
-  </div>
-</footer>
-</body>
+    </footer>
+  </body>
 </html>

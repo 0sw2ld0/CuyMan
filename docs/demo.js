@@ -10,7 +10,7 @@ run.addEventListener('click', async () => {
     stages.forEach((item, index) => item.classList.toggle('pending', index > i))
     result.classList.toggle('failed', !ok)
     result.textContent = ok ? '200 OK · 2 reintentos' : '503 · Intento ' + (i + 1) + ' de 3'
-    body.textContent = JSON.stringify(ok ? {disponible:true} : {error:'Fallo simulado', intento:i+1}, null, 2)
+    body.textContent = JSON.stringify(ok ? {disponible: true} : {error: 'Fallo simulado', intento: i + 1}, null, 2)
     if (!ok) await new Promise(resolve => setTimeout(resolve, 500))
   }
   run.disabled = false

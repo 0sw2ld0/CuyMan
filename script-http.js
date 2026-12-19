@@ -1,10 +1,11 @@
-import { graphqlBody } from './public/model.js'
-import { send } from './http.js'
+import {graphqlBody} from './public/model.js'
+import {send} from './http.js'
 
 const MiB = 1024 * 1024
-const pairs = rows => Array.isArray(rows)
-  ? rows.filter(row => !row.disabled && row.enabled !== false).map(row => [String(row.key),String(row.value ?? '')])
-  : Object.entries(rows ?? {}).map(([key,value]) => [key,String(value)])
+const pairs = rows =>
+  Array.isArray(rows)
+    ? rows.filter(row => !row.disabled && row.enabled !== false).map(row => [String(row.key), String(row.value ?? '')])
+    : Object.entries(rows ?? {}).map(([key, value]) => [key, String(value)])
 
 function urlOf(url) {
   if (typeof url === 'string') return url
@@ -13,15 +14,21 @@ function urlOf(url) {
   const host = Array.isArray(url.host) ? url.host.join('.') : url.host
   const path = Array.isArray(url.path) ? url.path.join('/') : url.path
   const query = new URLSearchParams(pairs(url.query)).toString()
-  return (url.protocol || 'https') + '://' + host + (url.port ? ':' + url.port : '') +
-    (path ? '/' + path : '') + (query ? '?' + query : '')
+  return (
+    (url.protocol || 'https') +
+    '://' +
+    host +
+    (url.port ? ':' + url.port : '') +
+    (path ? '/' + path : '') +
+    (query ? '?' + query : '')
+  )
 }
 
 function requestBody(body, headers) {
   if (body == null || body.disabled) return ''
   if (typeof body === 'string') return body
   function contentType(value) {
-    if (!headers.some(([key]) => key.toLowerCase() === 'content-type')) headers.push(['Content-Type',value])
+    if (!headers.some(([key]) => key.toLowerCase() === 'content-type')) headers.push(['Content-Type', value])
   }
   if (body.mode === 'graphql') {
     contentType('application/json')
@@ -40,18 +47,22 @@ function requestBody(body, headers) {
 
 // Los mensajes vienen del intérprete. Nunca se heredan credenciales de la solicitud principal.
 export async function scriptRequest(config, timeout, signal) {
-  if (typeof config === 'string') config = { url:config }
+  if (typeof config === 'string') config = {url: config}
   const method = String(config?.method ?? 'GET').toUpperCase()
   const url = urlOf(config?.url)
-  if (!/^https?:\/\//i.test(url) || /{{[^{}]+}}/.test(url)) throw new Error('Usa una URL HTTP o HTTPS con variables resueltas.')
+  if (!/^https?:\/\//i.test(url) || /{{[^{}]+}}/.test(url))
+    throw new Error('Usa una URL HTTP o HTTPS con variables resueltas.')
   if (config.auth && config.auth.type !== 'noauth') throw new Error('Usa la cabecera Authorization en pm.sendRequest.')
   const headers = pairs(config.header ?? config.headers)
   const body = requestBody(config.body, headers)
   if (Buffer.byteLength(body) > 2 * MiB) throw new Error('El cuerpo de pm.sendRequest supera 2 MiB.')
   const result = await send({method, url, headers, body, timeout}, signal, 2 * MiB)
   return {
-    status:result.status, reason:result.reason, ms:result.ms, size:result.size,
-    text:Buffer.from(result.data,'base64').toString('utf8'),
-    headers:result.headers.map(([key,value]) => ({key,value}))
+    status: result.status,
+    reason: result.reason,
+    ms: result.ms,
+    size: result.size,
+    text: Buffer.from(result.data, 'base64').toString('utf8'),
+    headers: result.headers.map(([key, value]) => ({key, value}))
   }
 }

@@ -1,75 +1,110 @@
 <!doctype html>
 <html lang="es">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="cuyman" content="__TOKEN__">
-  <title>CuyMan · Cliente HTTP</title>
-  <link rel="icon" href="/icon.png">
-  <link rel="stylesheet" href="/style.css">
-  <link rel="stylesheet" href="/flows.css">
-  <link rel="stylesheet" href="/tools.css">
-  <link rel="stylesheet" href="/agents.css">
-  <link rel="stylesheet" href="/testing.css">
-  <script type="module" src="/app.js"></script>
-</head>
-<body>
-<header>
-  <div class="brand"><span class="avatar"><img src="/icon.png" alt="Cuyturo"></span>CuyMan</div>
-  <nav class="workspace"><button id="showHttp" class="chosen"><i data-icon="layers"></i>Solicitudes</button>
-    <button id="showFlows"><i data-icon="flow"></i>Flujos</button></nav>
-  <span class="grow"></span>
-  <button data-act="agents" title="Mapa, impacto, código y permisos MCP" aria-label="Agentes"><i data-icon="share"></i><span>Agentes</span></button>
-  <button data-act="mock" title="Servidor simulado" aria-label="Servidor simulado"><i data-icon="terminal"></i><span>Mock</span></button>
-  <button data-act="vscode" title="Extensión para Visual Studio Code" aria-label="VS Code"><i data-icon="code"></i><span>VS Code</span></button>
-  <button data-act="import" title="Importar Postman, OpenAPI, cURL o un flujo" aria-label="Importar"><i data-icon="download"></i><span>Importar</span></button>
-  <input hidden type="file" id="file" accept="application/json,.json,.yaml,.yml">
-  <button data-act="export" title="Exportar colección, entorno o flujo" aria-label="Exportar"><i data-icon="upload"></i><span>Exportar</span></button>
-  <span class="divider"></span>
-  <div id="env"></div>
-  <button class="square" data-act="theme" title="Cambiar tema"></button>
-</header>
-<div id="work">
-  <aside>
-    <nav id="sideTabs" class="tabs"></nav>
-    <div class="search">
-      <label><i data-icon="search"></i><input type="search" id="filter" placeholder="Buscar solicitudes" aria-label="Buscar solicitudes"><kbd>⌘ K</kbd></label>
-      <button class="outline square" data-act="new" title="Nueva solicitud"><i data-icon="plus"></i></button>
-    </div>
-    <div id="tree"></div>
-    <div class="asideFoot"><button data-act="collection"><i data-icon="plus"></i>Nueva colección</button></div>
-  </aside>
-  <main>
-    <div class="strip"><button class="square" data-act="sidebar" title="Mostrar u ocultar panel"><i data-icon="panel"></i></button>
-      <div id="openTabs"></div><button class="square" data-act="new" title="Nueva solicitud"><i data-icon="plus"></i></button>
-    </div>
-    <section id="editor">
-      <div id="crumb"></div>
-      <form id="address">
-        <div id="endpoint">
-          <label id="verb"><select aria-label="Método HTTP" id="method"></select><i data-icon="down"></i></label>
-          <span class="divider"></span>
-          <div id="target"><div id="highlight"></div><input id="url" aria-label="URL" spellcheck="false" autocomplete="off" placeholder="https://api.example.com/ruta"></div>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="cuyman" content="__TOKEN__" />
+    <title>CuyMan · Cliente HTTP</title>
+    <link rel="icon" href="/icon.png" />
+    <link rel="stylesheet" href="/style.css" />
+    <link rel="stylesheet" href="/flows.css" />
+    <link rel="stylesheet" href="/tools.css" />
+    <link rel="stylesheet" href="/agents.css" />
+    <link rel="stylesheet" href="/testing.css" />
+    <script type="module" src="/app.js"></script>
+  </head>
+  <body>
+    <header>
+      <div class="brand">
+        <span class="avatar"><img src="/icon.png" alt="Cuyturo" /></span>CuyMan
+      </div>
+      <nav class="workspace">
+        <button id="showHttp" class="chosen"><i data-icon="layers"></i>Solicitudes</button>
+        <button id="showFlows"><i data-icon="flow"></i>Flujos</button>
+      </nav>
+      <span class="grow"></span>
+      <button data-act="agents" title="Mapa, impacto, código y permisos MCP" aria-label="Agentes">
+        <i data-icon="share"></i><span>Agentes</span>
+      </button>
+      <button data-act="mock" title="Servidor simulado" aria-label="Servidor simulado">
+        <i data-icon="terminal"></i><span>Mock</span>
+      </button>
+      <button data-act="vscode" title="Extensión para Visual Studio Code" aria-label="VS Code">
+        <i data-icon="code"></i><span>VS Code</span>
+      </button>
+      <button data-act="import" title="Importar Postman, OpenAPI, cURL o un flujo" aria-label="Importar">
+        <i data-icon="download"></i><span>Importar</span>
+      </button>
+      <input hidden type="file" id="file" accept="application/json,.json,.yaml,.yml" />
+      <button data-act="export" title="Exportar colección, entorno o flujo" aria-label="Exportar">
+        <i data-icon="upload"></i><span>Exportar</span>
+      </button>
+      <span class="divider"></span>
+      <div id="env"></div>
+      <button class="square" data-act="theme" title="Cambiar tema"></button>
+    </header>
+    <div id="work">
+      <aside>
+        <nav id="sideTabs" class="tabs"></nav>
+        <div class="search">
+          <label
+            ><i data-icon="search"></i
+            ><input type="search" id="filter" placeholder="Buscar solicitudes" aria-label="Buscar solicitudes" /><kbd
+              >⌘ K</kbd
+            ></label
+          >
+          <button class="outline square" data-act="new" title="Nueva solicitud"><i data-icon="plus"></i></button>
         </div>
-        <button type="submit" class="primary" id="send"></button>
-      </form>
-      <nav class="tabs" id="fields"></nav>
-      <div id="inputs"></div>
-    </section>
-    <div id="resize" title="Arrastra para ajustar el panel de respuesta"></div>
-    <section id="response"></section>
-  </main>
-</div>
-<section id="flows" hidden></section>
-<footer>
-  <div><span class="dot"></span>Servidor local</div>
-  <button id="flowActivity" hidden></button>
-  <span class="grow"></span>
-  <button data-act="keys"><i data-icon="keyboard"></i>Atajos</button>
-  <span class="divider"></span>
-  <button data-act="settings"><i data-icon="sliders"></i>Preferencias</button>
-</footer>
-<dialog id="modal"></dialog>
-<div role="status" id="toast" hidden></div>
-</body>
+        <div id="tree"></div>
+        <div class="asideFoot">
+          <button data-act="collection"><i data-icon="plus"></i>Nueva colección</button>
+        </div>
+      </aside>
+      <main>
+        <div class="strip">
+          <button class="square" data-act="sidebar" title="Mostrar u ocultar panel"><i data-icon="panel"></i></button>
+          <div id="openTabs"></div>
+          <button class="square" data-act="new" title="Nueva solicitud"><i data-icon="plus"></i></button>
+        </div>
+        <section id="editor">
+          <div id="crumb"></div>
+          <form id="address">
+            <div id="endpoint">
+              <label id="verb"
+                ><select aria-label="Método HTTP" id="method"></select
+                ><i data-icon="down"></i
+              ></label>
+              <span class="divider"></span>
+              <div id="target">
+                <div id="highlight"></div>
+                <input
+                  id="url"
+                  aria-label="URL"
+                  spellcheck="false"
+                  autocomplete="off"
+                  placeholder="https://api.example.com/ruta"
+                />
+              </div>
+            </div>
+            <button type="submit" class="primary" id="send"></button>
+          </form>
+          <nav class="tabs" id="fields"></nav>
+          <div id="inputs"></div>
+        </section>
+        <div id="resize" title="Arrastra para ajustar el panel de respuesta"></div>
+        <section id="response"></section>
+      </main>
+    </div>
+    <section id="flows" hidden></section>
+    <footer>
+      <div><span class="dot"></span>Servidor local</div>
+      <button id="flowActivity" hidden></button>
+      <span class="grow"></span>
+      <button data-act="keys"><i data-icon="keyboard"></i>Atajos</button>
+      <span class="divider"></span>
+      <button data-act="settings"><i data-icon="sliders"></i>Preferencias</button>
+    </footer>
+    <dialog id="modal"></dialog>
+    <div role="status" id="toast" hidden></div>
+  </body>
 </html>

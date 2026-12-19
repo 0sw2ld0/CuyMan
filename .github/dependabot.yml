@@ -5,7 +5,7 @@ updates:
     schedule:
       interval: weekly
       day: monday
-      time: "08:15"
+      time: '08:15'
       timezone: America/Lima
     versioning-strategy: increase
     open-pull-requests-limit: 5
@@ -15,6 +15,6 @@ updates:
     schedule:
       interval: weekly
       day: monday
-      time: "08:30"
+      time: '08:30'
       timezone: America/Lima
     open-pull-requests-limit: 3

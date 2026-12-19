@@ -665,7 +665,7 @@ npm test
 npm run vsix
 ```
 
-`npm run lint` revisa el código con ESLint y el CI lo ejecuta antes de las pruebas. Las reglas de [eslint.config.js](eslint.config.js) solo buscan errores, no imponen estilo. El formato se define en [.prettierrc.json](.prettierrc.json): `npm run format:check` lista los archivos que no lo cumplen y `npm run format` los reescribe. Las pruebas usan `node:test` y un puerto temporal local. El empaquetado usa Python 3 y los paquetes instalados según `package-lock.json`. El archivo generado se guarda en `dist/CuyMan.vsix`.
+`npm run lint` revisa el código con ESLint y el CI lo ejecuta antes de las pruebas. Las reglas de [eslint.config.js](eslint.config.js) solo buscan errores, no imponen estilo. El formato se define en [.prettierrc.json](.prettierrc.json): El CI también ejecuta `npm run format:check`, que lista los archivos que no lo cumplen. Ejecuta `npm run format` antes de hacer un commit para reescribirlos. Las pruebas usan `node:test` y un puerto temporal local. El empaquetado usa Python 3 y los paquetes instalados según `package-lock.json`. El archivo generado se guarda en `dist/CuyMan.vsix`.
 
 | Código | Función |
 | --- | --- |

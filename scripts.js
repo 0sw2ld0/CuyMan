@@ -1,4 +1,4 @@
-import { Worker } from 'node:worker_threads'
+import {Worker} from 'node:worker_threads'
 
 // El único intercambio con QuickJS son cadenas JSON. Un worker por fase permite
 // cancelar incluso cuando una operación nativa del intérprete tarda demasiado.
@@ -6,7 +6,9 @@ export function runScripts(input, signal) {
   return new Promise((resolve, reject) => {
     signal?.throwIfAborted()
     const worker = new Worker(new URL('./script-worker.js', import.meta.url), {
-      workerData: input, execArgv: [], resourceLimits: { maxOldGenerationSizeMb: 96 }
+      workerData: input,
+      execArgv: [],
+      resourceLimits: {maxOldGenerationSizeMb: 96}
     })
     const stop = () => finish(new Error('Script cancelado.'))
     const seconds = Number.isInteger(input.timeout) && input.timeout >= 1 && input.timeout <= 120 ? input.timeout : 30
@@ -19,7 +21,7 @@ export function runScripts(input, signal) {
       if (error) reject(error)
       else resolve(result)
     }
-    signal?.addEventListener('abort', stop, { once: true })
+    signal?.addEventListener('abort', stop, {once: true})
     worker.once('error', finish)
     worker.once('exit', () => finish(new Error('Se interrumpió el script.')))
     worker.once('message', result => finish(null, result))
