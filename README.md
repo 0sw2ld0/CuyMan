@@ -659,6 +659,8 @@ El intérprete QuickJS usa 48 MiB, con 1,2 segundos de ejecución activa y el ti
 
 ## Desarrollo
 
+Para publicar una versión estable de la app, el DMG y la extensión de VS Code, sigue la [guía de despliegue](DESPLIEGUE.md).
+
 ```sh
 npm run lint
 npm test
