@@ -2,7 +2,7 @@
 
 Cambios de cada versión de CuyMan, de la más reciente a la más antigua. Las versiones anteriores a la 0.27.0 se describen en [GitHub Releases](https://github.com/0sw2ld0/CuyMan/releases).
 
-## Sin publicar
+## 0.29.0 · 2026-12-19
 
 ### Cambios
 
@@ -15,6 +15,11 @@ Cambios de cada versión de CuyMan, de la más reciente a la más antigua. Las v
 ### Correcciones
 
 - En **Programar**, las casillas «Activar horario» y «Notificaciones de macOS» vuelven a quedar junto a su texto.
+
+### Documentación
+
+- La web explica todas las funciones agrupadas en Probar, Automatizar y Compartir y conectar, y tiene versión en inglés en `cuyman.cuycoders.dev/en/`.
+- El README se amplía con las funciones que faltaban y tiene versión en inglés, `README.en.md`.
 
 ## 0.28.0 · 2026-12-19
 

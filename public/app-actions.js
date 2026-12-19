@@ -258,7 +258,7 @@ export function appActions(ctx) {
           : ''
       }
       <button type="button" class="outline" data-act="updates">${t('Buscar actualizaciones')}</button><p id="updateResult" role="status"></p>
-      <p>${t('CuyMan {version} · Código abierto bajo licencia MIT. Las colecciones y entornos se guardan en este navegador. El historial se borra al recargar.', {version: '0.28.0'})}</p>`,
+      <p>${t('CuyMan {version} · Código abierto bajo licencia MIT. Las colecciones y entornos se guardan en este navegador. El historial se borra al recargar.', {version: '0.29.0'})}</p>`,
         t('Guardar'),
         () => {
           db.timeout = ctx.$('#timeout').valueAsNumber
