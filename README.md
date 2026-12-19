@@ -8,7 +8,7 @@ Cliente HTTP local en español para probar APIs, subir archivos e intercambiar c
 
 ## Descargar para Mac
 
-[**Descargar CuyMan.dmg**](https://github.com/0sw2ld0/CuyMan/releases/latest/download/CuyMan.dmg) · [SHA-256](https://github.com/0sw2ld0/CuyMan/releases/latest/download/CuyMan.dmg.sha256) · [Versiones](https://github.com/0sw2ld0/CuyMan/releases)
+[**Descargar CuyMan.dmg**](https://github.com/0sw2ld0/CuyMan/releases/latest/download/CuyMan.dmg) · [SHA-256](https://github.com/0sw2ld0/CuyMan/releases/latest/download/CuyMan.dmg.sha256) · [Versiones](https://github.com/0sw2ld0/CuyMan/releases) · [Cambios](CHANGELOG.md)
 
 La app universal para macOS 13 o posterior incluye Node.js y la extensión de VS Code. Está firmada con Developer ID y notarizada por Apple. Abre el DMG, arrastra **CuyMan** a **Aplicaciones** y abre la copia instalada. Si vienes de la versión 0.13.0 o anterior, guarda tu trabajo y sal de CuyMan antes de copiar esta versión por primera vez.
 
@@ -659,7 +659,7 @@ El intérprete QuickJS usa 48 MiB, con 1,2 segundos de ejecución activa y el ti
 
 ## Desarrollo
 
-Para publicar una versión estable de la app, el DMG y la extensión de VS Code, sigue la [guía de despliegue](DESPLIEGUE.md).
+Para publicar una versión estable de la app, el DMG y la extensión de VS Code, sigue la [guía de despliegue](DESPLIEGUE.md). Los cambios de cada versión están en el [registro de cambios](CHANGELOG.md).
 
 ```sh
 npm run lint

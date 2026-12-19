@@ -35,7 +35,7 @@ Comprueba que `origin` apunta a `0sw2ld0/CuyMan` y que la rama incluye los cambi
 
 ## 2. Preparar y probar la versión
 
-Actualiza `version` en `package.json` y `vscode/package.json`, y las dos versiones del proyecto raíz en `package-lock.json`. Ajusta también el texto de versión en `public/app.js` y el identificador de exportación en `public/model.js` y `ejemplos/Local.postman_environment.json`. El script de compilación rellena la versión de la app en `Info.plist`.
+Actualiza `version` en `package.json` y `vscode/package.json`, y las dos versiones del proyecto raíz en `package-lock.json`. Ajusta también el texto de versión en `public/app-actions.js` y el identificador de exportación en `public/model.js` y `ejemplos/Local.postman_environment.json`. El script de compilación rellena la versión de la app en `Info.plist`. Añade la versión al principio de [CHANGELOG.md](CHANGELOG.md) con sus cambios para los usuarios.
 
 ```bash
 version=$(node -p "require('./package.json').version")
@@ -53,7 +53,7 @@ assert.match(version, /^\d+\.\d+\.\d+$/)
 for (const v of [lock.version, lock.packages[''].version, require('./vscode/package.json').version]) {
   assert.equal(v, version)
 }
-for (const path of ['public/app.js', 'public/model.js', 'ejemplos/Local.postman_environment.json']) {
+for (const path of ['public/app-actions.js', 'public/model.js', 'ejemplos/Local.postman_environment.json']) {
   assert.ok(fs.readFileSync(path, 'utf8').includes(version), path)
 }
 NODE
@@ -114,7 +114,7 @@ Revisa el diff. Incluye el VSIX que acaba de generar la compilación. Los archiv
 
 ```bash
 git diff --stat
-git add package.json package-lock.json vscode/package.json public/app.js public/model.js \
+git add package.json package-lock.json vscode/package.json public/app-actions.js public/model.js CHANGELOG.md \
   ejemplos/Local.postman_environment.json dist/CuyMan.vsix
 git diff --cached --check
 git diff --cached --stat
@@ -136,7 +136,7 @@ Espera a que **Seguridad de CuyMan** termine con `completed` y `success` para es
 
 ## 6. Crear y verificar el borrador
 
-Redacta las notas en el archivo indicado por `$notes`. Incluye novedades, cambios incompatibles y cualquier acción manual. Mantén la versión anterior como última estable mientras se cargan los adjuntos.
+Redacta las notas en el archivo indicado por `$notes` a partir de la entrada de la versión en `CHANGELOG.md`. Incluye novedades, cambios incompatibles y cualquier acción manual. Mantén la versión anterior como última estable mientras se cargan los adjuntos.
 
 ```bash
 test -s "$notes"
