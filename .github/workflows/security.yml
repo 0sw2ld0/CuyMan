@@ -26,6 +26,7 @@ jobs:
           package-manager-cache: false
       - run: npm audit --include=dev --audit-level=low
       - run: npm ci --include=dev --ignore-scripts --no-fund --no-audit
+      - run: npm run lint
       - run: npm test
 
   runtime:

@@ -1,6 +1,7 @@
 // Agrupar pulsaciones consecutivas del mismo campo. Una operación del canvas ocupa un solo turno.
 export function journal(initial,selection) {
-  let entries=[{text:JSON.stringify(initial),selection}],index=0,group,last=0
+  const entries=[{text:JSON.stringify(initial),selection}]
+  let index=0,group,last=0
   return {
     get undo(){return index>0},
     get redo(){return index+1<entries.length},

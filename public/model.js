@@ -170,7 +170,7 @@ export function prepare(req, env, timeout) {
   }
   const body = req.format === 'Ninguno' || ['GET', 'HEAD'].includes(req.method) ? '' : expand(req.body)
   if (body && req.format === 'JSON') {
-    try { JSON.parse(body) } catch (e) { throw new Error('JSON inválido. ' + e.message) }
+    try { JSON.parse(body) } catch (e) { throw new Error('JSON inválido. ' + e.message, { cause: e }) }
   }
   if (body && !has('content-type')) headers.push(['Content-Type', req.format === 'JSON' ? 'application/json' : 'text/plain; charset=utf-8'])
   return { url, method: req.method, headers, body, timeout, ...(vault?{vault}:{}) }

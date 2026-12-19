@@ -52,7 +52,7 @@ function selectRows(original,node,selection) {
         const item=restoreSecrets(row.item,structuredClone(edit.item))
         const vars=editedInputs(node,row.vars,item)
         rows.push({...row,item,vars,incomplete:false})
-      } catch (e) { throw new Error('Elemento '+row.position+' · '+e.message) }
+      } catch (e) { throw new Error('Elemento '+row.position+' · '+e.message,{cause:e}) }
     } else {
       if (row.incomplete) throw new Error('Corrige el JSON del elemento '+row.position+' antes de enviarlo.')
       rows.push({...row})

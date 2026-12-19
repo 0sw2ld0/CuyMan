@@ -84,7 +84,7 @@ function redactRequest(node) {
       })
       if (changed) node.body=JSON.stringify(body)
     } catch (error) {
-      if (!(error instanceof SyntaxError)) throw new Error('Revisa la profundidad del JSON.')
+      if (!(error instanceof SyntaxError)) throw new Error('Revisa la profundidad del JSON.',{cause:error})
       node.body=node.body.replace(/(^|&)([^=&\s]+)=([^&]*)/g,params)
     }
   }

@@ -11,6 +11,9 @@
     "start": "node server.js",
     "mcp": "node cli.js mcp",
     "test": "node --test",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
     "audit:node": "node tools/audit-node.js",
     "vsix": "python3 tools/package-vsix.py",
     "cli": "node cli.js"
@@ -27,6 +30,10 @@
     "cuyman": "cli.js"
   },
   "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "eslint": "10.17.0",
+    "globals": "17.15.0",
+    "prettier": "3.10.3",
     "semver": "7.8.6"
   }
 }

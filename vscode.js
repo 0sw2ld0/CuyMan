@@ -32,9 +32,9 @@ export function extensionManager({run=promisify(execFile), dir=join(homedir(),'.
     catch (e) {
       if (e.code==='ENOENT') {
         if (automatic) return {state:'unavailable'}
-        throw new Error(missingCode)
+        throw new Error(missingCode,{cause:e})
       }
-      throw new Error(failed)
+      throw new Error(failed,{cause:e})
     }
     if (!current && automatic) return {state:'absent'}
     if (current && !isNewer(version,current)) {

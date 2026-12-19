@@ -6,6 +6,7 @@ import { scriptRequest } from './script-http.js'
 
 // Esta función se convierte en código para el intérprete WebAssembly. Ningún
 // objeto de Node, función del anfitrión ni descriptor de archivo cruza el límite.
+/* global chai -- chai lo carga el intérprete aislado, no Node. */
 function sandbox(input, generate) {
   const { request, response, scopes, scripts, phase } = input
   const tests = [], logs = [], changes = []

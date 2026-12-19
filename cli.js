@@ -58,6 +58,7 @@ const options = {
   'base-url':str,agent:str,'require-policy':bool,port:str,open:bool,help:{...bool,short:'h'},version:{...bool,short:'v'},dir:str,'allow-scripts':bool,
   'allow-bash':bool,'saved-flows':bool,outputs:bool
 }
+// eslint-disable-next-line no-control-regex -- Sustituye a propósito los caracteres de control de la terminal.
 const clean = value => stripVTControlCharacters(String(value)).replace(/[\x00-\x1f\x7f]/g,' ')
 const json = value => console.log(JSON.stringify(value,null,2))
 const load = async path => JSON.parse((await readFile(path,'utf8')).replace(/^\uFEFF/,''))

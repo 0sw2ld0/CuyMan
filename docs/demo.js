@@ -5,7 +5,7 @@ const body = document.querySelector('#body')
 run.hidden = false
 run.addEventListener('click', async () => {
   run.disabled = true
-  for (const [i, stage] of stages.entries()) {
+  for (const i of stages.keys()) {
     const ok = i === stages.length - 1
     stages.forEach((item, index) => item.classList.toggle('pending', index > i))
     result.classList.toggle('failed', !ok)
