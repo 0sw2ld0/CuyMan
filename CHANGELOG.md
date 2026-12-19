@@ -1,0 +1,31 @@
+# Registro de cambios
+
+Cambios de cada versión de CuyMan, de la más reciente a la más antigua. Las versiones anteriores a la 0.27.0 se describen en [GitHub Releases](https://github.com/0sw2ld0/CuyMan/releases).
+
+## 0.28.0 · 2026-12-19
+
+### Seguridad
+
+- La interfaz escapa siempre los datos que muestra. Los nombres de solicitudes, colecciones, flujos y pasos, las URL, los comandos Bash y las respuestas con HTML se ven como texto y no pueden inyectar marcado ni código en CuyMan. Antes algunos valores, como el método HTTP, se insertaban sin escapar.
+- Las comillas simples también se escapan en los atributos.
+
+### Cambios
+
+- Cuando un script agota su tiempo de CPU, el mensaje dice «Se agotó el tiempo del script.» en lugar de «InternalError: interrupted».
+
+### Desarrollo
+
+- `flows.js` y `app.js` se separan en módulos por responsabilidad: panel del paso, historial, edición de pasos, canvas y compartir flujos, y editor, respuesta, acciones, biblioteca y actualizaciones.
+- El HTML de la interfaz se escribe con la plantilla `` html`…` `` de `public/html.js`. La regla `cuyman/html-template` de ESLint impide volver a armarlo con texto.
+- Nuevas pruebas del entorno aislado de scripts, del agente de segundo plano con un launchd simulado y de la CLI, y una prueba de interfaz con datos maliciosos.
+
+## 0.27.0 · 2026-12-19
+
+### Novedades
+
+- Durante una prueba de **Flujos → Carga**, **Ver en el canvas** muestra encima de cada servicio su p95, sus errores y sus intentos en directo. Cada servicio cambia a verde, ámbar o rojo según su rendimiento, con un símbolo por estado. Los errores que el flujo recupera, como un 401 seguido de **Renovar sesión**, se muestran en ámbar.
+
+### Desarrollo
+
+- ESLint, formato con Prettier y pruebas de interfaz con Playwright, comprobados en el CI.
+- Guía de despliegue en `DESPLIEGUE.md`.
