@@ -1,5 +1,6 @@
 import {guides,guideFlow,parallelBlock,branchSteps,addBranch,nestBranch} from './flow-guides.js'
-import {flowLoadDialog} from './testing.js'
+import {flowLoadDialog,closeFlowLoad,redrawFlowLoad,gradeLabels,gradeMarks} from './testing.js'
+import {serviceGrade} from './load-plan.js'
 import {debugDialog} from './tools.js'
 import {journal,draftStore} from './flow-edit.js'
 import {curlDialog} from './curl-import.js'
@@ -31,7 +32,7 @@ export function setupFlows({db,dialog,notify,esc,icon,environment,unpack,downloa
     if (!breakpoints.has(current.id)) breakpoints.set(current.id,new Set())
     return breakpoints.get(current.id)
   }
-  let testing,viewport
+  let testing,viewport,live
   let saved=[], events=[], current, selected, dirty=false, link, connecting=false, pending=false
   let status={running:[],next:{},zone:Intl.DateTimeFormat().resolvedOptions().timeZone}
   const option=(key,label,value)=>`<option value="${esc(key)}" ${key===value?'selected':''}>${esc(label)}</option>`
@@ -135,6 +136,7 @@ export function setupFlows({db,dialog,notify,esc,icon,environment,unpack,downloa
   }
   function load(flow,restore=true) {
     testing?.abort()
+    if (flow.id!==current?.id) closeFlowLoad()
     samples.clear()
     const draft=restore && drafts.list().find(d=>d.flow?.id===flow.id)
     const original=saved.find(f=>f.id===flow.id)
@@ -147,6 +149,7 @@ export function setupFlows({db,dialog,notify,esc,icon,environment,unpack,downloa
     changes=journal(original ?? current,original?.entry ?? selected)
     if (draft) changes.record(current,selected)
     render()
+    redrawFlowLoad()
     if (draft) notify('Borrador local recuperado. Guardar aplicará los cambios al flujo.')
   }
   function mark(key) {
@@ -302,6 +305,7 @@ export function setupFlows({db,dialog,notify,esc,icon,environment,unpack,downloa
             <span id="wfHint"></span><span class="grow"></span>${button('wfArrange','layers','Ordenar','')}
             <div id="wfView" role="group" aria-label="Vista del canvas"></div></div>
           <div id="wfScroll"><div id="wfCanvas"></div></div>
+          <section id="wfLoadDock" class="loadDock" aria-label="Prueba de carga en el canvas" hidden></section>
         </div>
         <section id="wfEdit"></section>
       </div>
@@ -326,7 +330,12 @@ export function setupFlows({db,dialog,notify,esc,icon,environment,unpack,downloa
     $('#wfRun').onclick=()=>status.running.includes(current.id)?command('stop'):save(true)
     $('#wfLoad').onclick=()=>{
       const flow=structuredClone(current)
-      if (validateSteps(flow,true)) flowLoadDialog({dialog,flow,esc,download})
+      if (!validateSteps(flow,true)) return
+      flowLoadDialog({dialog,flow,esc,download,canvas:{
+        dock:()=>$('#wfLoadDock'),
+        onReport:report=>{live=new Map(report.services.map(s=>[s.id,s]));paintLoad()},
+        onClear:()=>{live=undefined;paintLoad()}
+      }})
     }
     $('#wfDebug').onclick=()=>{
       if (status.running.includes(current.id)) return notify('Espera a que finalice la ejecución en curso.')
@@ -716,6 +725,35 @@ export function setupFlows({db,dialog,notify,esc,icon,environment,unpack,downloa
     }
     viewport.scene(()=>{for (const position of positions) position();edges()})
     timings()
+    paintLoad()
+  }
+  // Resultados en directo de la prueba de carga. No forman parte del flujo ni marcan cambios.
+  function paintLoad() {
+    root.querySelectorAll('.wfNode').forEach(el=>{
+      const service=live?.get(el.dataset.node)
+      let badge=el.querySelector('.wfLoad')
+      if (!service) {
+        badge?.remove()
+        delete el.dataset.load
+        return
+      }
+      const {stats:s,thresholdMs,recovered=0}=service
+      const grade=serviceGrade(s,thresholdMs,recovered)
+      el.dataset.load=grade
+      if (!badge) {
+        badge=document.createElement('div')
+        badge.className='wfLoad'
+        el.append(badge)
+      }
+      const ms=value=>value==null?'—':value+' ms'
+      badge.innerHTML=`<i aria-hidden="true">${gradeMarks[grade]}</i>`+(s.count?
+        `<b>p95 ${ms(s.p95)}</b><span>${s.errors?s.errors+' err · '+s.errorPercent+' %'+(recovered?' · '+recovered+' rec.':''):'0 err'}</span><small>${s.count}×</small>`:
+        `<b>${gradeLabels.idle}</b>`)
+      badge.title=[gradeLabels[grade],s.count+' intentos',s.errors+' errores ('+s.errorPercent+' %)'+(recovered?', '+recovered+' recuperados':''),s.slow+' lentos > '+thresholdMs+' ms',
+        'Media '+ms(s.mean),'p50 '+ms(s.p50),'p95 '+ms(s.p95)+' · objetivo '+thresholdMs+' ms','p99 '+ms(s.p99),'Máx. '+ms(s.max)].join('\n')
+      badge.setAttribute('aria-label','Carga · '+badge.title.replaceAll('\n',' · '))
+      badge.setAttribute('role','img')
+    })
   }
 
   const lastResult=n=>events.find(e=>e.flow===current.id && e.node===n.id && e.state!=='start')

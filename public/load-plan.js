@@ -29,3 +29,14 @@ export function checkTarget(payload) {
   if (!['http:','https:'].includes(url.protocol) || url.username || url.password) throw Error('Revisa la URL HTTP o HTTPS.')
   return url
 }
+
+// Semáforo de un servicio durante la carga. Un error frecuente sin recuperar o un p95 fuera del umbral es crítico.
+// Un error que el flujo recupera, como un 401 seguido de una renovación, solo avisa.
+export const gradeRules = {badErrorPercent:5,warnRatio:.7}
+export function serviceGrade(stats,thresholdMs,recovered=0) {
+  if (!stats?.count) return 'idle'
+  const failed=Math.max(0,stats.errors-recovered)
+  if (100*failed/stats.count>=gradeRules.badErrorPercent || stats.p95>thresholdMs) return 'bad'
+  if (stats.errors || stats.slow || stats.p95>thresholdMs*gradeRules.warnRatio) return 'warn'
+  return 'good'
+}

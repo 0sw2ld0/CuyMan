@@ -348,3 +348,31 @@ dialog:has(#retryEditor) {width:min(900px,95vw)}
 #wfRetryChoices label {display:flex;align-items:center;gap:8px;margin:0;cursor:pointer}
 #wfRetryChoices input {width:16px;height:16px;accent-color:var(--purple)}
 #wfRetryChoices span {margin-left:auto;color:var(--red);font-family:var(--mono)}
+
+/* Prueba de carga en directo sobre el canvas */
+.wfPane { position:relative }
+.wfNode[data-load] { transition:border-color .2s, box-shadow .2s }
+.wfNode[data-load=good] { border-color:var(--green); box-shadow:0 0 0 3px color-mix(in srgb,var(--green) 22%,transparent) }
+.wfNode[data-load=warn] { border-color:var(--gold); box-shadow:0 0 0 3px color-mix(in srgb,var(--gold) 26%,transparent) }
+.wfNode[data-load=bad] { border-color:var(--red); box-shadow:0 0 0 3px color-mix(in srgb,var(--red) 26%,transparent) }
+.wfLoad { position:absolute; left:8px; right:8px; bottom:calc(100% + 5px); display:flex; align-items:center; gap:7px; padding:3px 8px; border-radius:8px; font:500 11px/16px var(--mono); color:var(--muted); background:var(--bg); border:1px solid var(--border); white-space:nowrap; overflow:hidden; pointer-events:auto }
+.wfLoad b { font-weight:600 }
+.wfLoad small { margin-left:auto; font-size:11px; padding:0; color:inherit; background:none }
+.wfLoad i,.loadLegend i { font-style:normal; font-weight:700; width:16px; height:16px; line-height:16px; border-radius:50%; text-align:center; flex:none; color:var(--bg); background:var(--muted) }
+.wfNode[data-load=good] .wfLoad { color:var(--green); border-color:var(--green); background:var(--mint) }
+.wfNode[data-load=warn] .wfLoad { color:var(--gold); border-color:var(--gold); background:color-mix(in srgb,var(--gold) 12%,var(--bg)) }
+.wfNode[data-load=bad] .wfLoad { color:var(--red); border-color:var(--red); background:color-mix(in srgb,var(--red) 12%,var(--bg)) }
+[data-load=good] i { background:var(--green) }
+[data-load=warn] i { background:var(--gold) }
+[data-load=bad] i { background:var(--red) }
+.loadDock { position:absolute; left:12px; bottom:12px; z-index:5; width:min(400px,calc(100% - 24px)); display:grid; gap:6px; padding:8px 10px; border:1px solid var(--border); border-radius:12px; background:var(--bg); box-shadow:0 8px 24px #24233d1f; font-size:12px }
+.loadDock[hidden] { display:none }
+.loadDock .toolLine { display:flex; align-items:center; gap:8px }
+.loadDock .toolLine button { padding-block:3px; font-size:12px }
+.loadDock .toolLine .square { width:26px; height:26px }
+.loadDock progress { width:100% }
+.loadDock p:empty { display:none }
+.loadDock p { margin:0 }
+.loadLegend { display:flex; flex-wrap:wrap; gap:4px 12px; color:var(--mid); font-size:11px }
+.loadLegend span { display:flex; align-items:center; gap:5px }
+.loadLegend i { width:14px; height:14px; line-height:14px; font-size:10px }

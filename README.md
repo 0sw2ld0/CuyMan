@@ -95,6 +95,16 @@ En **Flujos → Carga**, CuyMan toma una copia del canvas actual, incluidos los 
 3. Pulsa **Iniciar carga**. En este ejemplo verás dos flujos correctos. **Servicio privado** muestra cuatro intentos, dos HTTP 401 y dos HTTP 200. **Renovar sesión** tiene dos llamadas. La rama **Revisar** queda sin mediciones.
 4. Al terminar, pulsa el nombre de un servicio para ver los errores primero, con usuario, vuelta, posición en la lista, número de intento y tiempo. **Detener** conserva las muestras completas y permite **Exportar JSON**. El informe contiene los nombres de los pasos. Evita incluir secretos en esos nombres.
 
+#### Ver la carga en el canvas
+
+Durante la carga, pulsa **Ver en el canvas**. La prueba sigue en marcha y cada servicio HTTP, renovación y tarea Bash muestra encima de su nodo el p95, los errores y el número de intentos. Los datos se actualizan varias veces por segundo. El borde y la etiqueta cambian de color según el rendimiento, y cada estado tiene su propio símbolo para que se distinga también sin color.
+
+- **✓ Verde · Dentro del objetivo.** No hay errores ni respuestas lentas y el p95 está por debajo del 70 % del umbral.
+- **! Ámbar · Cerca del límite.** El p95 supera el 70 % del umbral, hay respuestas lentas, algún error aislado o errores que el flujo recupera, como un HTTP 401 seguido de **Renovar sesión**.
+- **✕ Rojo · Crítico.** El p95 supera el umbral o al menos el 5 % de los intentos fallan sin recuperarse.
+
+Se usa el umbral de lentitud del servicio y, si no tiene, el p95 objetivo del plan. Pasa el puntero por la etiqueta para ver la media, p50, p95, p99, máximo, lentos y errores recuperados, o por la leyenda para recordar las reglas. El panel flotante del canvas muestra el progreso y la leyenda, y tiene **Detener** y **Ver detalle** para volver a la tabla completa. Al cerrar el detalle se detiene una carga en curso, pero sus resultados se quedan en el canvas hasta que pulses **×**, empieces otra carga o cambies de flujo. Mientras tanto puedes mover el canvas y los nodos. Los colores no se guardan en el flujo ni crean un borrador.
+
 El p95 objetivo se aplica a la duración de cada flujo completo, incluidas esperas y reintentos. Las ramas simultáneas se miden por el tiempo transcurrido. Cada servicio HTTP, renovación y tarea Bash tiene sus propios tiempos y errores. Si el servicio tiene un umbral configurado, la columna **Lentos** lo utiliza. En los demás casos usa el objetivo del plan como referencia. Los errores recuperados se mantienen en los intentos del servicio. Las condiciones, uniones y listas vacías no generan latencias ficticias.
 
 El límite compartido es de 20 intentos simultáneos, 500 intentos totales y dos minutos por prueba, incluidos los reintentos y elementos de listas. Al superar el presupuesto, el informe queda parcial. Cada respuesta HTTP admite hasta 2 MiB.
