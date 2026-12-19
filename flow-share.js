@@ -1,6 +1,7 @@
 import {randomUUID} from 'node:crypto'
 import {validateFlow} from './workflows.js'
 import {sensitive, requirements, dependencies} from './public/flow-vars.js'
+import {readableNode, storedNode} from './public/flow-format.js'
 
 const format = 'cuyman.flow'
 const pick = (source, keys) => Object.fromEntries(keys.filter(k => Object.hasOwn(source, k)).map(k => [k, source[k]]))
@@ -104,7 +105,10 @@ export function shareFlow({action, flow, document}) {
   if (importing) {
     if (document?.format !== format || document.version !== 1)
       throw new Error('Selecciona un flujo CuyMan JSON de versión 1.')
-    flow = document.flow
+    // Los archivos nuevos traen cabeceras y cuerpos JSON como objetos; los anteriores, como texto.
+    flow = Array.isArray(document.flow?.nodes)
+      ? {...document.flow, nodes: document.flow.nodes.map(storedNode)}
+      : document.flow
   }
   if (!Array.isArray(flow?.nodes) || !flow.nodes.length || flow.nodes.length > 60)
     throw new Error('Configuración de flujo no válida.')
@@ -124,7 +128,7 @@ export function shareFlow({action, flow, document}) {
   validateFlow(draft, {partial: true})
   for (const n of copy.nodes)
     if (n.type === 'http' || (n.type === 'condition' && n.mode === 'refresh')) redactRequest(n)
-  const result = {format, version: 1, flow: copy}
+  const result = {format, version: 1, flow: {...copy, nodes: copy.nodes.map(readableNode)}}
   if (schedule) result.schedule = pick(schedule, ['cron', 'zone'])
   if (Buffer.byteLength(JSON.stringify(result)) > 2 * 1024 * 1024 - 1024) throw new Error('El flujo supera 2 MiB.')
   const missing = [...new Set([...dependencies(draft).values()].flatMap(p => p.missing.map(m => m.key)))]
