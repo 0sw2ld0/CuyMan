@@ -86,7 +86,8 @@ export async function manageAgent(
     ports: agentPorts = ports,
     connect = connectScheduler,
     log = console.log,
-    warn = console.warn
+    warn = console.warn,
+    checkPlist = file => execFileSync('/usr/bin/plutil', ['-lint', file])
   } = {}
 ) {
   if (platform !== 'darwin') throw new Error('El agente de inicio de sesión requiere macOS.')
@@ -179,7 +180,7 @@ export async function manageAgent(
     stageRuntime(next)
     const file = join(staging, 'agent.plist')
     writeFileSync(file, definition(runtime), {mode: 0o600})
-    execFileSync('/usr/bin/plutil', ['-lint', file])
+    checkPlist(file)
     const active = loaded()
     if (active) {
       await inspect(system)

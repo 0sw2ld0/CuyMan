@@ -56,7 +56,11 @@ async function setup(options = {}) {
     ports: await freePorts(2),
     connect: () => ({handle: async () => status}),
     log: m => logs.push(m),
-    warn: m => logs.push('aviso · ' + m)
+    warn: m => logs.push('aviso · ' + m),
+    // plutil solo existe en macOS. En otros sistemas basta con comprobar que el plist esté completo.
+    ...(process.platform === 'darwin'
+      ? {}
+      : {checkPlist: file => assert.match(readFileSync(file, 'utf8'), /^<\?xml[\s\S]*<\/plist>\n$/)})
   }
   return {home, launchd, logs, env, runtime: join(env.dataDir, 'cron-runtime')}
 }
