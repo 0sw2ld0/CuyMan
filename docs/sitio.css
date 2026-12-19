@@ -302,7 +302,8 @@ pre {
   color: var(--dark-sub);
   margin-top: 18px;
 }
-#recorrido {
+#recorrido,
+#tour {
   background: var(--side);
   border-block: 1px solid var(--line);
 }
@@ -413,6 +414,42 @@ nav [lang='en'],
 nav [lang='es'] {
   color: var(--brand);
 }
+.clips {
+  display: grid;
+  grid-template-columns: 1fr minmax(0, 290px) minmax(0, 290px);
+  gap: clamp(28px, 4vw, 56px);
+  align-items: start;
+  padding-block: 84px;
+}
+.clips p {
+  color: var(--sub);
+  font-size: 1.12rem;
+  max-width: 30ch;
+  margin-top: 20px;
+}
+.clips figure {
+  margin: 0;
+}
+.clips video {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 9 / 16;
+  border-radius: 22px;
+  background: var(--dark);
+  box-shadow: 0 18px 40px #1a12141f;
+}
+figcaption {
+  margin-top: 18px;
+  color: var(--sub);
+  font-size: 0.95rem;
+}
+figcaption strong {
+  display: block;
+  color: var(--ink);
+  font-size: 1.07rem;
+  margin-bottom: 4px;
+}
 .quick {
   padding-block: 76px;
   border-top: 1px solid var(--line);
@@ -462,6 +499,13 @@ footer nav {
   .groups {
     grid-template-columns: 100%;
   }
+  .clips {
+    grid-template-columns: 1fr 1fr;
+    padding-block: 60px;
+  }
+  .clips > div {
+    grid-column: 1 / -1;
+  }
   .groups > div {
     padding-inline: 0;
   }
@@ -500,6 +544,10 @@ footer nav {
   .tour,
   .quick,
   .all {
+    padding-block: 42px;
+  }
+  .clips {
+    grid-template-columns: minmax(0, 300px);
     padding-block: 42px;
   }
   .request {
