@@ -1,3 +1,4 @@
+import {html} from './html.js'
 const shapes = {
   share:
     'M9 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0m12-7a3 3 0 1 1-6 0 3 3 0 0 1 6 0m0 14a3 3 0 1 1-6 0 3 3 0 0 1 6 0M8.6 10.5l6.8-4m-6.8 7 6.8 4',
@@ -39,5 +40,5 @@ const shapes = {
   wrap: 'M3 5h18M3 11h14a4 4 0 1 1 0 8h-6m3-3-3 3 3 3M3 19h3'
 }
 export function icon(name, size = 17) {
-  return `<svg aria-hidden="true" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${name === 'more' ? 4 : 1.8}" stroke-linecap="round" stroke-linejoin="round"><path d="${shapes[name]}"/></svg>`
+  return html`<svg aria-hidden="true" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${name === 'more' ? 4 : 1.8}" stroke-linecap="round" stroke-linejoin="round"><path d="${shapes[name]}"/></svg>`
 }

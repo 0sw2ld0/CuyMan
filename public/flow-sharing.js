@@ -1,17 +1,18 @@
 // Compartir un flujo como JSON y revisar o importar uno recibido.
 import {$} from './flow-labels.js'
+import {html} from './html.js'
 
 export function flowSharing(ctx) {
-  const {activate, api, apply, choices, dialog, download, esc, icon, load, notify, syncControls} = ctx
+  const {activate, api, apply, choices, dialog, download, icon, load, notify, syncControls} = ctx
   function summary(flow, missing) {
     const bash = flow.nodes.filter(n => n.type === 'bash')
-    return `<div class="flowSummary"><strong>${esc(flow.name)}</strong>
+    return html`<div class="flowSummary"><strong>${flow.name}</strong>
       <p>${flow.nodes.filter(n => n.type === 'http').length} HTTP · ${bash.length} Bash · ${flow.nodes.length} pasos · Ejecución manual</p></div>
-      ${missing.length ? `<p>Variables por completar · ${esc(missing.join(', '))}</p>` : ''}
+      ${missing.length ? html`<p>Variables por completar · ${missing.join(', ')}</p>` : ''}
       ${
         bash.length
-          ? `<details class="sharedCommands" open><summary>Revisa los comandos Bash antes de ejecutar</summary>
-        ${bash.map(n => `<pre class="wfPreview">${esc(n.name)}${n.cwd ? ' · ' + esc(n.cwd) : ''}\n${esc(n.command)}</pre>`).join('')}</details>`
+          ? html`<details class="sharedCommands" open><summary>Revisa los comandos Bash antes de ejecutar</summary>
+        ${bash.map(n => html`<pre class="wfPreview">${n.name}${n.cwd ? html` · ${n.cwd}` : ''}\n${n.command}</pre>`)}</details>`
           : ''
       }`
   }
@@ -24,13 +25,12 @@ export function flowSharing(ctx) {
       let text
       dialog(
         'Compartir flujo',
-        summary(flow, missing) +
-          `
+        html`${summary(flow, missing)}${html`
         <p>Se omiten respuestas, historial y valores fijos. Revisa el JSON antes de compartirlo. Las URL, los cuerpos y los comandos pueden contener datos privados.</p>
-        ${schedule ? `<label class="updateChoice"><input type="checkbox" id="wfShareSchedule">Incluir horario inactivo · ${esc(schedule.cron)} · ${esc(schedule.zone)}</label>` : ''}
+        ${schedule ? html`<label class="updateChoice"><input type="checkbox" id="wfShareSchedule">Incluir horario inactivo · ${schedule.cron} · ${schedule.zone}</label>` : ''}
         <label>Vista previa del archivo<textarea id="preview" readonly spellcheck="false"></textarea></label>
         <div class="menu"><button type="button" class="outline" id="wfCopyFlow">${icon('copy')}Copiar JSON</button>
-        <button type="button" data-act="importFlow">${icon('download')}Importar flujo</button></div>`,
+        <button type="button" data-act="importFlow">${icon('download')}Importar flujo</button></div>`}`,
         'Descargar JSON',
         () => download(flow.name + '.cuyman.flow.json', text)
       )
@@ -41,7 +41,7 @@ export function flowSharing(ctx) {
         const pretty = JSON.stringify(data, null, 2)
         text = new Blob([pretty]).size > 2 * 1024 * 1024 ? JSON.stringify(data) : pretty
         $('#preview').value = text
-        copy.innerHTML = icon('copy') + 'Copiar JSON'
+        copy.innerHTML = html`${icon('copy')}Copiar JSON`
       }
       if (toggle) toggle.onchange = preview
       preview()
@@ -62,7 +62,7 @@ export function flowSharing(ctx) {
   function importFlow() {
     dialog(
       'Importar flujo',
-      `<p>Elige un archivo .cuyman.flow.json o pega el JSON que te compartieron.</p>
+      html`<p>Elige un archivo .cuyman.flow.json o pega el JSON que te compartieron.</p>
       <button type="button" class="outline" id="wfFile">${icon('folder')}Elegir archivo JSON</button>
       <label>JSON del flujo<textarea id="wfPaste" rows="7" spellcheck="false"></textarea></label>`,
       'Revisar flujo',
@@ -90,12 +90,11 @@ export function flowSharing(ctx) {
       for (let i = 2; names.has(draft.name); i++) draft.name = original.slice(0, 88) + ' (' + i + ')'
       dialog(
         'Revisar flujo',
-        summary(draft, missing) +
-          `
+        html`${summary(draft, missing)}${html`
         <p>Se abrirá una copia como borrador. Revisa los destinos y comandos antes de pulsar Ejecutar.</p>
-        ${hasSchedule ? `<p>Horario incluido · ${esc(draft.cron)} · ${esc(draft.zone)}. Solo se activará si lo eliges en Programar y guardas.</p>` : ''}
+        ${hasSchedule ? html`<p>Horario incluido · ${draft.cron} · ${draft.zone}. Solo se activará si lo eliges en Programar y guardas.</p>` : ''}
         <details><summary>Configuración de los pasos</summary>
-        <textarea readonly id="preview" aria-label="Configuración del flujo"></textarea></details>`,
+        <textarea readonly id="preview" aria-label="Configuración del flujo"></textarea></details>`}`,
         'Abrir como borrador',
         () => {
           if (ctx.dirty && !ctx.stored)

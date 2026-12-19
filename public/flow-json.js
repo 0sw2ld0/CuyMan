@@ -14,13 +14,14 @@ import {
   maxRetryDelay,
   sensitive
 } from './flow-vars.js'
+import {html} from './html.js'
 
 const $ = selector => document.querySelector(selector)
 const isGroup = value => value !== null && typeof value === 'object'
 const pathFor = keys => (keys.every(k => k && k.trim() === k && !k.includes('.')) ? keys.join('.') : keys)
 
 export function loopControls(host, loop, change) {
-  host.innerHTML = `<label>Ejecución<select class="loopMode">
+  host.innerHTML = html`<label>Ejecución<select class="loopMode">
     <option value="sequential">Secuencial</option><option value="parallel">En paralelo</option>
     </select></label><label>Simultáneas<input type="number" min="2" max="${maxConcurrency}" step="1" required class="loopConcurrency"></label>
     <div class="retryControls">
@@ -168,25 +169,24 @@ export function openResponse({flow, source, sample, targetId, preferred, dialog,
   const selections = new Map()
   const caption = t => t.name + (source.success === t.id ? ' · Éxito' : source.error === t.id ? ' · Error' : '')
   const label = sample.test ? 'Prueba individual' : 'Historial'
-  const info = `<div class="jsonMeta"><b>${esc(source.name)}</b><span>${label}</span>
-    <strong>${esc(sample.status)} · ${esc(sample.ms)} ms</strong><span>${esc(new Date(sample.time).toLocaleString('es-PE'))}</span></div>`
+  const info = html`<div class="jsonMeta"><b>${source.name}</b><span>${label}</span>
+    <strong>${sample.status} · ${sample.ms} ms</strong><span>${new Date(sample.time).toLocaleString('es-PE')}</span></div>`
   const canBind = target && isGroup(sample.data) && (Array.isArray(sample.data) || Object.keys(sample.data).length > 0)
   dialog(
     'Respuesta JSON',
-    info +
-      `<div id="jsonPicker">
+    html`${info}${html`<div id="jsonPicker">
       <section><div class="jsonTitle">${icon('braces')} Campos de la respuesta<span class="grow"></span>
         <button type="button" id="jsonFormat">Ver JSON</button></div>
         <div id="jsonTree"></div><pre id="jsonText" hidden></pre></section>
       <section class="jsonDestination"><div class="jsonTitle">${icon('flow')} Vincular al servicio</div>
         ${
           canBind
-            ? `<select aria-label="Servicio de destino" id="jsonTarget">${targets.map(t => `<option value="${esc(t.id)}">${esc(caption(t))}</option>`).join('')}</select>
+            ? html`<select aria-label="Servicio de destino" id="jsonTarget">${targets.map(t => html`<option value="${t.id}">${caption(t)}</option>`)}</select>
         <div id="jsonLoop" hidden></div><div id="jsonLinks"></div>`
-            : `<p>${target ? 'La respuesta no contiene campos para vincular.' : 'Conecta un servicio de destino en el canvas y vuelve a abrir esta respuesta.'}</p>`
+            : html`<p>${target ? 'La respuesta no contiene campos para vincular.' : 'Conecta un servicio de destino en el canvas y vuelve a abrir esta respuesta.'}</p>`
         }
       </section>
-    </div><p class="jsonNote">Los campos se leen de nuevo en cada ejecución. Las claves sensibles habituales se muestran ocultas.</p>`,
+    </div><p class="jsonNote">Los campos se leen de nuevo en cada ejecución. Las claves sensibles habituales se muestran ocultas.</p>`}`,
     canBind ? 'Vincular campos' : 'Cerrar',
     () => {
       if (!canBind) return
@@ -247,7 +247,7 @@ export function openResponse({flow, source, sample, targetId, preferred, dialog,
     if (!loop) return
     const name = flow.nodes.find(n => n.id === loop.from)?.name ?? ''
     const limit = loop.limit ?? defaultLoopLimit
-    info.innerHTML = `<strong>↻ ${esc(name)} · ${esc(listLabel(loop.path))}[*]</strong>
+    info.innerHTML = html`<strong>↻ ${name} · ${listLabel(loop.path)}[*]</strong>
       <p>${count > limit ? 'Esta muestra supera el máximo de ' + limit + ' elementos.' : count == null ? 'Una ejecución por elemento.' : 'Esta muestra genera ' + count + (count === 1 ? ' ejecución.' : ' ejecuciones.')}
       Marca los campos de un elemento como ejemplo.</p>
       <div class="loopControls"></div>`
@@ -273,21 +273,21 @@ export function openResponse({flow, source, sample, targetId, preferred, dialog,
           : 'Vincular campos' + (selections.size ? ' (' + selections.size + ')' : '')
     box.innerHTML = ''
     if (!selections.size) {
-      box.innerHTML = `<p>Selecciona campos en el árbol para asignarlos a ${esc(target.name)}.</p>
-        ${vars.map(i => `<code class="jsonChip">${esc(i.key)}</code>`).join('')}
-        ${!vars.length ? `<p>${target.type === 'http' ? 'Puedes crear parámetros de URL o cabeceras.' : 'Usa $CUYMAN_VAR_nombre en el comando Bash para definir entradas.'}</p>` : ''}`
+      box.innerHTML = html`<p>Selecciona campos en el árbol para asignarlos a ${target.name}.</p>
+        ${vars.map(i => html`<code class="jsonChip">${i.key}</code>`)}
+        ${!vars.length ? html`<p>${target.type === 'http' ? 'Puedes crear parámetros de URL o cabeceras.' : 'Usa $CUYMAN_VAR_nombre en el comando Bash para definir entradas.'}</p>` : ''}`
       return
     }
     for (const [id, item] of selections) {
       const row = document.createElement('div')
       row.className = 'jsonMapping'
       const path = loopField({from: source.id, field: 'json', path: item.keys}, loop) || pathLabel(pathFor(item.keys))
-      row.innerHTML = `<div><code>${esc(path)}</code><button type="button" class="square" aria-label="Quitar ${esc(path)}">${icon('close', 14)}</button></div>
-        <select aria-label="Asignar ${esc(path)}"><option value="">Elige una variable</option>
-          ${vars.map((v, i) => `<option value="v${i}">${esc(v.key)} · ${esc(v.fields.join(', '))}${v.ready ? ' (reemplazar)' : ''}</option>`).join('')}
-          ${target.type === 'http' ? '<option value="query">+ Parámetro de URL</option><option value="header">+ Cabecera HTTP</option>' : ''}
+      row.innerHTML = html`<div><code>${path}</code><button type="button" class="square" aria-label="Quitar ${path}">${icon('close', 14)}</button></div>
+        <select aria-label="Asignar ${path}"><option value="">Elige una variable</option>
+          ${vars.map((v, i) => html`<option value="v${i}">${v.key} · ${v.fields.join(', ')}${v.ready ? ' (reemplazar)' : ''}</option>`)}
+          ${target.type === 'http' ? html`<option value="query">+ Parámetro de URL</option><option value="header">+ Cabecera HTTP</option>` : ''}
         </select>
-        <input aria-label="Nombre para ${esc(path)}" placeholder="Nombre en el destino">
+        <input aria-label="Nombre para ${path}" placeholder="Nombre en el destino">
         <p hidden>Evita enviar datos sensibles en la URL.</p>`
       const select = row.querySelector('select'),
         input = row.querySelector('input')
@@ -353,9 +353,9 @@ export function openResponse({flow, source, sample, targetId, preferred, dialog,
         const row = document.createElement('div')
         const expand = group && !hidden
         row.className = 'jsonRow'
-        row.innerHTML = `${expand ? `<button type="button" aria-label="Desplegar ${esc(key)}">${icon('right', 14)}</button>` : '<i></i>'}
-          <label><input type="checkbox" aria-label="${esc(pathLabel(pathFor(parts)))}" ${!canBind || child === null ? 'disabled' : ''}>
-          <span class="jsonKey">${esc(name)}</span><span class="jsonValue ${typeof child}">${esc(text.slice(0, 600))}${text.length > 600 ? '…' : ''}</span></label>`
+        row.innerHTML = html`${expand ? html`<button type="button" aria-label="Desplegar ${key}">${icon('right', 14)}</button>` : html`<i></i>`}
+          <label><input type="checkbox" aria-label="${pathLabel(pathFor(parts))}" ${!canBind || child === null ? 'disabled' : ''}>
+          <span class="jsonKey">${name}</span><span class="jsonValue ${typeof child}">${text.slice(0, 600)}${text.length > 600 ? '…' : ''}</span></label>`
         container.append(row)
         const check = row.querySelector('input')
         if (array && !hidden) addLoopButton(row, parts, child)
@@ -400,7 +400,7 @@ export function openResponse({flow, source, sample, targetId, preferred, dialog,
   if (Array.isArray(sample.data)) {
     const root = document.createElement('div')
     root.className = 'jsonRow'
-    root.innerHTML = `<b>Lista raíz [${sample.data.length}]</b>`
+    root.innerHTML = html`<b>Lista raíz [${sample.data.length}]</b>`
     tree.append(root)
     addLoopButton(root, [], sample.data)
   }

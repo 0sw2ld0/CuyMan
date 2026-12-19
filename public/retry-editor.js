@@ -1,5 +1,6 @@
 import {loopField, requirements} from './flow-vars.js'
 import {bulkEditor} from './retry-bulk.js'
+import {html, joinHtml} from './html.js'
 
 const $ = selector => document.querySelector(selector)
 const pretty = value => JSON.stringify(value, null, 2)
@@ -15,8 +16,8 @@ export function retryEditor({groups, preferred, flow, api, apply, dialog, esc, t
     busy = false
   dialog(
     'Reejecutar fallidos',
-    `<label>Servicio y ejecución<select id="wfBatch">
-    ${groups.map(g => option(g.id, g.name + ' · ' + time(g.time) + ' · ' + g.count + (g.count === 1 ? ' fallido' : ' fallidos'), preferred)).join('')}
+    html`<label>Servicio y ejecución<select id="wfBatch">
+    ${joinHtml(groups.map(g => option(g.id, g.name + ' · ' + time(g.time) + ' · ' + g.count + (g.count === 1 ? ' fallido' : ' fallidos'), preferred)))}
     </select></label>
     <div id="wfBatchInfo"></div>
     <div id="retryEditor">
@@ -75,14 +76,14 @@ export function retryEditor({groups, preferred, flow, api, apply, dialog, esc, t
     marker.classList.toggle('invalid', !!d?.invalid)
   }
   function renderRows() {
-    list.innerHTML = rows
-      .map(
-        r => `<div data-row="${r.position}" ${r.incomplete ? 'data-incomplete' : ''}>
+    list.innerHTML = joinHtml(
+      rows.map(
+        r => html`<div data-row="${r.position}" ${r.incomplete ? 'data-incomplete' : ''}>
       <input type="checkbox" aria-label="Seleccionar elemento ${r.position}" ${selected.has(r.position) ? 'checked' : ''}>
-      <button type="button"><span>Elemento ${r.position}</span><b>${esc(formatCode(r.status))}</b>
+      <button type="button"><span>Elemento ${r.position}</span><b>${formatCode(r.status)}</b>
         <small hidden></small></button></div>`
       )
-      .join('')
+    )
     for (const r of rows) if (r.incomplete || draft(r.position)) rowState(r.position)
     counts()
   }
@@ -183,19 +184,19 @@ export function retryEditor({groups, preferred, flow, api, apply, dialog, esc, t
             .filter(Boolean)
         : []
       const initial = pretty(item)
-      detail.innerHTML = `<div class="retryTitle"><strong>Elemento ${position} de ${group.total}</strong>
-        ${f ? `<b>${esc(formatCode(f.status))}</b><span>${f.ms} ms · Intento ${f.attempt}</span>` : ''}</div>
-        <p class="retryReason">${esc(f?.message || 'Este lote anterior no conserva el detalle del fallo.')}</p>
+      detail.innerHTML = html`<div class="retryTitle"><strong>Elemento ${position} de ${group.total}</strong>
+        ${f ? html`<b>${formatCode(f.status)}</b><span>${f.ms} ms · Intento ${f.attempt}</span>` : ''}</div>
+        <p class="retryReason">${f?.message || 'Este lote anterior no conserva el detalle del fallo.'}</p>
         <nav><button type="button" data-view="item">JSON del elemento</button>
           <button type="button" data-view="request">Solicitud</button><button type="button" data-view="response">Respuesta</button></nav>
         <div class="retryInput">
           ${
             editable
-              ? `<textarea id="retryJson" aria-label="JSON del elemento ${position}" spellcheck="false"></textarea>
+              ? html`<textarea id="retryJson" aria-label="JSON del elemento ${position}" spellcheck="false"></textarea>
             <div class="retryTools"><span id="retryValidation" role="status"></span>
             <button type="button" id="retryFormat">Formatear</button><button type="button" id="retryReset">Restaurar</button></div>
-            <p>${bindings.length ? 'Campos vinculados · ' + esc(bindings.join(', ')) + '.' : 'Este paso no usa campos individuales del elemento.'} ${initial.includes('"***"') ? 'Conserva los valores ocultos con ***.' : ''}</p>`
-              : '<p>Este lote permite repetir las entradas originales, pero no contiene el JSON para editarlo.</p>'
+            <p>${bindings.length ? html`Campos vinculados · ${bindings.join(', ')}.` : 'Este paso no usa campos individuales del elemento.'} ${initial.includes('"***"') ? 'Conserva los valores ocultos con ***.' : ''}</p>`
+              : html`<p>Este lote permite repetir las entradas originales, pero no contiene el JSON para editarlo.</p>`
           }
         </div><pre id="retryRead" hidden></pre>`
       const read = $('#retryRead')
@@ -253,9 +254,9 @@ export function retryEditor({groups, preferred, flow, api, apply, dialog, esc, t
     const n = flow.nodes.find(n => n.id === group.node)
     const loop = n?.forEach
     $('#wfBatchInfo').innerHTML =
-      `<b>${group.count} de ${group.total} elementos</b>${group.volatile ? ' · Solo en memoria' : ''}
-      ${loop ? `<span>${modeLabel(loop.concurrency)} · Reintentos automáticos · ${loop.retries ?? 0}${loop.retries ? ' · Espera ' + (loop.retryDelayMs ?? 1000) + ' ms' : ''}</span>` : ''}
-      <code>${esc(n?.type === 'bash' ? n.command : n ? n.method + ' ' + n.url : 'Paso no disponible')}</code>`
+      html`<b>${group.count} de ${group.total} elementos</b>${group.volatile ? ' · Solo en memoria' : ''}
+      ${loop ? html`<span>${modeLabel(loop.concurrency)} · Reintentos automáticos · ${loop.retries ?? 0}${loop.retries ? ' · Espera ' + (loop.retryDelayMs ?? 1000) + ' ms' : ''}</span>` : ''}
+      <code>${n?.type === 'bash' ? n.command : n ? n.method + ' ' + n.url : 'Paso no disponible'}</code>`
     detail.textContent = 'Cargando fallidos…'
     try {
       const {items} = await api('failures', {id: flow.id, group: group.id})

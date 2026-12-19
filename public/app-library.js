@@ -1,6 +1,7 @@
 // Guardar solicitudes, colecciones y entornos, y exportarlos.
 import {storable, uid, exportCollection, exportEnv} from './model.js'
 import {icon} from './icons.js'
+import {html} from './html.js'
 
 export function requestLibrary(ctx) {
   const {
@@ -9,7 +10,6 @@ export function requestLibrary(ctx) {
     db,
     dialog,
     download,
-    esc,
     notify,
     paintUrl,
     persist,
@@ -24,7 +24,7 @@ export function requestLibrary(ctx) {
     const r = ctx.active.r
     dialog(
       'Guardar solicitud',
-      `<label>Nombre<input id="name" required value="${esc(r.name)}"></label>
+      html`<label>Nombre<input id="name" required value="${r.name}"></label>
       <label>Colección<select id="group">${picker(db.collections, ctx.active.group)}<option value="">+ Nueva colección</option></select></label>
       <input id="newGroup" placeholder="Nombre de colección">
       <p>Se guarda en este navegador, en texto plano. Evita incluir secretos en la URL, las cabeceras o el cuerpo.</p>`,
@@ -69,11 +69,11 @@ export function requestLibrary(ctx) {
   function groupDialog(c) {
     dialog(
       c ? 'Editar colección' : 'Nueva colección',
-      `<label>Nombre<input id="name" required value="${esc(c?.name)}"></label>
+      html`<label>Nombre<input id="name" required value="${c?.name}"></label>
       <p>Variables de colección</p><div id="vars"></div>
       ${
         c
-          ? `<div class="menu"><button type="button" data-act="new" data-id="${c.id}">${icon('plus')}Nueva solicitud</button>
+          ? html`<div class="menu"><button type="button" data-act="new" data-id="${c.id}">${icon('plus')}Nueva solicitud</button>
         <button type="button" data-act="export" data-id="${c.id}">${icon('upload')}Exportar a Postman</button>
         <button type="button" class="danger" data-act="deleteGroup" data-id="${c.id}">${icon('trash')}Eliminar</button></div>`
           : ''
@@ -102,7 +102,7 @@ export function requestLibrary(ctx) {
     let id = db.envId
     dialog(
       'Gestionar entornos',
-      `<div class="envTools"><select id="chooseEnv" aria-label="Editar entorno"></select>${button('addEnv', 'plus', 'Nuevo entorno')}${button('delEnv', 'trash', 'Eliminar entorno')}</div>
+      html`<div class="envTools"><select id="chooseEnv" aria-label="Editar entorno"></select>${button('addEnv', 'plus', 'Nuevo entorno')}${button('delEnv', 'trash', 'Eliminar entorno')}</div>
       <label>Nombre<input id="envName" required></label><div id="vars"></div>
       <p>Usa {{variable}} en la solicitud. El entorno tiene prioridad sobre la colección. Los valores se guardan sin cifrar en este navegador.</p>`,
       'Guardar y activar',
@@ -159,7 +159,7 @@ export function requestLibrary(ctx) {
     let name, json
     dialog(
       'Exportar a Postman',
-      `<label>Archivo JSON<select id="package">
+      html`<label>Archivo JSON<select id="package">
       <optgroup label="Colecciones v2.1">${picker(db.collections, id || ctx.active.group)}</optgroup>
       <optgroup label="Entornos">${picker(db.envs, '')}</optgroup></select></label>
       <p>Se exportan los datos guardados. Revisa las variables, cabeceras y cuerpos antes de compartir el archivo. Los entornos se descargan por separado.</p>

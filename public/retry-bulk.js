@@ -1,4 +1,5 @@
 import {sensitive} from './flow-vars.js'
+import {html} from './html.js'
 
 const isObject = value => value !== null && typeof value === 'object'
 const segments = value => Object.keys(value).map(k => (Array.isArray(value) ? Number(k) : k))
@@ -87,7 +88,7 @@ export function bulkPreview(items, path, value, create = false) {
 export function bulkEditor(host, items, back, apply) {
   const fields = bulkFields(items)
   if (!fields.length) throw new Error('La selección no contiene campos editables.')
-  host.innerHTML = `<div class="retryTitle"><strong>Editar en lote</strong><span>${items.length} elementos seleccionados</span></div>
+  host.innerHTML = html`<div class="retryTitle"><strong>Editar en lote</strong><span>${items.length} elementos seleccionados</span></div>
     <div class="bulkInputs">
       <label>Campo JSON<select id="bulkField"></select></label>
       <label>Tipo<select id="bulkType"><option value="string">Texto</option><option value="number">Número</option>
@@ -147,13 +148,13 @@ export function bulkEditor(host, items, back, apply) {
     }
   }
   function changeType() {
-    control.innerHTML =
-      'Nuevo valor' +
-      (type.value === 'boolean'
-        ? '<select id="bulkValue"><option value="">Elige un valor</option><option>true</option><option>false</option></select>'
+    control.innerHTML = html`Nuevo valor${
+      type.value === 'boolean'
+        ? html`<select id="bulkValue"><option value="">Elige un valor</option><option>true</option><option>false</option></select>`
         : type.value === 'json'
-          ? '<textarea rows="2" id="bulkValue" spellcheck="false" placeholder="Valor JSON"></textarea>'
-          : '<input id="bulkValue" autocomplete="off" placeholder="Escribe el nuevo valor">')
+          ? html`<textarea rows="2" id="bulkValue" spellcheck="false" placeholder="Valor JSON"></textarea>`
+          : html`<input id="bulkValue" autocomplete="off" placeholder="Escribe el nuevo valor">`
+    }`
     const input = $('#bulkValue')
     if (type.value === 'null') {
       input.value = 'null'

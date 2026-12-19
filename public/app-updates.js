@@ -1,3 +1,4 @@
+import {html} from './html.js'
 // Búsqueda de actualizaciones y extensión de VS Code.
 export function appUpdates(ctx) {
   const {dialog, modal, notify} = ctx
@@ -71,7 +72,7 @@ export function appUpdates(ctx) {
   function vscodeDialog() {
     dialog(
       'CuyMan para Visual Studio Code',
-      `<p>Abre el cliente en una pestaña del editor desde la paleta de comandos con «CuyMan: Abrir cliente HTTP». También puedes abrir una URL seleccionada con el menú contextual.</p>
+      html`<p>Abre el cliente en una pestaña del editor desde la paleta de comandos con «CuyMan: Abrir cliente HTTP». También puedes abrir una URL seleccionada con el menú contextual.</p>
       <p>La instalación usa el paquete local de CuyMan en el perfil predeterminado de VS Code para Mac. Si ya tienes la extensión, la app de Mac la actualizará al abrir una versión nueva.</p>
       <a href="/CuyMan.vsix" download>Descargar paquete VSIX</a>`,
       'Instalar en VS Code',

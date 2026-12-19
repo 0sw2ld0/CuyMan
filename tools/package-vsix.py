@@ -23,7 +23,7 @@ for name in ['response-contract.js','load-runner.js','load-session.js','flow-loa
              'package.json', 'server.js', 'openapi.js', 'mock.js', 'debug.js', 'public/tools.js', 'public/tools.css','public/diff.js','flow-share.js', 'updates.js', 'public/curl-import.js', 'public/flow-edit.js', 'http.js', 'script-http.js', 'demo.js', 'scripts.js', 'script-worker.js', 'vscode.js',
              'workflows.js', 'flow-control.js', 'retry-queue.js', 'scheduler.js', 'client.js', 'public/flow-guides.js', 'public/flows.js', 'public/flows.css', 'public/flow-vars.js', 'public/flow-json.js', 'public/flow-labels.js', 'public/flow-inspector.js', 'public/flow-sharing.js', 'public/flow-history.js', 'public/flow-steps.js', 'public/flow-canvas.js', 'public/flow-view.js',
              'public/retry-editor.js', 'public/retry-bulk.js',
-             'public/app.js', 'public/app-editor.js', 'public/app-response.js', 'public/app-library.js', 'public/app-updates.js', 'public/app-actions.js', 'public/runner.js', 'public/transport.js', 'public/model.js', 'public/icons.js',
+             'public/html.js', 'public/app.js', 'public/app-editor.js', 'public/app-response.js', 'public/app-library.js', 'public/app-updates.js', 'public/app-actions.js', 'public/runner.js', 'public/transport.js', 'public/model.js', 'public/icons.js',
              'public/index.html', 'public/style.css', 'public/icon.png']:
     entries['extension/app/' + name] = root / name
 # La extensión ejecuta el servidor HTTP. El SDK de MCP solo se usa desde la CLI.

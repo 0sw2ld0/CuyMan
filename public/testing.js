@@ -1,5 +1,6 @@
 import {checkTarget, fields, loadPlan, maxRequests, gradeRules} from './load-plan.js'
 import {generateTests, inferShape} from './generate-tests.js'
+import {html, joinHtml} from './html.js'
 
 const $ = selector => document.querySelector(selector)
 const command = (body, signal) =>
@@ -41,10 +42,10 @@ function generator({request, result, apply}) {
   const sample = result?.json && result.text.length <= 512000 ? result.text : ''
   const defaultSource = result ? 'observed' : cases.length ? '0' : 'custom'
   const host = $('#qaGenerator')
-  host.innerHTML = `<div class="toolLine">
+  host.innerHTML = html`<div class="toolLine">
     <label>Generar desde<select id="qaSource">
-      ${result ? '<option value="observed">Última respuesta · ' + result.status + '</option>' : ''}
-      ${cases.map((c, i) => `<option value="${i}">Contrato · HTTP ${c.status}${c.status >= 400 ? ' · Error' : ''}</option>`).join('')}
+      ${result ? html`<option value="observed">Última respuesta · ${result.status}</option>` : ''}
+      ${cases.map((c, i) => html`<option value="${i}">Contrato · HTTP ${c.status}${c.status >= 400 ? ' · Error' : ''}</option>`)}
       <option value="custom">Ejemplo manual</option>
     </select></label>
     <label>Estado esperado<input id="qaStatus" type="number" min="100" max="599"></label>
@@ -153,42 +154,41 @@ function serviceTable(services, esc) {
     if (recovered) outcomes.push('Recuperados · ' + recovered)
     if (skipped) outcomes.push('Lista vacía × ' + skipped)
     if (listErrors) outcomes.push('Error de lista × ' + listErrors)
-    const title = esc(method + ' · ' + name)
+    const title = method + ' · ' + name
     const drill = samples?.length
-    return `<tr><th scope="row">${drill ? `<button type="button" aria-expanded="false" aria-controls="attempts-${i}" data-attempts>${title}</button>` : title}
-        <small>${esc(outcomes.join(' · ') || 'Sin ejecutar')}</small></th>
+    return html`<tr><th scope="row">${drill ? html`<button type="button" aria-expanded="false" aria-controls="attempts-${i}" data-attempts>${title}</button>` : title}
+        <small>${outcomes.join(' · ') || 'Sin ejecutar'}</small></th>
       <td>${s.count}</td><td class="${s.errors ? 'danger' : ''}">${s.errors} <small>${s.errorPercent} %</small></td>
       <td>${duration(s.mean)}</td><td>${duration(s.p50)}</td><td>${duration(s.p95)}</td><td>${duration(s.p99)}</td><td>${duration(s.max)}</td>
       <td>${s.slow}<small>&gt; ${thresholdMs} ms</small></td></tr>${
         drill
-          ? `<tr id="attempts-${i}" hidden><td colspan="9">
+          ? html`<tr id="attempts-${i}" hidden><td colspan="9">
       <div class="loadAttempts"><table><thead><tr><th>Usuario</th><th>Vuelta</th><th>Elemento</th><th>Intento</th><th>Tiempo</th><th>Resultado</th></tr></thead>
       <tbody>${[...samples]
         .sort((a, b) => Number(a.ok) - Number(b.ok))
         .map(
-          a => `<tr>
+          a => html`<tr>
         <td>${a.user}</td><td>${a.iteration}</td><td>${a.item ?? '—'}</td><td>${a.attempt}</td><td>${duration(a.ms)}</td>
-        <td class="${a.ok ? '' : 'danger'}">${esc(label(a.status) + (a.issue && a.issue !== a.status ? ' · ' + label(a.issue) : ''))}</td></tr>`
-        )
-        .join('')}</tbody></table></div>
+        <td class="${a.ok ? '' : 'danger'}">${label(a.status) + (a.issue && a.issue !== a.status ? ' · ' + label(a.issue) : '')}</td></tr>`
+        )}</tbody></table></div>
       </td></tr>`
           : ''
       }`
   })
-  return `<div class="toolLine"><strong>Servicios del flujo</strong><small>${services[0]?.samples ? 'Selecciona un servicio para ver los intentos, con los errores primero.' : 'Los reintentos cuentan por separado.'}</small></div>
+  return html`<div class="toolLine"><strong>Servicios del flujo</strong><small>${services[0]?.samples ? 'Selecciona un servicio para ver los intentos, con los errores primero.' : 'Los reintentos cuentan por separado.'}</small></div>
     <div class="loadServices"><table><thead><tr><th>Servicio</th><th>Intentos</th><th>Errores</th><th>Media</th><th>p50</th><th>p95</th><th>p99</th><th>Máx.</th><th>Lentos</th></tr></thead>
-    <tbody>${rows.join('')}</tbody></table></div>`
+    <tbody>${joinHtml(rows)}</tbody></table></div>`
 }
 
 function flowPreview(flow, esc) {
   const shell = flow.nodes.filter(n => n.type === 'bash')
   const requests = flow.nodes.filter(n => n.type === 'http' || (n.type === 'condition' && n.mode === 'refresh'))
-  return `<p>Cada vuelta ejecuta el canvas actual desde el inicio, sin guardar cambios ni modificar cron. Máximo de 2 minutos, ${fields.users.max} intentos simultáneos y ${maxRequests} intentos entre todos los servicios, ramas, listas y reintentos.</p>
+  return html`<p>Cada vuelta ejecuta el canvas actual desde el inicio, sin guardar cambios ni modificar cron. Máximo de 2 minutos, ${fields.users.max} intentos simultáneos y ${maxRequests} intentos entre todos los servicios, ramas, listas y reintentos.</p>
     <details><summary>Revisar destinos · ${requests.length} HTTP · ${shell.length} Bash</summary>
-      ${requests.map(n => `<div class="toolEndpoint">${esc(n.name + ' · ' + n.method + ' ' + n.url.split(/[?#]/)[0])}</div>`).join('')}</details>
+      ${requests.map(n => html`<div class="toolEndpoint">${n.name + ' · ' + n.method + ' ' + n.url.split(/[?#]/)[0]}</div>`)}</details>
     ${
       shell.length
-        ? `${shell.map(n => `<div><b>${esc(n.name)}</b><pre>${esc(n.command)}</pre></div>`).join('')}
+        ? html`${shell.map(n => html`<div><b>${n.name}</b><pre>${n.command}</pre></div>`)}
       <label class="toolCheck"><input type="checkbox" id="loadBash">Autorizo repetir estos comandos Bash con mi usuario.</label>`
         : ''
     }`
@@ -213,7 +213,7 @@ export function flowLoadDialog(options) {
   closeFlowLoad()
   options.dialog(
     'Prueba de carga · ' + options.flow.name,
-    '<div class="toolStack wideTool" id="qaPanel"><div id="qaLoad" class="toolStack"></div></div>'
+    html`<div class="toolStack wideTool" id="qaPanel"><div id="qaLoad" class="toolStack"></div></div>`
   )
   performancePanel(options)
 }
@@ -240,12 +240,12 @@ function display(report, esc, box) {
   ]
   const grade = state === 'completed' ? (report.ok ? ' · Objetivo cumplido' : ' · Revisar resultados') : ''
   const outcomes = Object.entries(s.statuses).map(([status, count]) => {
-    return `<div><span>${esc(label(status))}</span><progress value="${count}" max="${s.count}"></progress><b>${count}</b></div>`
+    return html`<div><span>${label(status)}</span><progress value="${count}" max="${s.count}"></progress><b>${count}</b></div>`
   })
-  box.innerHTML = `<div class="toolLine"><strong role="status">${states[state]}${grade}</strong>
+  box.innerHTML = html`<div class="toolLine"><strong role="status">${states[state]}${grade}</strong>
     <b>${s.count} / ${plan.total}</b></div><progress value="${s.count}" max="${plan.total}"></progress>
-    <div class="loadTiles">${tiles.map(([k, v]) => `<div>${k}<strong>${v}</strong></div>`).join('')}</div>
-    <div class="loadOutcomes">${outcomes.join('')}</div>
+    <div class="loadTiles">${tiles.map(([k, v]) => html`<div>${k}<strong>${v}</strong></div>`)}</div>
+    <div class="loadOutcomes">${joinHtml(outcomes)}</div>
     <p>${s.slow} por encima de ${plan.thresholdMs} ms. El objetivo exige p95 dentro del límite y cero ${report.services ? 'flujos fallidos. Un intento recuperado sigue visible en el servicio.' : 'errores.'}</p>
     ${report.services ? serviceTable(report.services, esc) : ''}`
   for (const button of box.querySelectorAll('[data-attempts]')) {
@@ -273,20 +273,18 @@ function performancePanel({prepareTarget, download, esc, hasScripts, flow, canva
   const target = payload && new URL(payload.url)
   const preview = flow
     ? flowPreview(flow, esc)
-    : `<div class="toolEndpoint">${esc(payload.method + ' ' + target.origin + target.pathname + (target.search ? '?…' : ''))}</div>
+    : html`<div class="toolEndpoint">${payload.method + ' ' + target.origin + target.pathname + (target.search ? '?…' : '')}</div>
     <p>Se repite la petición actual con sus variables ya resueltas. ${hasScripts ? 'Esta solicitud tiene scripts. ' : ''}La carga omite scripts, pruebas y redirecciones. Duración máxima de dos minutos.</p>`
-  host.innerHTML = `${preview}
-    <div class="loadInputs">${Object.entries(fields)
-      .map(
-        ([key, f]) =>
-          `<label>${flow && key === 'iterations' ? 'Vueltas por usuario' : f.label}<input type="number" id="load-${key}" min="${f.min}" max="${f.max}" value="${f.initial}"></label>`
-      )
-      .join('')}</div>
+  host.innerHTML = html`${preview}
+    <div class="loadInputs">${Object.entries(fields).map(
+      ([key, f]) =>
+        html`<label>${flow && key === 'iterations' ? 'Vueltas por usuario' : f.label}<input type="number" id="load-${key}" min="${f.min}" max="${f.max}" value="${f.initial}"></label>`
+    )}</div>
     <p id="loadTotal"></p>
     <label class="toolCheck"><input type="checkbox" id="loadConsent">Tengo permiso para probar ${flow ? 'este flujo y sus servicios' : 'este servicio'}.${['GET', 'HEAD', 'OPTIONS'].includes(payload?.method) ? '' : ' Entiendo que cada envío puede modificar datos.'}</label>
-    ${canvas ? '<p>Los tiempos y errores de cada servicio se ven en directo sobre el canvas. Pulsa <b>Ver en el canvas</b> durante la carga.</p>' : ''}
+    ${canvas ? html`<p>Los tiempos y errores de cada servicio se ven en directo sobre el canvas. Pulsa <b>Ver en el canvas</b> durante la carga.</p>` : ''}
     <div class="toolEnd"><button type="button" id="loadDownload" class="outline" hidden>Exportar JSON</button>
-    ${canvas ? '<button type="button" id="loadCanvas" class="outline" hidden>Ver en el canvas</button>' : ''}
+    ${canvas ? html`<button type="button" id="loadCanvas" class="outline" hidden>Ver en el canvas</button>` : ''}
     <button type="button" id="loadStop" class="outline danger" hidden>Detener</button>
     <button type="button" id="loadStart" class="primary">Iniciar carga</button></div>
     <p id="loadError" role="alert" class="danger"></p><div id="loadResult" class="toolStack"></div>`
@@ -341,7 +339,7 @@ function performancePanel({prepareTarget, download, esc, hasScripts, flow, canva
       if (!box || !last) return
       box.hidden = false
       if (!box.firstChild) {
-        box.innerHTML = `<div class="toolLine"><strong role="status" data-dock="state"></strong><b data-dock="count"></b><span class="grow"></span>
+        box.innerHTML = html`<div class="toolLine"><strong role="status" data-dock="state"></strong><b data-dock="count"></b><span class="grow"></span>
           <button type="button" class="outline danger" data-dock="stop">Detener</button>
           <button type="button" class="outline" data-dock="detail">Ver detalle</button>
           <button type="button" class="square" data-dock="close" title="Quitar resultados del canvas" aria-label="Quitar resultados del canvas">×</button></div>
@@ -380,7 +378,7 @@ function performancePanel({prepareTarget, download, esc, hasScripts, flow, canva
     }
     function detail() {
       if (!docked) return
-      dialog(title, '<div id="qaSlot"></div>')
+      dialog(title, html`<div id="qaSlot"></div>`)
       $('#qaSlot').replaceWith(panel)
       docked = false
       const box = canvas.dock()
@@ -487,7 +485,7 @@ function performancePanel({prepareTarget, download, esc, hasScripts, flow, canva
 export function testingDialog(options) {
   options.dialog(
     'Pruebas · ' + options.request.name,
-    `<div class="toolStack wideTool" id="qaPanel">
+    html`<div class="toolStack wideTool" id="qaPanel">
     <div class="toolLine"><button type="button" id="qaGenerateTab">Generar pruebas</button>
       <button type="button" id="qaLoadTab">Prueba de carga</button></div>
     <div id="qaGenerator" class="toolStack"></div><div id="qaLoad" class="toolStack" hidden></div>

@@ -40,6 +40,7 @@ const assets = new Map(
     'app-actions.js': 'text/javascript',
     'model.js': 'text/javascript',
     'icons.js': 'text/javascript',
+    'html.js': 'text/javascript',
     'style.css': 'text/css',
     'icon.png': 'image/png',
     'transport.js': 'text/javascript',

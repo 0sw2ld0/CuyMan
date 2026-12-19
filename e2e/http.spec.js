@@ -1,4 +1,4 @@
-import {test, expect} from '@playwright/test'
+import {test, expect} from './fixtures.js'
 
 const response = page => page.locator('#response')
 const body = page => page.locator('#result')

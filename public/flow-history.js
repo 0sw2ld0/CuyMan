@@ -3,23 +3,22 @@ import {$, progress, time, modeLabel, originLabel, states} from './flow-labels.j
 import {routes} from './flow-vars.js'
 import {branchSteps} from './flow-guides.js'
 import {retryEditor} from './retry-editor.js'
+import {html, joinHtml} from './html.js'
 
 export function flowHistory(ctx) {
   const {api, apply, command, description, dialog, esc, icon, mark, node, notify, option, root} = ctx
   function cron() {
     dialog(
       'Programar con cron',
-      `<label class="wfCheck"><input type="checkbox" id="cronOn" ${ctx.current.enabled ? 'checked' : ''}>Activar horario</label>
-      <label>Expresión cron<input id="cronExpr" value="${esc(ctx.current.cron)}" required></label>
+      html`<label class="wfCheck"><input type="checkbox" id="cronOn" ${ctx.current.enabled ? 'checked' : ''}>Activar horario</label>
+      <label>Expresión cron<input id="cronExpr" value="${ctx.current.cron}" required></label>
       <p>Minuto · Hora · Día del mes · Mes · Día de la semana</p>
       <div class="menu">${[
         ['*/5 * * * *', 'Cada 5 min'],
         ['0 * * * *', 'Cada hora'],
         ['0 9 * * 1-5', 'Lun–vie 9:00']
-      ]
-        .map(([v, t]) => `<button type="button" class="outline" data-cron="${v}">${t}</button>`)
-        .join('')}</div>
-      <label>Zona horaria<input id="cronZone" value="${esc(ctx.current.zone)}" required></label>
+      ].map(([v, t]) => html`<button type="button" class="outline" data-cron="${v}">${t}</button>`)}</div>
+      <label>Zona horaria<input id="cronZone" value="${ctx.current.zone}" required></label>
       <label>Tiempo máximo por paso en segundos (HTTP hasta 120)<input type="number" min="1" max="3600" required id="cronTimeout" value="${ctx.current.timeout}"></label>
       <label class="wfCheck"><input type="checkbox" id="cronMac" ${ctx.current.mac ? 'checked' : ''} ${ctx.status.mac ? '' : 'disabled'}>Notificaciones de macOS</label>
       <p>${ctx.status.background ? 'Segundo plano activo. El cron funciona con CuyMan cerrado mientras tu sesión esté abierta y la Mac despierta.' : 'Mantén activo el servidor.' + (ctx.status.mac ? ' Para los puertos 4177 y 4178 puedes instalar el agente con cuyman background install.' : '')}</p>
@@ -50,8 +49,8 @@ export function flowHistory(ctx) {
     const latest = ctx.events.find(e => e.flow === ctx.current.id)
     if ($('#wfTest')) {
       $('#wfTest').innerHTML = ctx.testing
-        ? icon('close', 15) + 'Cancelar prueba'
-        : icon('send', 15) + (node(ctx.selected).forEach ? 'Probar primero' : 'Probar servicio')
+        ? html`${icon('close', 15)}Cancelar prueba`
+        : html`${icon('send', 15)}${node(ctx.selected).forEach ? 'Probar primero' : 'Probar servicio'}`
       $('#wfResponse').disabled = !ctx.available(node(ctx.selected))
     }
     root.querySelectorAll('.wfNode').forEach(el => {
@@ -92,8 +91,8 @@ export function flowHistory(ctx) {
     let group
     dialog(
       'Reejecutar ramas fallidas',
-      `<label>Paralelo y ejecución<select id="wfBranchRun">
-      ${groups.map((g, i) => option(i, (node(g.node)?.name ?? 'Paralelo') + ' · ' + time(g.time) + ' · ' + g.failed.length + ' de ' + g.total + ' · ' + g.run.slice(0, 6), 0)).join('')}
+      html`<label>Paralelo y ejecución<select id="wfBranchRun">
+      ${joinHtml(groups.map((g, i) => option(i, (node(g.node)?.name ?? 'Paralelo') + ' · ' + time(g.time) + ' · ' + g.failed.length + ' de ' + g.total + ' · ' + g.run.slice(0, 6), 0)))}
       </select></label><div id="wfRetryChoices"></div>
       <p>Se ejecutarán las ramas marcadas desde su inicio hasta la unión. Se conservan los resultados correctos y no se ejecutan los pasos posteriores a la unión.</p>
       <p>Revisa las operaciones que podrían repetirse dentro de cada rama.</p>`,
@@ -114,17 +113,16 @@ export function flowHistory(ctx) {
         submit.disabled = true
         return
       }
-      choices.innerHTML =
-        group.failed
-          .map(({key, status}) => {
-            const first = node(routes(fork)[key])
-            const steps = branchSteps(ctx.current, fork, key)
-            const bash = steps ? [...steps].filter(s => s.type === 'bash') : []
-            return `<div><label><input type="checkbox" value="${esc(key)}" checked>
-          <b>Rama ${esc(key)}</b> ${esc(first?.name || 'Sin destino')}<span>${esc(status ?? '—')}</span></label>
-          ${bash.map(n => `<p>Bash · ${esc(n.name)}</p><pre class="wfPreview">${esc(n.command)}</pre>`).join('')}</div>`
-          })
-          .join('') + (group.volatile ? '<p>Disponible solo mientras el agente siga activo.</p>' : '')
+      choices.innerHTML = html`${joinHtml(
+        group.failed.map(({key, status}) => {
+          const first = node(routes(fork)[key])
+          const steps = branchSteps(ctx.current, fork, key)
+          const bash = steps ? [...steps].filter(s => s.type === 'bash') : []
+          return html`<div><label><input type="checkbox" value="${key}" checked>
+          <b>Rama ${key}</b> ${first?.name || 'Sin destino'}<span>${status ?? '—'}</span></label>
+          ${bash.map(n => html`<p>Bash · ${n.name}</p><pre class="wfPreview">${n.command}</pre>`)}</div>`
+        })
+      )}${group.volatile ? html`<p>Disponible solo mientras el agente siga activo.</p>` : ''}`
       const count = () => {
         const size = choices.querySelectorAll('input:checked').length
         submit.disabled = !size
@@ -165,7 +163,7 @@ export function flowHistory(ctx) {
     $('#wfRetry').hidden = !pendingCount
     $('#wfRetry').disabled = active
     $('#wfRetry').textContent = '↻ Reejecutar fallidos (' + pendingCount + ')'
-    $('#wfRun').innerHTML = active ? icon('close') + 'Detener' : icon('send') + 'Ejecutar'
+    $('#wfRun').innerHTML = active ? html`${icon('close')}Detener` : html`${icon('send')}Ejecutar`
     $('#wfSave').disabled = active
     $('#wfLoad').disabled = active
     if ($('#wfRunFrom')) $('#wfRunFrom').disabled = active
@@ -190,15 +188,15 @@ export function flowHistory(ctx) {
     if (box.dataset.key !== ctx.current.id + '-' + history[0]?.id) {
       box.dataset.key = ctx.current.id + '-' + history[0]?.id
       box.innerHTML =
-        history
-          .map(
-            e => `<button data-log="${e.id}">
+        joinHtml(
+          history.map(
+            e => html`<button data-log="${e.id}">
         <span>${time(e.time)}</span><span>${originLabel(e)}</span>
-        <b class="clip">${progress(e) ? esc(progress(e)) + ' · ' : ''}${esc(e.step || e.name)}${e.branchAttempts > 1 ? ' · ' + esc(e.branch) + ' ' + e.branchAttempt + '/' + e.branchAttempts : ''}${e.maxAttempts > 1 ? ' · Intento ' + e.attempt + '/' + e.maxAttempts : ''}</b>
-        <span>${esc(e.status ?? '—')}</span><span>${e.ms != null ? e.ms + ' ms' : '—'}</span>
+        <b class="clip">${progress(e) ? html`${progress(e)} · ` : ''}${e.step || e.name}${e.branchAttempts > 1 ? html` · ${e.branch} ${e.branchAttempt}/${e.branchAttempts}` : ''}${e.maxAttempts > 1 ? ' · Intento ' + e.attempt + '/' + e.maxAttempts : ''}</b>
+        <span>${e.status ?? '—'}</span><span>${e.ms != null ? e.ms + ' ms' : '—'}</span>
         <strong class="${e.slow ? 'slow' : e.state}">${e.state === 'retrying' ? states.retrying : e.slow ? 'Lento · ' + e.threshold + ' ms' : states[e.state]}</strong>${icon('right', 14)}</button>`
           )
-          .join('') || '<p class="muted">Aquí verás el estado, el tiempo y los detalles de cada paso.</p>'
+        ) || html`<p class="muted">Aquí verás el estado, el tiempo y los detalles de cada paso.</p>`
       box.querySelectorAll('button').forEach(
         b =>
           (b.onclick = async () => {
@@ -245,14 +243,13 @@ export function flowHistory(ctx) {
               ]
               dialog(
                 e.step || e.name,
-                `<p>${esc(description(e))}</p>
-            ${group ? `<button type="button" class="outline" id="wfRetryGroup">Reejecutar fallidos de este servicio (${group.count})</button>` : ''}
-            ${['http', 'join'].includes(node(e.node)?.type) && typeof details?.response?.body === 'object' && details.response.body !== null ? `<button type="button" class="outline" id="wfHistoryJson">${icon('braces')}Ver JSON y vincular campos</button>` : ''}
+                html`<p>${description(e)}</p>
+            ${group ? html`<button type="button" class="outline" id="wfRetryGroup">Reejecutar fallidos de este servicio (${group.count})</button>` : ''}
+            ${['http', 'join'].includes(node(e.node)?.type) && typeof details?.response?.body === 'object' && details.response.body !== null ? html`<button type="button" class="outline" id="wfHistoryJson">${icon('braces')}Ver JSON y vincular campos</button>` : ''}
             <div class="wfDetails">${fields
               .filter(([, v]) => v != null && v !== '')
-              .map(([k, v]) => `<span>${k}</span><b>${esc(v)}</b>`)
-              .join('')}</div>
-            <textarea readonly id="preview" aria-label="Detalle de ejecución">${esc(info)}</textarea>`,
+              .map(([k, v]) => html`<span>${k}</span><b>${v}</b>`)}</div>
+            <textarea readonly id="preview" aria-label="Detalle de ejecución">${info}</textarea>`,
                 'Descargar JSON',
                 () => {
                   const a = document.createElement('a')

@@ -670,6 +670,8 @@ npm run vsix
 
 `npm run lint` revisa el código con ESLint y el CI lo ejecuta antes de las pruebas. Las reglas de [eslint.config.js](eslint.config.js) solo buscan errores, no imponen estilo. El formato se define en [.prettierrc.json](.prettierrc.json). El CI también ejecuta `npm run format:check`, que lista los archivos que no lo cumplen. Ejecuta `npm run format` antes de hacer un commit para reescribirlos. Las pruebas usan `node:test` y un puerto temporal local.
 
+La interfaz escribe todo el HTML con la plantilla `` html`…` `` de [public/html.js](public/html.js), que escapa cada valor interpolado. Para unir listas usa `joinHtml`, y `raw` solo para marcado fijo escrito en el código, nunca para datos. La regla `cuyman/html-template` de [tools/eslint-html.js](tools/eslint-html.js) rechaza el HTML armado con texto y las asignaciones a `innerHTML` que no usen la plantilla. Las pruebas de interfaz activan un detector que falla si se escapa marcado propio por error o si un texto se escapa dos veces, y [e2e/security.spec.js](e2e/security.spec.js) comprueba que nombres, comandos y respuestas con HTML se muestran como texto.
+
 `npm run test:e2e` abre la interfaz en un navegador con [Playwright](playwright.config.js) y recorre lo que hace una persona: enviar solicitudes, guardar, ejecutar scripts, crear, ejecutar e importar flujos, y lanzar una prueba de carga con sus colores en el canvas. Las pruebas están en [e2e/](e2e). Arrancan su propio servidor en el puerto 4191 con [e2e/server.js](e2e/server.js), que guarda los datos en una carpeta temporal y la borra al terminar, sin avisos de macOS ni cambios en VS Code. En tu Mac usan Google Chrome. Si no lo tienes, ejecuta `npx playwright install chromium` y lanza las pruebas con `CI=1 npm run test:e2e`. El CI las ejecuta con Chromium en un trabajo aparte. Si una falla, `npx playwright show-trace` abre la traza guardada en `test-results/`. El empaquetado usa Python 3 y los paquetes instalados según `package-lock.json`. El archivo generado se guarda en `dist/CuyMan.vsix`.
 
 | Código | Función |
@@ -682,6 +684,7 @@ npm run vsix
 | `public/flow-inspector.js` | Panel del paso, variables y prueba del servicio |
 | `public/flow-history.js`, `public/flow-sharing.js` | Historial, reintentos, cron, compartir e importar flujos |
 | `public/flow-labels.js` | Textos y etiquetas del canvas |
+| `public/html.js` | Plantillas HTML que escapan los valores |
 | `scheduler.js`, `background.js`, `public/flow-vars.js` | Agente de macOS y dependencias de variables |
 | `public/flow-json.js` | Pruebas individuales, explorador JSON y selección de campos |
 | `public/model.js`, `public/transport.js` | Solicitudes, archivos, cURL y formatos de Postman |

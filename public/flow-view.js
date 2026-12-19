@@ -1,4 +1,5 @@
 import {routes, destinations} from './flow-vars.js'
+import {html} from './html.js'
 
 export const nodeHeight = n => 160 + 28 * Math.max(0, Object.keys(routes(n)).length - 2)
 const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n))
@@ -36,8 +37,8 @@ export function flowView(root, nodes, icon) {
     canvas = $('#wfCanvas'),
     tools = $('#wfView')
   const control = (id, name, label) =>
-    `<button id="${id}" title="${label}" aria-label="${label}">${icon(name, 16)}</button>`
-  tools.innerHTML = `<div class="wfScale">
+    html`<button id="${id}" title="${label}" aria-label="${label}">${icon(name, 16)}</button>`
+  tools.innerHTML = html`<div class="wfScale">
     ${control('wfOut', 'minus', 'Alejar')}
     <button id="wfPercent" aria-label="Restablecer al 100 %" title="Restablecer al 100 %"></button>
     ${control('wfIn', 'plus', 'Acercar')}</div>
@@ -123,8 +124,7 @@ export function flowView(root, nodes, icon) {
   window.addEventListener('blur', stopFollowing)
   function layout() {
     const active = wide()
-    expand.innerHTML =
-      icon(active ? 'shrink' : 'expand', 16) + '<span>' + (active ? 'Restaurar' : 'Ampliar') + '</span>'
+    expand.innerHTML = html`${icon(active ? 'shrink' : 'expand', 16)}<span>${active ? 'Restaurar' : 'Ampliar'}</span>`
     expand.title = active ? 'Restaurar canvas (Esc)' : 'Ampliar canvas'
     expand.setAttribute('aria-label', expand.title)
     expand.setAttribute('aria-pressed', String(active))

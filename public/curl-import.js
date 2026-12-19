@@ -1,4 +1,5 @@
 import {request, methods, pair, part} from './model.js'
+import {html} from './html.js'
 
 // Analiza palabras y comillas de cURL sin invocar un intérprete.
 function words(input) {
@@ -160,7 +161,7 @@ export function importCurl(text) {
 export function curlDialog({dialog, accept, initial = '', flow = false}) {
   dialog(
     'Importar cURL',
-    `<label>Comando cURL<textarea id="curlText" rows="7" spellcheck="false" placeholder="curl https://api.ejemplo.com/usuarios"></textarea></label>
+    html`<label>Comando cURL<textarea id="curlText" rows="7" spellcheck="false" placeholder="curl https://api.ejemplo.com/usuarios"></textarea></label>
     <p id="curlResult" role="status"></p><p>Revisa los datos sensibles. El comando se interpreta localmente. ${flow ? 'Se reemplazará la configuración HTTP del paso.' : 'Se abrirá una pestaña sin enviar la solicitud.'}</p>`,
     flow ? 'Aplicar al paso' : 'Abrir solicitud',
     () => {

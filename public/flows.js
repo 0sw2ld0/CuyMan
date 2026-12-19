@@ -12,6 +12,7 @@ import {flowSharing} from './flow-sharing.js'
 import {flowHistory} from './flow-history.js'
 import {flowSteps} from './flow-steps.js'
 import {flowCanvas} from './flow-canvas.js'
+import {html, joinHtml} from './html.js'
 
 export function setupFlows({db, dialog, notify, esc, icon, environment, unpack, download}) {
   const root = $('#flows')
@@ -32,10 +33,10 @@ export function setupFlows({db, dialog, notify, esc, icon, environment, unpack, 
     pending = false
   let status = {running: [], next: {}, zone: Intl.DateTimeFormat().resolvedOptions().timeZone}
   const option = (key, label, value) =>
-    `<option value="${esc(key)}" ${key === value ? 'selected' : ''}>${esc(label)}</option>`
+    html`<option value="${key}" ${key === value ? 'selected' : ''}>${label}</option>`
   const node = id => current.nodes.find(n => n.id === id)
   const button = (id, glyph, text, cls = 'outline') =>
-    `<button id="${id}" class="${cls}">${icon(glyph)}${text}</button>`
+    html`<button id="${id}" class="${cls}">${icon(glyph)}${text}</button>`
   async function api(action, extra = {}) {
     const res = await fetch('/flows', {
       method: 'POST',
@@ -371,9 +372,9 @@ export function setupFlows({db, dialog, notify, esc, icon, environment, unpack, 
     $('#wfDirty').textContent = stored ? 'Borrador' : 'Sin guardar'
     $('#wfDiscard').hidden = !dirty
     if ($('#wfName').value !== current.name) $('#wfName').value = current.name
-    $('#wfPick').innerHTML = choices()
-      .map(f => option(f.id, (f.draft ? '• ' : '') + (f.name || 'Sin nombre'), current.id))
-      .join('')
+    $('#wfPick').innerHTML = joinHtml(
+      choices().map(f => option(f.id, (f.draft ? '• ' : '') + (f.name || 'Sin nombre'), current.id))
+    )
   }
   function updateDraft() {
     dirty = JSON.stringify(current) !== base
@@ -440,8 +441,11 @@ export function setupFlows({db, dialog, notify, esc, icon, environment, unpack, 
   }
   function switchTo(flow) {
     if (dirty && !stored)
-      dialog('Descartar cambios', '<p>No se pudo guardar el borrador. Se perderán los cambios.</p>', 'Descartar', () =>
-        load(flow)
+      dialog(
+        'Descartar cambios',
+        html`<p>No se pudo guardar el borrador. Se perderán los cambios.</p>`,
+        'Descartar',
+        () => load(flow)
       )
     else load(flow)
   }
@@ -472,10 +476,10 @@ export function setupFlows({db, dialog, notify, esc, icon, environment, unpack, 
   }
   function render() {
     viewport?.destroy()
-    root.innerHTML = `<div class="wfBar">
-      <select id="wfPick" aria-label="Flujo">${[...saved.filter(f => f.id !== current.id), current].map(f => option(f.id, f.name, current.id)).join('')}</select>
+    root.innerHTML = html`<div class="wfBar">
+      <select id="wfPick" aria-label="Flujo">${joinHtml([...saved.filter(f => f.id !== current.id), current].map(f => option(f.id, f.name, current.id)))}</select>
       ${button('wfNew', 'plus', 'Nuevo', '')}<span class="divider"></span>
-      <input id="wfName" aria-label="Nombre del flujo" value="${esc(current.name)}" maxlength="100"><b id="wfDirty" hidden></b>
+      <input id="wfName" aria-label="Nombre del flujo" value="${current.name}" maxlength="100"><b id="wfDirty" hidden></b>
       <button id="wfDiscard" hidden title="Descartar borrador" aria-label="Descartar borrador">${icon('close', 14)}</button>
       <div class="wfUndo"><button id="wfUndo" title="Deshacer (⌘Z)" aria-label="Deshacer">${icon('undo')}</button>
       <button id="wfRedo" title="Rehacer (⇧⌘Z)" aria-label="Rehacer">${icon('redo')}</button></div>
@@ -506,7 +510,7 @@ export function setupFlows({db, dialog, notify, esc, icon, environment, unpack, 
     $('#wfUndo').onclick = () => travel(-1)
     $('#wfRedo').onclick = () => travel(1)
     $('#wfDiscard').onclick = () =>
-      dialog('Descartar borrador', '<p>Se descartarán los cambios locales de este flujo.</p>', 'Descartar', discard)
+      dialog('Descartar borrador', html`<p>Se descartarán los cambios locales de este flujo.</p>`, 'Descartar', discard)
     $('#wfNew').onclick = () => switchTo(create(false))
     $('#wfName').oninput = e => {
       current.name = e.target.value
@@ -545,7 +549,7 @@ export function setupFlows({db, dialog, notify, esc, icon, environment, unpack, 
     $('#wfCron').onclick = cron
     $('#wfDelete').title = 'Eliminar flujo'
     $('#wfDelete').onclick = () =>
-      dialog('Eliminar flujo', '<p>Se eliminará este flujo y se detendrá su programación.</p>', 'Eliminar', () => {
+      dialog('Eliminar flujo', html`<p>Se eliminará este flujo y se detendrá su programación.</p>`, 'Eliminar', () => {
         command('delete')
       })
     $('#wfHttp').onclick = () => add('http')
@@ -554,10 +558,10 @@ export function setupFlows({db, dialog, notify, esc, icon, environment, unpack, 
       const from = node(selected)
       dialog(
         'Añadir condición',
-        `<p>Después de ${esc(from.name)}. Se conservará el destino de la ruta actual.</p>
+        html`<p>Después de ${from.name}. Se conservará el destino de la ruta actual.</p>
         <div class="wfGuideList">
         <button type="button" data-condition="route"><b>Decidir por código o JSON</b><span>Insertar en la primera salida y elegir entre Sí y No.</span></button>
-        ${from.type === 'http' ? '<button type="button" data-condition="refresh"><b>Renovar token en 401</b><span>Configurar el servicio de renovación en la salida de error.</span></button><button type="button" data-condition="retry"><b>Reintentar tras un error</b><span>Esperar ante un 429, error del servidor o tiempo agotado.</span></button>' : ''}</div>`
+        ${from.type === 'http' ? html`<button type="button" data-condition="refresh"><b>Renovar token en 401</b><span>Configurar el servicio de renovación en la salida de error.</span></button><button type="button" data-condition="retry"><b>Reintentar tras un error</b><span>Esperar ante un 429, error del servidor o tiempo agotado.</span></button>` : ''}</div>`
       )
       document.querySelectorAll('[data-condition]').forEach(
         b =>
@@ -573,13 +577,11 @@ export function setupFlows({db, dialog, notify, esc, icon, environment, unpack, 
       if (from.type !== 'parallel') return insertParallel(from, 'success')
       dialog(
         'Anidar un paralelo',
-        `<p>Elige la rama que quieres dividir en paralelo. Sus pasos actuales quedarán en la primera rama interna.</p>
-        <div class="wfGuideList">${Object.entries(routes(from))
-          .map(
-            ([key, id]) =>
-              `<button type="button" data-nest-key="${key}">Rama ${key} · ${esc(node(id)?.name || 'Sin destino')}</button>`
-          )
-          .join('')}</div>`
+        html`<p>Elige la rama que quieres dividir en paralelo. Sus pasos actuales quedarán en la primera rama interna.</p>
+        <div class="wfGuideList">${Object.entries(routes(from)).map(
+          ([key, id]) =>
+            html`<button type="button" data-nest-key="${key}">Rama ${key} · ${node(id)?.name || 'Sin destino'}</button>`
+        )}</div>`
       )
       document.querySelectorAll('[data-nest-key]').forEach(
         b =>
@@ -592,8 +594,8 @@ export function setupFlows({db, dialog, notify, esc, icon, environment, unpack, 
     $('#wfGuides').onclick = () => {
       dialog(
         'Ejemplos de flujos',
-        `<p>Abre una copia editable y pulsa Ejecutar. Usan la API local, sin credenciales ni cron.</p>
-        <div class="wfGuideList">${guides.map(([id, name, text]) => `<button type="button" data-guide="${id}"><b>${esc(name)}</b><span>${esc(text)}</span></button>`).join('')}</div>`
+        html`<p>Abre una copia editable y pulsa Ejecutar. Usan la API local, sin credenciales ni cron.</p>
+        <div class="wfGuideList">${guides.map(([id, name, text]) => html`<button type="button" data-guide="${id}"><b>${name}</b><span>${text}</span></button>`)}</div>`
       )
       document.querySelectorAll('[data-guide]').forEach(
         b =>
@@ -682,9 +684,9 @@ export function setupFlows({db, dialog, notify, esc, icon, environment, unpack, 
     if ((run || current.enabled) && shell.length) {
       dialog(
         run ? 'Ejecutar flujo' : 'Activar programación',
-        `<p>Bash se ejecutará con tu usuario en esta Mac. Revisa los comandos de todas las ramas antes de continuar.</p>
-        ${shell.map(n => `<div><b>${esc(n.name)}${n.forEach ? ' · ' + modeLabel(n.forEach.concurrency) : ''}</b><pre class="wfPreview">${esc(n.command)}</pre></div>`).join('')}
-        <p>${current.enabled ? 'Cron activo · ' + esc(current.cron) + ' · ' + esc(current.zone) : 'Ejecución manual'}</p>`,
+        html`<p>Bash se ejecutará con tu usuario en esta Mac. Revisa los comandos de todas las ramas antes de continuar.</p>
+        ${shell.map(n => html`<div><b>${n.name}${n.forEach ? html` · ${modeLabel(n.forEach.concurrency)}` : ''}</b><pre class="wfPreview">${n.command}</pre></div>`)}
+        <p>${current.enabled ? html`Cron activo · ${current.cron} · ${current.zone}` : 'Ejecución manual'}</p>`,
         run ? 'Guardar y ejecutar' : 'Guardar y activar',
         () => {
           commit(run)
@@ -708,12 +710,12 @@ export function setupFlows({db, dialog, notify, esc, icon, environment, unpack, 
       const steps = payload.flow.nodes.filter(p => ids.has(p.id))
       dialog(
         'Ejecutar desde «' + n.name + '»',
-        `<p>Se ejecutará este paso y se seguirá su ruta de éxito o error. La programación y el flujo guardado permanecerán intactos.</p>
+        html`<p>Se ejecutará este paso y se seguirá su ruta de éxito o error. La programación y el flujo guardado permanecerán intactos.</p>
         <strong>Respuestas anteriores</strong>
-        ${sources.length ? sources.map(s => `<p>${esc(s.name)} · ${s.test ? 'Prueba' : 'Historial'} · ${esc(time(s.time))}</p>`).join('') : '<p>No se necesitan respuestas previas.</p>'}
+        ${sources.length ? sources.map(s => html`<p>${s.name} · ${s.test ? 'Prueba' : 'Historial'} · ${time(s.time)}</p>`) : html`<p>No se necesitan respuestas previas.</p>`}
         <strong>Pasos posibles · ${steps.length}</strong>
-        ${steps.map(s => `<div>${esc(s.name)}${s.forEach ? ' · Por cada elemento' : ''}<pre class="wfPreview">${esc(s.type === 'bash' ? s.command : s.url ? s.method + ' ' + s.url : controlHint(s))}</pre></div>`).join('')}
-        ${steps.some(s => s.type === 'bash') ? '<p>Bash se ejecutará con los permisos de tu usuario. Revisa los comandos.</p>' : ''}`,
+        ${steps.map(s => html`<div>${s.name}${s.forEach ? ' · Por cada elemento' : ''}<pre class="wfPreview">${s.type === 'bash' ? s.command : s.url ? s.method + ' ' + s.url : controlHint(s)}</pre></div>`)}
+        ${steps.some(s => s.type === 'bash') ? html`<p>Bash se ejecutará con los permisos de tu usuario. Revisa los comandos.</p>` : ''}`,
         'Ejecutar desde aquí',
         () => {
           command('runFrom', {...payload, expectedSources: sources})

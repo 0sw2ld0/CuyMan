@@ -1,5 +1,6 @@
 import js from '@eslint/js'
 import globals from 'globals'
+import htmlRules from './tools/eslint-html.js'
 
 // Solo reglas de corrección. El formato lo decide Prettier.
 export default [
@@ -19,5 +20,12 @@ export default [
   },
   // public/ se ejecuta en el navegador y algunos módulos también se importan desde Node.
   {files: ['public/**/*.js', 'docs/**/*.js'], languageOptions: {globals: {...globals.browser}}},
+  // La interfaz escribe el HTML con html`…`, que escapa los valores (public/html.js).
+  {
+    files: ['public/**/*.js'],
+    ignores: ['public/html.js'],
+    plugins: {cuyman: htmlRules},
+    rules: {'cuyman/html-template': 'error'}
+  },
   {files: ['vscode/**/*.cjs'], languageOptions: {sourceType: 'commonjs'}}
 ]

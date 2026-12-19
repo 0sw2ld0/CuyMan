@@ -14,6 +14,7 @@ import {responsePanel} from './app-response.js'
 import {requestLibrary} from './app-library.js'
 import {appUpdates} from './app-updates.js'
 import {appActions} from './app-actions.js'
+import {html, joinHtml} from './html.js'
 
 const $ = selector => document.querySelector(selector)
 const esc = value =>
@@ -23,11 +24,11 @@ const esc = value =>
     .replaceAll('>', '&gt;')
     .replaceAll('"', '&quot;')
 const button = (act, glyph, title, id = '') =>
-  `<button type="button" class="square" data-act="${act}" data-id="${id}" aria-label="${esc(title)}" title="${esc(title)}">${icon(glyph)}</button>`
+  html`<button type="button" class="square" data-act="${act}" data-id="${id}" aria-label="${title}" title="${title}">${icon(glyph)}</button>`
 const option = (value, name, selected) =>
-  `<option value="${esc(value)}" ${selected === value ? 'selected' : ''}>${esc(name)}</option>`
-const picker = (items, selected) => items.map(i => option(i.id, i.name, selected)).join('')
-const verb = method => `<span class="verb ${method}">${method}</span>`
+  html`<option value="${value}" ${selected === value ? 'selected' : ''}>${name}</option>`
+const picker = (items, selected) => joinHtml(items.map(i => option(i.id, i.name, selected)))
+const verb = method => html`<span class="verb ${method}">${method}</span>`
 const key = 'cuyman.v1'
 const savedData = localStorage.getItem(key) ?? localStorage.getItem('cuymain.v1')
 const db = savedData ? JSON.parse(savedData) : initial(location.origin)
@@ -278,11 +279,11 @@ function persist() {
   }
 }
 function dialog(title, contents, label, submit) {
-  modal.innerHTML = `<form id="dialogForm">
-    <div class="heading"><h2>${esc(title)}</h2>${button('dismiss', 'close', 'Cerrar')}</div>
+  modal.innerHTML = html`<form id="dialogForm">
+    <div class="heading"><h2>${title}</h2>${button('dismiss', 'close', 'Cerrar')}</div>
     <div class="content">${contents}</div>
     <div class="dialogError" role="alert" hidden></div>
-    ${label ? `<div class="actions"><button type="button" class="outline" data-act="dismiss">Cancelar</button><button class="primary">${esc(label)}</button></div>` : ''}
+    ${label ? html`<div class="actions"><button type="button" class="outline" data-act="dismiss">Cancelar</button><button class="primary">${label}</button></div>` : ''}
     </form>`
   $('#dialogForm').onsubmit = event => {
     event.preventDefault()
@@ -295,7 +296,7 @@ function dialog(title, contents, label, submit) {
   if (!modal.open) modal.showModal()
 }
 function ask(title, message, callback) {
-  dialog(title, `<p>${esc(message)}</p>`, 'Confirmar', callback)
+  dialog(title, html`<p>${message}</p>`, 'Confirmar', callback)
 }
 function download(name, data, type = 'application/json') {
   const link = document.createElement('a')
@@ -319,7 +320,7 @@ function skin() {
 }
 function renderEnv() {
   $('#env').innerHTML =
-    `<span class="dot"></span><select aria-label="Entorno activo" id="environment">${picker(db.envs, db.envId)}</select>${icon('down', 14)}<span class="divider"></span>${button('env', 'sliders', 'Gestionar entornos')}`
+    html`<span class="dot"></span><select aria-label="Entorno activo" id="environment">${picker(db.envs, db.envId)}</select>${icon('down', 14)}<span class="divider"></span>${button('env', 'sliders', 'Gestionar entornos')}`
   $('#environment').onchange = e => {
     db.envId = e.target.value
     persist()
@@ -327,44 +328,41 @@ function renderEnv() {
   }
 }
 function renderTree() {
-  $('#sideTabs').innerHTML = ['Colecciones', 'Historial']
-    .map(
+  $('#sideTabs').innerHTML = joinHtml(
+    ['Colecciones', 'Historial'].map(
       (name, i) =>
-        `<button data-act="side" data-id="${name}" class="${side === name ? 'selected' : ''}">${icon(i ? 'history' : 'folder')}${name}</button>`
+        html`<button data-act="side" data-id="${name}" class="${side === name ? 'selected' : ''}">${icon(i ? 'history' : 'folder')}${name}</button>`
     )
-    .join('')
+  )
   const filter = $('#filter').value.trim().toLowerCase()
   const matches = r => [r.name, r.url, r.method, ...(r.folders ?? [])].join(' ').toLowerCase().includes(filter)
   const row = (r, inHistory = false) => {
     const label = [...(r.folders ?? []), r.name].join(' / ')
-    return `<div class="row ${!inHistory && active.r.id === r.id ? 'current' : ''}">
-      <button data-act="${inHistory ? 'reopen' : 'open'}" data-id="${r.id}" title="${esc(label)}">${verb(r.method)}<span class="clip">${esc(label)}</span></button>
+    return html`<div class="row ${!inHistory && active.r.id === r.id ? 'current' : ''}">
+      <button data-act="${inHistory ? 'reopen' : 'open'}" data-id="${r.id}" title="${label}">${verb(r.method)}<span class="clip">${label}</span></button>
       ${inHistory ? '' : button('itemMenu', 'more', 'Opciones de solicitud', r.id)}</div>`
   }
   const list =
     side === 'Historial'
-      ? history
-          .filter(matches)
-          .map(r => row(r, true))
-          .join('')
-      : db.collections
-          .map(c => {
+      ? joinHtml(history.filter(matches).map(r => row(r, true)))
+      : joinHtml(
+          db.collections.map(c => {
             const items = c.items.filter(r => matches(r) || c.name.toLowerCase().includes(filter))
             if (!items.length && filter) return ''
             const open = filter || !folded.has(c.id)
-            return `<div class="group">
+            return html`<div class="group">
       <div class="folder"><button data-act="fold" data-id="${c.id}">${icon(open ? 'down' : 'right', 14)}${icon(open ? 'folderOpen' : 'folder', 18)}
-      <span class="clip">${esc(c.name)}</span><small>${c.items.length}</small></button>${button('groupMenu', 'more', 'Opciones de colección', c.id)}</div>
-      ${open ? items.map(r => row(r)).join('') || `<button class="muted" data-act="new" data-id="${c.id}">+ Añadir solicitud</button>` : ''}</div>`
+      <span class="clip">${c.name}</span><small>${c.items.length}</small></button>${button('groupMenu', 'more', 'Opciones de colección', c.id)}</div>
+      ${open ? joinHtml(items.map(r => row(r))) || html`<button class="muted" data-act="new" data-id="${c.id}">+ Añadir solicitud</button>` : ''}</div>`
           })
-          .join('')
+        )
   $('#tree').innerHTML =
     list ||
-    `<p class="muted">${filter ? 'Sin resultados' : side === 'Historial' ? 'Aquí verás las solicitudes enviadas en esta sesión.' : 'Crea o importa una colección.'}</p>`
+    html`<p class="muted">${filter ? 'Sin resultados' : side === 'Historial' ? 'Aquí verás las solicitudes enviadas en esta sesión.' : 'Crea o importa una colección.'}</p>`
   $('.asideFoot').innerHTML =
     side === 'Colecciones'
-      ? `<button data-act="collection">${icon('plus')}Nueva colección</button>`
-      : `<button data-act="clear">${icon('trash')}Limpiar historial</button>`
+      ? html`<button data-act="collection">${icon('plus')}Nueva colección</button>`
+      : html`<button data-act="clear">${icon('trash')}Limpiar historial</button>`
 }
 
 function openTab(r = request(), group = '') {
@@ -404,13 +402,13 @@ function closeTab(id) {
   else close()
 }
 function renderTabs() {
-  $('#openTabs').innerHTML = tabs
-    .map(
-      t => `<div class="tab ${t === active ? 'active' : ''}">
-    <button data-act="tab" data-id="${t.id}">${verb(t.r.method)}<span class="clip">${esc(t.r.name)}</span>${t.dirty ? '<b>•</b>' : ''}</button>
+  $('#openTabs').innerHTML = joinHtml(
+    tabs.map(
+      t => html`<div class="tab ${t === active ? 'active' : ''}">
+    <button data-act="tab" data-id="${t.id}">${verb(t.r.method)}<span class="clip">${t.r.name}</span>${t.dirty ? html`<b>•</b>` : ''}</button>
     ${button('close', 'close', 'Cerrar pestaña', t.id)}</div>`
     )
-    .join('')
+  )
   $('#openTabs .active')?.scrollIntoView({block: 'nearest', inline: 'nearest'})
 }
 function changed() {
@@ -424,8 +422,8 @@ function render() {
   renderTabs()
   const r = active.r
   $('#crumb').innerHTML =
-    `<div class="breadcrumb">${icon('folder', 18)}<span class="clip">${esc(collection(active.group)?.name || 'Sin colección')}</span>
-    ${icon('right', 14)}<strong class="clip">${esc(r.name)}</strong></div><div class="grow"></div>
+    html`<div class="breadcrumb">${icon('folder', 18)}<span class="clip">${collection(active.group)?.name || 'Sin colección'}</span>
+    ${icon('right', 14)}<strong class="clip">${r.name}</strong></div><div class="grow"></div>
     <button data-act="testing" title="Generar pruebas y medir carga" aria-label="Pruebas">${icon('sliders')}<span>Pruebas</span></button>
     <button data-act="compare" title="Comparar entornos" aria-label="Comparar entornos">${icon('layers')}<span>Comparar</span></button>
     <button data-act="pasteCurl" title="Importar cURL">${icon('download')}<span>Importar cURL</span></button>
@@ -451,16 +449,17 @@ function paintUrl() {
       .vars.filter(v => v.enabled)
       .map(v => v.key)
   ])
-  $('#highlight').innerHTML = input.value
-    .split(/({{[^{}]+}})/)
-    .map((part, i) =>
-      i % 2 ? `<mark class="${found.has(part.slice(2, -2).trim()) ? '' : 'missing'}">${esc(part)}</mark>` : esc(part)
-    )
-    .join('')
+  $('#highlight').innerHTML = joinHtml(
+    input.value
+      .split(/({{[^{}]+}})/)
+      .map((part, i) =>
+        i % 2 ? html`<mark class="${found.has(part.slice(2, -2).trim()) ? '' : 'missing'}">${part}</mark>` : part
+      )
+  )
   $('#highlight').scrollLeft = input.scrollLeft
 }
 function sendButton() {
-  $('#send').innerHTML = active.controller ? `${icon('close')}Cancelar` : `Enviar ${icon('send', 18)}`
+  $('#send').innerHTML = active.controller ? html`${icon('close')}Cancelar` : html`Enviar ${icon('send', 18)}`
 }
 
 function unpack(result) {
@@ -595,14 +594,14 @@ $('#file').onchange = async e => {
       : `Colección «${c.name}» con ${c.items.length} solicitudes. Los scripts quedan desactivados hasta que los revises. Vuelve a elegir los archivos adjuntos. Se omiten los ejemplos de respuesta.` +
         (warnings.length ? ' También se omiten estos datos — ' + warnings.join(', ') + '.' : '')
     const preview = spec
-      ? `<p><strong>${esc(c.name)}</strong> · ${c.items.length} operaciones</p>
-      ${bases.map(k => `<label>Servidor · ${esc(k)}<input data-spec-base="${esc(k)}" value="${esc(c.vars.find(v => v.key === k).value)}" placeholder="https://api.ejemplo.com"></label>`).join('')}
-      <div class="specList">${c.items.map(r => `<div>${verb(r.method)} ${esc(r.name)}<small>${esc(r.url)}</small></div>`).join('')}</div>
-      <p>${esc(warnings.join(' '))} Revisa los ejemplos generados antes de enviarlos.</p>`
-      : `<p>${esc(message)}</p>`
+      ? html`<p><strong>${c.name}</strong> · ${c.items.length} operaciones</p>
+      ${bases.map(k => html`<label>Servidor · ${k}<input data-spec-base="${k}" value="${c.vars.find(v => v.key === k).value}" placeholder="https://api.ejemplo.com"></label>`)}
+      <div class="specList">${c.items.map(r => html`<div>${verb(r.method)} ${r.name}<small>${r.url}</small></div>`)}</div>
+      <p>${warnings.join(' ')} Revisa los ejemplos generados antes de enviarlos.</p>`
+      : html`<p>${message}</p>`
     dialog(
       spec ? 'Importar OpenAPI / Swagger' : 'Importar desde Postman',
-      `${preview}<p>Los datos se guardarán sin cifrar en este navegador. Revisa las direcciones y variables antes de enviar solicitudes.</p>`,
+      html`${preview}<p>Los datos se guardarán sin cifrar en este navegador. Revisa las direcciones y variables antes de enviar solicitudes.</p>`,
       'Importar',
       () => {
         if (spec)
@@ -738,7 +737,7 @@ $('#resize').onpointerdown = e => {
 document.querySelectorAll('[data-icon]').forEach(i => {
   i.outerHTML = icon(i.dataset.icon)
 })
-$('#method').innerHTML = methods.map(m => option(m, m)).join('')
+$('#method').innerHTML = joinHtml(methods.map(m => option(m, m)))
 skin()
 const first = db.collections.find(c => c.items.length)
 const recovered = requests

@@ -4,9 +4,10 @@ import {routes, dependencies, listLabel} from './flow-vars.js'
 import {dragConnection, createsCycle} from './flow-view.js'
 import {serviceGrade} from './load-plan.js'
 import {gradeMarks, gradeLabels} from './testing.js'
+import {html} from './html.js'
 
 export function flowCanvas(ctx) {
-  const {esc, icon, mark, node, points, root} = ctx
+  const {icon, mark, node, points, root} = ctx
   function createEdges() {
     const svg = $('#wfLines')
     const paths = []
@@ -16,15 +17,12 @@ export function flowCanvas(ctx) {
         if (!dest) continue
         paths.push({n, route, dest})
       }
-    svg.innerHTML =
-      `<defs>${['success', 'error', 'parallel'].map(s => `<marker id="wf-${s}" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto"><path class="${s}" d="M0 0L6 3L0 6Z"/></marker>`).join('')}</defs>` +
-      paths
-        .map(({n, route}) =>
-          n.type === 'parallel'
-            ? '<path class="parallel" marker-end="url(#wf-parallel)"/>'
-            : `<path class="${route}" marker-end="url(#wf-${route})"/>`
-        )
-        .join('')
+    svg.innerHTML = html`${html`<defs>${['success', 'error', 'parallel'].map(s => html`<marker id="wf-${s}" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto"><path class="${s}" d="M0 0L6 3L0 6Z"/></marker>`)}</defs>`}${paths.map(
+      ({n, route}) =>
+        n.type === 'parallel'
+          ? html`<path class="parallel" marker-end="url(#wf-parallel)"/>`
+          : html`<path class="${route}" marker-end="url(#wf-${route})"/>`
+    )}`
     const lines = svg.querySelectorAll(':scope > path')
     return () =>
       paths.forEach(({n, route, dest}, i) => {
@@ -40,7 +38,7 @@ export function flowCanvas(ctx) {
     $('#wfHint').textContent = ctx.link
       ? 'Elige el destino o pulsa la misma salida para cancelar'
       : 'Arrastra un punto de salida hasta otro paso'
-    canvas.innerHTML = '<svg id="wfLines" width="100%" height="100%"></svg>'
+    canvas.innerHTML = html`<svg id="wfLines" width="100%" height="100%"></svg>`
     const edges = createEdges()
     for (const n of ctx.current.nodes) {
       const el = document.createElement('article')
@@ -49,17 +47,15 @@ export function flowCanvas(ctx) {
       el.dataset.kind = n.type
       const position = () => ctx.viewport.position(el, n)
       positions.push(position)
-      el.innerHTML = `<div class="wfHandle"><span class="wfKind ${n.type}">${icon(n.type === 'bash' ? 'terminal' : n.type === 'http' ? 'code' : 'layers', 16)} ${esc(title(n))}</span>
-      ${ctx.current.entry === n.id ? '<small>Inicio</small>' : ''}<span class="grow"></span><button class="breakpoint ${points().has(n.id) ? 'marked' : ''}" title="Alternar punto de interrupción" aria-label="Punto de interrupción en ${esc(n.name)}" aria-pressed="${points().has(n.id)}">●</button><b class="wfTiming"></b>
-      <button hidden class="wfJson" title="Ver respuesta JSON" aria-label="Ver JSON de ${esc(n.name)}">${icon('braces', 14)}</button></div>
-      <strong class="clip">${esc(n.name)}</strong>
+      el.innerHTML = html`<div class="wfHandle"><span class="wfKind ${n.type}">${icon(n.type === 'bash' ? 'terminal' : n.type === 'http' ? 'code' : 'layers', 16)} ${title(n)}</span>
+      ${ctx.current.entry === n.id ? html`<small>Inicio</small>` : ''}<span class="grow"></span><button class="breakpoint ${points().has(n.id) ? 'marked' : ''}" title="Alternar punto de interrupción" aria-label="Punto de interrupción en ${n.name}" aria-pressed="${points().has(n.id)}">●</button><b class="wfTiming"></b>
+      <button hidden class="wfJson" title="Ver respuesta JSON" aria-label="Ver JSON de ${n.name}">${icon('braces', 14)}</button></div>
+      <strong class="clip">${n.name}</strong>
       <div class="wfNeeds clip"></div>
-      ${Object.entries(routes(n))
-        .map(
-          ([route, id]) =>
-            `<button class="wfPort ${n.type === 'parallel' ? 'parallel' : route}" data-route="${route}">${portName(n, route)}<span class="clip">${esc(node(id)?.name || (n.type === 'condition' && n.mode !== 'route' && route === 'success' ? 'Éxito original' : 'Fin'))}</span><i></i></button>`
-        )
-        .join('')}`
+      ${Object.entries(routes(n)).map(
+        ([route, id]) =>
+          html`<button class="wfPort ${n.type === 'parallel' ? 'parallel' : route}" data-route="${route}">${portName(n, route)}<span class="clip">${node(id)?.name || (n.type === 'condition' && n.mode !== 'route' && route === 'success' ? 'Éxito original' : 'Fin')}</span><i></i></button>`
+      )}`
       const {needs, missing} = plan.get(n.id)
       el.querySelector('.breakpoint').onclick = () => {
         if (!points().delete(n.id)) points().add(n.id)
@@ -171,11 +167,7 @@ export function flowCanvas(ctx) {
         el.append(badge)
       }
       const ms = value => (value == null ? '—' : value + ' ms')
-      badge.innerHTML =
-        `<i aria-hidden="true">${gradeMarks[grade]}</i>` +
-        (s.count
-          ? `<b>p95 ${ms(s.p95)}</b><span>${s.errors ? s.errors + ' err · ' + s.errorPercent + ' %' + (recovered ? ' · ' + recovered + ' rec.' : '') : '0 err'}</span><small>${s.count}×</small>`
-          : `<b>${gradeLabels.idle}</b>`)
+      badge.innerHTML = html`${html`<i aria-hidden="true">${gradeMarks[grade]}</i>`}${s.count ? html`<b>p95 ${ms(s.p95)}</b><span>${s.errors ? s.errors + ' err · ' + s.errorPercent + ' %' + (recovered ? ' · ' + recovered + ' rec.' : '') : '0 err'}</span><small>${s.count}×</small>` : html`<b>${gradeLabels.idle}</b>`}`
       badge.title = [
         gradeLabels[grade],
         s.count + ' intentos',

@@ -4,9 +4,10 @@ import {portName, $} from './flow-labels.js'
 import {curlDialog} from './curl-import.js'
 import {nodeHeight, arrangeFlow, createsCycle} from './flow-view.js'
 import {parallelBlock, addBranch, nestBranch, branchSteps} from './flow-guides.js'
+import {html} from './html.js'
 
 export function flowSteps(ctx) {
-  const {dialog, esc, icon, mark, node, notify, samples} = ctx
+  const {dialog, icon, mark, node, notify, samples} = ctx
   function insertCondition(from, route, mode, point) {
     const n = ctx.make(
       'condition',
@@ -40,7 +41,7 @@ export function flowSteps(ctx) {
     const existing = node(routes(source)[route])
     dialog(
       'Conectar un paso',
-      `<p>${esc(source.name)} · ${name}${existing ? ' · Reemplazará la conexión a ' + esc(existing.name) : ''}</p>
+      html`<p>${source.name} · ${name}${existing ? html` · Reemplazará la conexión a ${existing.name}` : ''}</p>
       <div class="menu"><button id="wfDropHttp" type="button" class="outline">${icon('code')}Servicio HTTP</button>
       <button id="wfDropBash" type="button" class="outline">${icon('terminal')}Tarea Bash</button><button id="wfDropCondition" type="button" class="outline">Condición</button><button id="wfDropParallel" type="button" class="outline">Paralelo</button></div>
       <p>Cierra esta ventana para conservar el flujo actual.</p>`
@@ -173,12 +174,12 @@ export function flowSteps(ctx) {
   function removeBranch(fork, key) {
     if (Object.keys(routes(fork)).length <= 2) return
     const steps = branchSteps(ctx.current, fork, key)
-    const names = steps ? [...steps].map(n => esc(n.name)).join(', ') : ''
+    const names = steps ? [...steps].map(n => n.name).join(', ') : ''
     dialog(
       'Quitar rama ' + key,
       names
-        ? `<p>Se quitarán estos pasos del borrador.</p><p>${names}</p><p>Revisa las condiciones y variables que dependan de esta rama. Puedes deshacer el cambio.</p>`
-        : '<p>Se quitará solo el puerto. Los pasos sin conexión quedarán en el canvas para que puedas reconectarlos.</p>',
+        ? html`<p>Se quitarán estos pasos del borrador.</p><p>${names}</p><p>Revisa las condiciones y variables que dependan de esta rama. Puedes deshacer el cambio.</p>`
+        : html`<p>Se quitará solo el puerto. Los pasos sin conexión quedarán en el canvas para que puedas reconectarlos.</p>`,
       'Quitar rama',
       () => {
         fork.branches = {...routes(fork)}

@@ -1,4 +1,4 @@
-import {test, expect} from '@playwright/test'
+import {test, expect} from './fixtures.js'
 
 const modal = page => page.locator('#modal')
 const node = (page, name) =>

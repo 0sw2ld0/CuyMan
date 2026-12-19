@@ -3,6 +3,7 @@ import {agentsDialog} from './agents.js'
 import {mockDialog, vaultDialog} from './tools.js'
 import {prepare, request, uid, curl} from './model.js'
 import {icon} from './icons.js'
+import {html} from './html.js'
 
 export function appActions(ctx) {
   const {
@@ -104,7 +105,7 @@ export function appActions(ctx) {
     import: () =>
       dialog(
         'Importar',
-        `<div class="menu"><button type="button" class="outline" data-act="postman">Archivo Postman JSON</button><button type="button" class="outline" data-act="openapi">OpenAPI / Swagger</button><button type="button" class="outline" data-act="pasteCurl">Pegar cURL</button><button type="button" class="outline" data-act="importFlow">Flujo de CuyMan</button></div>`
+        html`<div class="menu"><button type="button" class="outline" data-act="postman">Archivo Postman JSON</button><button type="button" class="outline" data-act="openapi">OpenAPI / Swagger</button><button type="button" class="outline" data-act="pasteCurl">Pegar cURL</button><button type="button" class="outline" data-act="importFlow">Flujo de CuyMan</button></div>`
       ),
     importFlow: () => ctx.flows.importFlow(),
     postman: () => {
@@ -159,7 +160,7 @@ export function appActions(ctx) {
       const r = c.items.find(r => r.id === id)
       dialog(
         r.name,
-        `<div class="menu"><button type="button" data-act="duplicate">${icon('copy')}Duplicar</button>
+        html`<div class="menu"><button type="button" data-act="duplicate">${icon('copy')}Duplicar</button>
         <button type="button" class="danger" data-act="deleteItem">${icon('trash')}Eliminar solicitud</button></div>`
       )
       ctx.$('[data-act=duplicate]').onclick = () => {
@@ -177,7 +178,7 @@ export function appActions(ctx) {
       const command = curl(input())
       dialog(
         'Código cURL',
-        `<textarea id="preview" readonly>${esc(command)}</textarea><p>El comando incluye los valores resueltos y las credenciales de la solicitud.</p>`,
+        html`<textarea id="preview" readonly>${command}</textarea><p>El comando incluye los valores resueltos y las credenciales de la solicitud.</p>`,
         'Copiar',
         () => {
           copy(command)
@@ -216,22 +217,20 @@ export function appActions(ctx) {
     keys: () =>
       dialog(
         'Atajos de teclado',
-        `<p>Usa ⌘ en Mac o Ctrl en Windows y Linux.</p>${[
+        html`<p>Usa ⌘ en Mac o Ctrl en Windows y Linux.</p>${[
           ['Enviar o cancelar', 'Enter'],
           ['Guardar solicitud', 'S'],
           ['Buscar solicitudes', 'K'],
           ['Nueva solicitud', 'O']
-        ]
-          .map(([name, k]) => `<div class="shortcut">${name}<kbd>⌘ + ${k}</kbd></div>`)
-          .join('')}`
+        ].map(([name, k]) => html`<div class="shortcut">${name}<kbd>⌘ + ${k}</kbd></div>`)}`
       ),
     settings: () => {
       dialog(
         'Preferencias',
-        `<label>Tiempo de espera en segundos<input id="timeout" type="number" min="1" max="120" required value="${db.timeout}"></label>
+        html`<label>Tiempo de espera en segundos<input id="timeout" type="number" min="1" max="120" required value="${db.timeout}"></label>
       ${
         ctx.nativeUpdates
-          ? `<label class="updateChoice"><input type="checkbox" id="autoUpdates" disabled>Buscar actualizaciones al abrir CuyMan</label>
+          ? html`<label class="updateChoice"><input type="checkbox" id="autoUpdates" disabled>Buscar actualizaciones al abrir CuyMan</label>
       <p>Cuando haya una versión nueva, podrás instalarla y reiniciar desde aquí.</p>`
           : ''
       }
