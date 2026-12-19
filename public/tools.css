@@ -60,7 +60,7 @@ dialog:has(.toolStack) {
 .toolStack .selectedTool,
 .envChoices .toolCheck:has(:checked) {
   background: var(--tint);
-  color: var(--purple);
+  color: var(--accent-ink);
 }
 .envChoices .toolCheck {
   background: var(--side);
@@ -94,7 +94,7 @@ dialog:has(.toolStack) {
   font-size: 13px;
   padding: 9px 0;
   cursor: pointer;
-  color: var(--purple);
+  color: var(--accent-ink);
   overflow-wrap: anywhere;
 }
 .toolStack small,
@@ -125,12 +125,12 @@ dialog:has(.toolStack) {
 }
 #mockRoutes b {
   font-size: 11px;
-  color: var(--purple);
+  color: var(--accent-ink);
 }
 #mockAddress,
 #debugState {
   font-weight: 600;
-  color: var(--purple);
+  color: var(--accent-ink);
   overflow-wrap: anywhere;
 }
 #mockBox #mockPort {
@@ -188,7 +188,7 @@ dialog:has(.toolStack) {
   font-size: 13px;
 }
 .compareResult b {
-  color: var(--purple);
+  color: var(--accent-ink);
   font-size: 12px;
   background: var(--tint);
   padding: 4px 8px;
@@ -275,8 +275,8 @@ dialog:has(.toolStack) {
   padding: 4px 0 7px;
 }
 .mockSteps b.active {
-  color: var(--purple);
-  border-color: var(--purple);
+  color: var(--accent-ink);
+  border-color: var(--accent-ink);
 }
 .mockExamples {
   grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
@@ -291,7 +291,7 @@ dialog:has(.toolStack) {
 }
 .mockExamples button:hover {
   background: var(--tint);
-  color: var(--purple);
+  color: var(--accent-ink);
 }
 #mockHint {
   margin: 0 0 12px;

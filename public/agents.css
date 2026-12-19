@@ -10,7 +10,7 @@
 }
 .agentNav .chosen {
   background: var(--tint);
-  color: var(--purple);
+  color: var(--accent-ink);
 }
 #agentHub .agSelect {
   flex: 2.6;
@@ -65,7 +65,7 @@
 .agBranch span,
 .agFocus,
 .agSkills b {
-  color: var(--purple);
+  color: var(--accent-ink);
   font-size: 12px;
 }
 .agFocus {
@@ -119,7 +119,7 @@
   display: block;
   font-size: 13px;
   padding: 9px 0;
-  color: var(--purple);
+  color: var(--accent-ink);
 }
 @media (max-width: 1180px) {
   header > button span {

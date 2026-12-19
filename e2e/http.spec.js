@@ -71,3 +71,17 @@ test('ejecuta el script posterior en el intérprete aislado y muestra las prueba
   await expect(response(page)).toContainText('Responde 200')
   await expect(response(page)).toContainText('Falla a propósito')
 })
+
+test('el diálogo Importar ofrece cada origen con su descripción', async ({page}) => {
+  await page.getByRole('button', {name: 'Importar', exact: true}).click()
+  const dialog = page.locator('#modal')
+  for (const [name, detail] of [
+    ['Postman', 'Una colección o un entorno en JSON.'],
+    ['OpenAPI / Swagger', 'Desde una especificación JSON o YAML.'],
+    ['Pegar cURL', 'Convierte un comando cURL en una solicitud.'],
+    ['Flujo de CuyMan', 'Abre como borrador un flujo compartido.']
+  ])
+    await expect(dialog.getByRole('button', {name, exact: true})).toHaveAccessibleDescription(detail)
+  await dialog.getByRole('button', {name: 'Pegar cURL', exact: true}).click()
+  await expect(dialog.getByRole('heading')).toContainText('cURL')
+})
