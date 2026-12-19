@@ -103,6 +103,7 @@ test('los nombres con secuencias de escape no llegan a la terminal', async () =>
   const list = await run('list', 'escape.postman_collection.json')
   const out = await run('run', 'escape.postman_collection.json')
   for (const text of [list.stdout, out.stderr]) {
+    // eslint-disable-next-line no-control-regex -- Busca a propósito caracteres de control en la salida.
     assert.doesNotMatch(text, /[\u0000-\u0008\u000b-\u001f\u007f]/, JSON.stringify(text))
     assert.match(text, /Rojo/)
   }
