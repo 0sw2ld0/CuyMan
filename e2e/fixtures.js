@@ -3,13 +3,15 @@
 import {test as base, expect} from '@playwright/test'
 
 export const test = base.extend({
-  page: async ({page}, use) => {
+  // Errores que la prueba provoca a propósito, como una respuesta 400.
+  expectedError: [null, {option: true}],
+  page: async ({page, expectedError}, use) => {
     const problems = []
     await page.addInitScript(() => {
       globalThis.cuymanHtmlDebug = true
     })
     page.on('console', message => {
-      if (message.type() === 'error') problems.push(message.text())
+      if (message.type() === 'error' && !expectedError?.test(message.text())) problems.push(message.text())
     })
     page.on('pageerror', error => problems.push(error.message))
     await use(page)

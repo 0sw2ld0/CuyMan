@@ -2,6 +2,27 @@
 
 Cambios de cada versión de CuyMan, de la más reciente a la más antigua. Las versiones anteriores a la 0.27.0 se describen en [GitHub Releases](https://github.com/0sw2ld0/CuyMan/releases).
 
+## Sin publicar
+
+### Cambios
+
+- La app sigue las redirecciones, hasta 10, y muestra cada salto en **Respuesta → Cabeceras**. Al pasar a otro origen no reenvía `Authorization`, `Cookie` ni otras credenciales. Antes mostraba siempre la respuesta 3xx. Para volver a ese comportamiento desactiva **Preferencias → Seguir redirecciones**.
+- Las cookies que envía un servidor se conservan durante la sesión y vuelven solo a ese servidor. **Cookies**, en la barra inferior, las muestra y permite eliminarlas. Viven en memoria y no se guardan en disco.
+- Cada solicitud tiene una pestaña **Ajustes** para cambiar las redirecciones y las cookies. Se importan y exportan como `followRedirects` y `disableCookies` de Postman, y `-L` de cURL las activa.
+- **Red**, en la barra inferior, configura el proxy (del sistema o manual, con usuario, contraseña y excepciones), una autoridad de certificación propia y los certificados de cliente en PEM, `.p12` o `.pfx`. Vale para las solicitudes, los scripts, los flujos y las pruebas de carga.
+- Si un certificado HTTPS falla, la respuesta explica el motivo y permite aceptar solo ese servidor.
+- La CLI añade `-L`, `--no-cookies`, `-k`, `--cacert`, `--cert`, `--key` y `--proxy`. Las opciones de red también valen para `flow`, `load` y `mcp`. Las solicitudes de un mismo `run` comparten cookies.
+- `cuyman_request` y `cuyman_run` de MCP aceptan `redirects: true`. Con permisos activos, cada salto necesita el suyo y no se envían cookies guardadas.
+- Los scripts pueden leer las cookies de la solicitud con `pm.cookies`.
+
+### Correcciones
+
+- Las respuestas comprimidas con gzip, deflate, Brotli o Zstandard se muestran descomprimidas en la app, los flujos, los scripts, la CLI y MCP. Antes se veían como bytes ilegibles.
+
+### Al actualizar
+
+- Si usas flujos en segundo plano, ejecuta `cuyman background install` para que el agente use la configuración de **Red** y abra las respuestas comprimidas.
+
 ## 0.29.0 · 2026-12-19
 
 ### Cambios

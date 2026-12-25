@@ -4,6 +4,7 @@ import {homedir} from 'node:os'
 import {join} from 'node:path'
 import {pathToFileURL} from 'node:url'
 import {readBody} from './http.js'
+import {defaultFile, networkStore, setNetwork} from './network.js'
 import {workflows, restoreCanvas} from './workflows.js'
 import {language, setLanguage, t} from './public/i18n.js'
 
@@ -133,6 +134,7 @@ export function startAgent(dir = dataDir) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   process.umask(0o077)
+  setNetwork(networkStore(defaultFile()).read)
   const agent = startAgent()
   for (const signal of ['SIGTERM', 'SIGINT']) process.once(signal, () => agent.stop())
 }

@@ -8,6 +8,7 @@ import {openApi} from './openapi.js'
 import {select} from './client.js'
 import {exportCollection, importEnv, prepare, pair} from './public/model.js'
 import {runLoad, validateLoad} from './load-runner.js'
+import {networkFlags, useFlags} from './network.js'
 import {generateTests, appendTests} from './public/generate-tests.js'
 
 const str = {type: 'string'}
@@ -76,8 +77,10 @@ export async function loadCommand(args, {flowLoad = false} = {}) {
     iterations: str,
     'pause-ms': str,
     'p95-ms': str,
-    timeout: str
+    timeout: str,
+    ...networkFlags
   })
+  useFlags(v)
   const env = v.env ? JSON.parse(await document(v.env)) : undefined
   const variables = v.var.map(entry => {
     const i = entry.indexOf('=')

@@ -84,8 +84,12 @@ export function importCurl(text) {
       get = true
       continue
     }
-    if (['-L', '--location', '-k', '--insecure'].includes(flag)) {
-      notes.add(t('Se omite {flag}. Se mantienen las reglas de red de CuyMan.', {flag}))
+    if (flag === '-L' || flag === '--location') {
+      r.settings = {redirects: true}
+      continue
+    }
+    if (flag === '-k' || flag === '--insecure') {
+      notes.add(t('Se omite {flag}. Si el certificado falla, podrás permitir ese servidor.', {flag}))
       continue
     }
     const v = match?.[2] ?? args.shift()
@@ -176,6 +180,7 @@ export function curlDialog({dialog, accept, initial = '', flow = false}) {
   input.oninput = () => {
     try {
       const {r, notes} = importCurl(input.value)
+      if (flow && r.settings?.redirects) notes.push(t('Los flujos no siguen redirecciones.'))
       const headers = t(r.headers.length === 1 ? '{n} cabecera' : '{n} cabeceras', {n: r.headers.length})
       result.textContent = [r.method, t(r.format), headers, ...notes].join(' · ')
     } catch (e) {

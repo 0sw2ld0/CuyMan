@@ -1,7 +1,8 @@
+import {cookieJar} from './cookies.js'
 import {send} from './http.js'
 import {runScripts} from './scripts.js'
 import {activeScripts, applyScript, scriptInput, assign} from './public/runner.js'
-import {importCollection, importEnv, prepare, request, pair, part, methods, uid} from './public/model.js'
+import {importCollection, importEnv, prepare, request, pair, part, methods, sendOptions, uid} from './public/model.js'
 import {multipart} from './public/transport.js'
 
 export const fullName = r => [...(r.folders ?? []), r.name].join(' / ')
@@ -64,14 +65,16 @@ export function attach(r, key, value, file) {
   } else row.value = value
 }
 
-async function runOne(r, c, shared, {timeout = 30, signal, scripts}, output) {
+async function runOne(r, c, shared, {timeout = 30, signal, scripts, redirects, jar: saved}, output) {
   const scopes = shared
+  const options = sendOptions(r, {redirects, cookies: !!saved})
+  const jar = options.cookies ? saved : undefined
   const events = scripts ? activeScripts(r, c) : []
   async function phase(listen, prepared, result) {
     const selected = events.filter(s => s.listen === listen)
     if (!selected.length) return
     const input = scriptInput({r, scopes, scripts: selected, timeout, prepared, result})
-    const out = await runScripts(input, signal)
+    const out = await runScripts(input, signal, {jar, redirects: options.redirects})
     applyScript(out, r, scopes, prepared)
     output.tests.push(...out.tests)
     output.logs.push(...out.logs)
@@ -89,16 +92,26 @@ async function runOne(r, c, shared, {timeout = 30, signal, scripts}, output) {
     payload.headers.push(['Content-Type', form.headers.get('content-type')])
     payload.body = Buffer.from(await form.arrayBuffer())
   }
-  const res = await send(payload, signal)
+  const res = await send({...payload, redirects: options.redirects}, signal, undefined, {jar})
   const text = Buffer.from(res.data, 'base64').toString('utf8')
   Object.assign(output, res)
   await phase('test', payload, {...res, text})
   output.ok = res.status < 400 && !output.tests.some(t => t.ok === false)
 }
 
-// Solo se comparten variables entre solicitudes de la misma ejecución.
+// Solo se comparten variables y cookies entre solicitudes de la misma ejecución.
 export async function runCollection(c, options = {}, onResult) {
-  const {env, vars = {}, timeout = 30, scripts, failFast, signal = new AbortController().signal} = options
+  const {
+    env,
+    vars = {},
+    timeout = 30,
+    scripts,
+    failFast,
+    signal = new AbortController().signal,
+    redirects = false,
+    cookies = true
+  } = options
+  const jar = cookies ? cookieJar() : undefined
   if (!Number.isInteger(timeout) || timeout < 1 || timeout > 120)
     throw new Error('El tiempo de espera debe ser de 1 a 120 segundos.')
   const environment = env ? importEnv(env).vars : []
@@ -121,7 +134,7 @@ export async function runCollection(c, options = {}, onResult) {
     const r = {...source, headers: structuredClone(source.headers)}
     const report = {name: fullName(r), method: r.method, tests: [], logs: [], ok: false}
     try {
-      await runOne(r, c, shared, {timeout, signal, scripts}, report)
+      await runOne(r, c, shared, {timeout, signal, scripts, redirects, jar}, report)
     } catch (e) {
       signal.throwIfAborted()
       report.error = e.message

@@ -7,7 +7,19 @@ import {curlDialog} from './curl-import.js'
 import {draftStore} from './flow-edit.js'
 import {sensitive} from './flow-vars.js'
 import {setupFlows} from './flows.js'
-import {uid, request, initial, methods, dynamicNames, prepare, storable, importCollection, importEnv} from './model.js'
+import {
+  uid,
+  request,
+  initial,
+  methods,
+  dynamicNames,
+  prepare,
+  sendDefaults,
+  sendOptions,
+  storable,
+  importCollection,
+  importEnv
+} from './model.js'
 import {encodeRequest} from './transport.js'
 import {icon} from './icons.js'
 import {requestEditor} from './app-editor.js'
@@ -508,6 +520,11 @@ function compareActive() {
     }
   })
 }
+// Una comparación de entornos usa una copia de las cookies, así no cambia las de la sesión.
+function wireOptions(tab) {
+  const {redirects, cookies} = sendOptions(tab.r, sendDefaults(db))
+  return {redirects, cookies: cookies && tab.isolated ? 'copy' : cookies}
+}
 async function perform(tab, env, demo) {
   const r = structuredClone(tab.r)
   const c = collection(tab.group)
@@ -532,7 +549,7 @@ async function perform(tab, env, demo) {
   const payload = prepare(r, {vars: Object.values(scopes).flat()}, db.timeout)
   if (demo && payload.url !== location.origin + '/api/usuarios?pagina=1&limite=3') return
   await authorize(payload)
-  const wire = await encodeRequest(payload)
+  const wire = await encodeRequest({...payload, ...wireOptions(tab)})
   if (!demo && !tab.isolated) {
     history.unshift({...storable(tab.r), id: uid()})
     history.splice(60)
@@ -545,7 +562,7 @@ async function perform(tab, env, demo) {
     signal: tab.controller.signal
   })
   const result = await response.json()
-  if (!response.ok) throw new Error(result.error)
+  if (!response.ok) throw Object.assign(new Error(result.error), {certificate: result.certificate})
   tab.result = unpack(result)
   if (after.length) await execute(tab, r, scopes, after, c, env, payload)
 }
@@ -556,7 +573,7 @@ async function send(demo = false) {
     return
   }
   tab.omitted = false
-  tab.result = tab.error = null
+  tab.result = tab.error = tab.certificate = null
   tab.report = null
   responseView = 'Cuerpo'
   try {
@@ -566,6 +583,7 @@ async function send(demo = false) {
     await perform(tab, environment(), demo)
   } catch (e) {
     tab.error = e.name === 'AbortError' ? t('Solicitud cancelada.') : e.message
+    tab.certificate = e.certificate
     if (tab.result) tab.report.push({ok: false, name: t('Script posterior'), error: tab.error})
   } finally {
     tab.controller = null
@@ -809,7 +827,10 @@ async function execute(tab, r, scopes, scripts, c, env, prepared) {
       'X-CuyMan-Language': language(),
       'X-CuyMan': $('meta[name=cuyman]').content
     },
-    body: JSON.stringify(scriptInput({r, scopes, scripts, result, prepared, timeout: db.timeout})),
+    body: JSON.stringify({
+      ...scriptInput({r, scopes, scripts, result, prepared, timeout: db.timeout}),
+      ...wireOptions(tab)
+    }),
     signal: tab.controller.signal
   })
   const out = await res.json()

@@ -1,5 +1,5 @@
 // Editor de la solicitud: pestañas, parámetros, cabeceras, cuerpo, formulario y scripts.
-import {params, scriptGroups, pair, updateQuery, part, asyncExamples} from './model.js'
+import {params, scriptGroups, pair, sendDefaults, updateQuery, part, asyncExamples} from './model.js'
 import {html, joinHtml} from './html.js'
 import {t} from './i18n.js'
 
@@ -19,6 +19,7 @@ export function requestEditor(ctx) {
     fields.Scripts = scriptGroups(r, collection(ctx.active.group))
       .flatMap(g => g.events)
       .filter(e => e.code.trim() && !e.disabled).length
+    fields.Ajustes = Object.keys(r.settings ?? {}).length
     ctx.$('#fields').innerHTML = joinHtml(
       Object.entries(fields).map(
         ([name, count]) =>
@@ -92,6 +93,8 @@ export function requestEditor(ctx) {
       }
     } else if (ctx.field === 'Scripts') {
       scriptEditor(el)
+    } else if (ctx.field === 'Ajustes') {
+      settingsEditor(el)
     } else if (ctx.field === 'Cuerpo') {
       const allowed = !['GET', 'HEAD'].includes(r.method)
       el.innerHTML = allowed
@@ -165,6 +168,31 @@ export function requestEditor(ctx) {
             changed()
           }
     }
+  }
+
+  function settingsEditor(el) {
+    const {r} = ctx.active
+    const defaults = sendDefaults(ctx.db)
+    const choice = (name, label, yes, no) => {
+      const value = r.settings?.[name]
+      return html`<label>${label}<select data-setting="${name}">
+        ${option('', t('Como en Preferencias ({value})', {value: defaults[name] ? yes : no}), String(value ?? ''))}
+        ${option('true', yes, String(value))}${option('false', no, String(value))}</select></label>`
+    }
+    el.innerHTML = html`<div class="requestSettings">
+      ${choice('redirects', t('Redirecciones'), t('Seguir'), t('No seguir'))}
+      ${choice('cookies', t('Cookies'), t('Guardar y enviar'), t('No usar'))}</div>
+      <p class="muted">${t('Se guardan con la solicitud y se exportan a Postman. Al pasar a otro origen, una redirección no reenvía credenciales.')}</p>`
+    for (const select of el.querySelectorAll('[data-setting]'))
+      select.onchange = () => {
+        const settings = {...r.settings}
+        if (select.value) settings[select.dataset.setting] = select.value === 'true'
+        else delete settings[select.dataset.setting]
+        if (Object.keys(settings).length) r.settings = settings
+        else delete r.settings
+        changed()
+        renderFields()
+      }
   }
 
   function multipartEditor(r) {

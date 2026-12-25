@@ -522,6 +522,42 @@ export const en = {
   '{n} elementos, vista de los primeros {shown}': '{n} items, showing the first {shown}',
   'Sin salida': 'No output',
 
+  // Red y cookies (network.js)
+  Guardada: 'Saved',
+  'Certificado (PEM, .p12 o .pfx)': 'Certificate (PEM, .p12 or .pfx)',
+  'Clave, si está en otro archivo': 'Key, if in another file',
+  'Frase de paso': 'Passphrase',
+  'Quitar certificado': 'Remove certificate',
+  Red: 'Network',
+  'Vale para las solicitudes, los scripts, los flujos y las pruebas de carga. Los servidores de este equipo nunca pasan por el proxy.':
+    'Applies to requests, scripts, flows and load tests. Servers on this computer never go through the proxy.',
+  Proxy: 'Proxy',
+  'Sin proxy': 'No proxy',
+  'El del sistema': 'System proxy',
+  'Dirección del proxy': 'Proxy address',
+  Contraseña: 'Password',
+  'Servidores sin proxy, separados por comas': 'Servers without proxy, separated by commas',
+  'Autoridad de certificación propia (archivo PEM)': 'Your own certificate authority (PEM file)',
+  'Confiar también en los certificados instalados en este equipo':
+    'Also trust the certificates installed on this computer',
+  'Certificados de cliente': 'Client certificates',
+  'Añadir certificado': 'Add certificate',
+  'Servidores sin verificar, uno por línea': 'Unverified servers, one per line',
+  'En esos servidores se acepta cualquier certificado. Úsalo solo con servidores de prueba que conozcas.':
+    'Any certificate is accepted on those servers. Use this only with test servers you know.',
+  'Las contraseñas y frases de paso se guardan sin cifrar en ~/.cuyman/network.json, que solo tu usuario puede leer.':
+    'Passwords and passphrases are stored unencrypted in ~/.cuyman/network.json, which only your user can read.',
+  'Configuración de Red guardada.': 'Network settings saved.',
+  'Cookies de la sesión': 'Session cookies',
+  'Se envían solo al servidor que las creó. Viven en memoria y se borran al cerrar CuyMan.':
+    'They are sent only to the server that created them. They live in memory and are deleted when you close CuyMan.',
+  'Eliminar todas': 'Delete all',
+  'Caduca el {date}': 'Expires {date}',
+  'Hasta cerrar CuyMan': 'Until you close CuyMan',
+  'Eliminar {name}': 'Delete {name}',
+  'Aún no hay cookies. Aparecerán cuando una respuesta las envíe.':
+    'No cookies yet. They will appear when a response sends them.',
+
   // Agentes (agents.js)
   Mapa: 'Map',
   Impacto: 'Impact',

@@ -2,6 +2,8 @@
 // Pantalla de solicitudes: index.html, app*.js, curl-import.js, model.js, generate-tests.js, transport.js y diff.js.
 export const en = {
   // index.html (marcado fijo que traduce translateStatic)
+  'Proxy y certificados': 'Proxy and certificates',
+  Red: 'Network',
   'CuyMan · Cliente HTTP': 'CuyMan · HTTP Client',
   Solicitudes: 'Requests',
   Flujos: 'Flows',
@@ -104,6 +106,12 @@ export const en = {
   'Desde VS Code': 'From VS Code',
 
   // app-actions.js
+  'Permitir certificado': 'Allow certificate',
+  'CuyMan dejará de comprobar quién responde en {host}. Alguien con acceso a la red podría leer o cambiar lo que envíes. Hazlo solo si conoces el servidor. Puedes deshacerlo en Red.':
+    'CuyMan will stop checking who answers at {host}. Someone with access to the network could read or change what you send. Do this only if you know the server. You can undo it in Network.',
+  'Certificado permitido. Vuelve a enviar la solicitud.': 'Certificate allowed. Send the request again.',
+  'Seguir redirecciones': 'Follow redirects',
+  'Guardar y enviar cookies durante la sesión': 'Store and send cookies during the session',
   'Una colección o un entorno en JSON.': 'A collection or an environment in JSON.',
   'Desde una especificación JSON o YAML.': 'From a JSON or YAML specification.',
   'Pegar cURL': 'Paste cURL',
@@ -138,6 +146,16 @@ export const en = {
   'No se guardó la preferencia de actualizaciones.': "The update preference wasn't saved.",
 
   // app-editor.js
+  Ajustes: 'Options',
+  'Como en Preferencias ({value})': 'Same as Settings ({value})',
+  Redirecciones: 'Redirects',
+  Seguir: 'Follow',
+  'No seguir': 'Do not follow',
+  Cookies: 'Cookies',
+  'Guardar y enviar': 'Store and send',
+  'No usar': 'Do not use',
+  'Se guardan con la solicitud y se exportan a Postman. Al pasar a otro origen, una redirección no reenvía credenciales.':
+    'Saved with the request and exported to Postman. A redirect to another origin does not resend credentials.',
   Parámetros: 'Params',
   Cabeceras: 'Headers',
   Cuerpo: 'Body',
@@ -221,6 +239,15 @@ export const en = {
   'Descargar JSON': 'Download JSON',
 
   // app-response.js
+  'Permitir este certificado': 'Allow this certificate',
+  'Abrir Red': 'Open Network',
+  'El servidor indicó {format}, pero el cuerpo no se pudo descomprimir. Se muestra como llegó.':
+    'The server declared {format}, but the body could not be decompressed. It is shown as received.',
+  'Respuesta final': 'Final response',
+  Descomprimido: 'Decompressed',
+  '{wire} con {format}, {size} al abrirlo': '{wire} with {format}, {size} once opened',
+  '{n} redirección': '{n} redirect',
+  '{n} redirecciones': '{n} redirects',
   Respuesta: 'Response',
   'Copiar respuesta': 'Copy response',
   'Descargar respuesta': 'Download response',
@@ -270,8 +297,9 @@ export const en = {
   'Solicitud cURL': 'cURL request',
   'Importa una sola URL por solicitud.': 'Import a single URL per request.',
   'Usa una URL HTTP o HTTPS.': 'Use an HTTP or HTTPS URL.',
-  'Se omite {flag}. Se mantienen las reglas de red de CuyMan.':
-    "{flag} is ignored. CuyMan's network rules still apply.",
+  'Se omite {flag}. Si el certificado falla, podrás permitir ese servidor.':
+    '{flag} is ignored. If the certificate fails, you can allow that server.',
+  'Los flujos no siguen redirecciones.': 'Flows do not follow redirects.',
   'Falta el valor de {flag}.': 'Missing value for {flag}.',
   'Cabecera no válida.': 'Invalid header.',
   'No se leen archivos de cookies.': "Cookie files aren't read.",

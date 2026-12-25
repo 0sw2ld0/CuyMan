@@ -5,6 +5,7 @@ import {readFile, stat} from 'node:fs/promises'
 import {startServer} from './server.js'
 import {exportCollection} from './public/model.js'
 import {single, select, describe, runCollection, asJSON, attach} from './client.js'
+import {networkFlags, useFlags} from './network.js'
 
 import {describeFlow, flowPort, flowSuffix, getFlow, listFlows, prepareFlow, runFlow} from './flow-client.js'
 
@@ -40,6 +41,13 @@ const usage = `CuyMan · Cliente HTTP, flujos y colecciones Postman
       --skip-scripts       Ejecutar la colección omitiendo sus scripts
       --timeout SEGUNDOS   De 1 a 120 por fase (30 por defecto)
       --fail-fast          Detener la colección al primer fallo
+  -L, --location           Seguir redirecciones (10 como máximo)
+      --no-cookies         No conservar cookies entre las solicitudes de la ejecución
+  -k, --insecure           Aceptar cualquier certificado HTTPS, solo para pruebas
+      --cacert ARCHIVO     Autoridad de certificación adicional en PEM
+      --cert ARCHIVO       Certificado de cliente en PEM, .p12 o .pfx
+      --key ARCHIVO        Clave del certificado PEM, si está en otro archivo
+      --proxy URL|system   Proxy HTTP, o el del sistema y sus variables HTTPS_PROXY y NO_PROXY
   -i, --include            Incluir estado y cabeceras en la salida individual
       --json               Informe estructurado para automatizaciones
       --allow-bash         Permitir Bash en flujos revisados (independiente de scripts)
@@ -48,6 +56,8 @@ const usage = `CuyMan · Cliente HTTP, flujos y colecciones Postman
   -h, --help               Mostrar esta ayuda
   -v, --version            Mostrar versión
 
+La frase de paso del certificado se lee de CUYMAN_CERT_PASSPHRASE.
+Las opciones de red también valen para flow, load y mcp.
 Salidas: 0 éxito, 1 fallo HTTP, de red o de prueba, 2 configuración inválida.`
 const str = {type: 'string'},
   bool = {type: 'boolean'}
@@ -66,6 +76,9 @@ const options = {
   'skip-scripts': bool,
   timeout: str,
   'fail-fast': bool,
+  location: {...bool, short: 'L'},
+  'no-cookies': bool,
+  ...networkFlags,
   include: {...bool, short: 'i'},
   json: bool,
   'base-url': str,
@@ -157,6 +170,8 @@ async function flowCommand(args, v) {
     v.test ||
     v.request ||
     v['fail-fast'] ||
+    v.location ||
+    v['no-cookies'] ||
     v.include ||
     v.open ||
     v['allow-scripts'] ||
@@ -268,6 +283,11 @@ async function main() {
   const command = ['serve', 'mcp', 'list', 'run', 'export', 'request', 'background', 'flow'].includes(args[0])
     ? args.shift()
     : 'request'
+  if (Object.keys(networkFlags).some(name => v[name] !== undefined)) {
+    if (!['request', 'run', 'flow', 'mcp'].includes(command))
+      throw new Error('Las opciones de red requieren un comando que envíe solicitudes.')
+    useFlags(v)
+  }
   if (command === 'flow') return flowCommand(args, v)
   if (['list', 'run'].includes(command) && args[0]?.endsWith(flowSuffix)) {
     return flowCommand([command === 'list' ? 'describe' : 'run', ...args], v)
@@ -352,7 +372,16 @@ async function main() {
   try {
     const ok = await runCollection(
       c,
-      {scripts, env, vars, timeout: Number(v.timeout ?? 30), signal: controller.signal, failFast: v['fail-fast']},
+      {
+        scripts,
+        env,
+        vars,
+        timeout: Number(v.timeout ?? 30),
+        signal: controller.signal,
+        failFast: v['fail-fast'],
+        redirects: v.location,
+        cookies: !v['no-cookies']
+      },
       report => {
         if (v.json) reports.push(asJSON(report))
         else printReport(report, v)

@@ -1,6 +1,10 @@
 import {agentSend} from './agent-access.js'
 import http from 'node:http'
-import https from 'node:https'
+import {promisify} from 'node:util'
+import zlib from 'node:zlib'
+import {cookieHeader} from './cookies.js'
+import {explain, openRequest} from './network.js'
+import {sensitive} from './public/flow-vars.js'
 import {methods} from './public/model.js'
 import {t} from './public/i18n.js'
 
@@ -24,10 +28,99 @@ export async function readBody(stream, limit, {discard = false} = {}) {
   return discard ? size : Buffer.concat(chunks)
 }
 
-// Una sola petición. No reenviar credenciales ni cuerpos a una redirección.
-export async function send(payload, signal, limit, options) {
-  return agentSend(payload, p => sendHttp(p, signal, limit, options))
+const decoders = Object.fromEntries(
+  ['gunzip', 'brotliDecompress', 'inflate', 'inflateRaw', 'zstdDecompress'].flatMap(name =>
+    zlib[name] ? [[name, promisify(zlib[name])]] : []
+  )
+)
+const encodings = {
+  gzip: 'gunzip',
+  'x-gzip': 'gunzip',
+  br: 'brotliDecompress',
+  deflate: 'inflate',
+  zstd: 'zstdDecompress'
 }
+
+// El límite también vale para el contenido ya descomprimido. Si el servidor anuncia un formato
+// que no corresponde al cuerpo, se devuelven los bytes recibidos y el nombre del formato.
+async function decode(bytes, header, limit) {
+  const names = (header ?? '')
+    .toLowerCase()
+    .split(',')
+    .map(name => name.trim())
+    .filter(name => name && name !== 'identity')
+  if (!bytes.length || !names.length) return {bytes}
+  const encoding = names.join(', ')
+  let output = bytes
+  try {
+    for (const name of names.toReversed()) {
+      const options = {maxOutputLength: limit}
+      const decoder = decoders[encodings[name]]
+      if (!decoder) return {bytes, undecoded: encoding}
+      output = await decoder(output, options).catch(error => {
+        // Algunos servidores envían deflate sin la cabecera zlib.
+        if (name !== 'deflate' || error.code === 'ERR_BUFFER_TOO_LARGE') throw error
+        return decoders.inflateRaw(output, options)
+      })
+    }
+  } catch (error) {
+    if (error.code === 'ERR_BUFFER_TOO_LARGE') throw tooLarge(limit)
+    return {bytes, undecoded: encoding}
+  }
+  return {bytes: output, encoding, wireSize: bytes.length}
+}
+
+export const maxRedirects = 10
+const credentials = name => sensitive.test(name) || name.toLowerCase() === 'proxy-authorization'
+
+// Siguiente petición de una redirección, o undefined si la respuesta es la definitiva.
+export function redirected({method, url, headers, body, ...rest}, {status, headers: received}) {
+  if (![301, 302, 303, 307, 308].includes(status)) return
+  const location = received.find(([k]) => k.toLowerCase() === 'location')?.[1]
+  const from = new URL(url)
+  let to
+  try {
+    to = new URL(location, from)
+  } catch {
+    return
+  }
+  // Un destino como miapp://sesion no se puede seguir: se muestra la respuesta 3xx.
+  if (location === undefined || !['http:', 'https:'].includes(to.protocol)) return
+  if ((status === 303 && method !== 'HEAD') || (status <= 302 && method === 'POST')) {
+    method = 'GET'
+    body = ''
+    headers = headers.filter(([k]) => !/^content-/i.test(k))
+  }
+  const upgrade = from.protocol === 'http:' && to.protocol === 'https:' && !from.port && !to.port
+  if (from.origin !== to.origin && !(upgrade && from.hostname === to.hostname))
+    headers = headers.filter(([k]) => !credentials(k))
+  return {...rest, method, url: to.href, headers, body}
+}
+
+// Punto de envío de la app, los flujos, la CLI y MCP. Por defecto hace una sola petición. Con
+// `redirects` sigue las respuestas 3xx, y con `jar` envía y guarda cookies. El plazo es para todos los saltos.
+export async function send(payload, signal, limit, {jar, discard} = {}) {
+  const {redirects, ...first} = payload
+  const {timeout} = payload
+  const seconds = Number.isInteger(timeout) && timeout >= 1 && timeout <= 120 ? timeout : 30
+  const deadline = AbortSignal.timeout(seconds * 1000)
+  const start = performance.now()
+  const hops = []
+  for (let request = first; ;) {
+    const {url} = request
+    // Cada salto pasa por la política de agentes, que decide si admite cookies guardadas.
+    const response = await agentSend(request, (p, open) =>
+      sendHttp(p, {jar: open ? jar : undefined, signal, limit, discard, deadline, seconds})
+    )
+    const next = redirects && !discard ? redirected(request, response) : undefined
+    if (!next) return hops.length ? {...response, ms: elapsed(start), url, redirects: hops} : response
+    if (hops.length >= maxRedirects)
+      throw new Error(t('La respuesta redirige más de {n} veces. Revisa si hay un bucle.', {n: maxRedirects}))
+    hops.push({status: response.status, method: request.method, url})
+    request = next
+  }
+}
+const elapsed = start => Math.max(1, Math.round(performance.now() - start))
 
 export function validateHttp({method, url, headers, body, vault}) {
   if (vault) throw Error(t('Usa el Llavero desde la app de CuyMan para Mac.'))
@@ -65,45 +158,45 @@ export function validateHttp({method, url, headers, body, vault}) {
   return {target, fields}
 }
 
-async function sendHttp(payload, signal, limit = 8 * MiB, {discard = false} = {}) {
+async function sendHttp(payload, {jar, signal, limit = 8 * MiB, discard = false, deadline, seconds}) {
   const {target, fields} = validateHttp(payload)
-  const {timeout, method, body} = payload
-  const duration = Number.isInteger(timeout) && timeout >= 1 && timeout <= 120 ? timeout : 30
-  const deadline = AbortSignal.timeout(duration * 1000)
+  if (jar) {
+    const cookie = cookieHeader(fields.cookie, jar.match(target))
+    if (cookie) fields.cookie = cookie
+  }
+  const {method, body} = payload
   const start = performance.now()
-  const client = target.protocol === 'https:' ? https : http
   try {
+    const upstream = await openRequest(target, {
+      method,
+      headers: fields,
+      signal: AbortSignal.any([signal, deadline])
+    })
     const response = await new Promise((resolve, reject) => {
-      const upstream = client.request(
-        target,
-        {
-          method,
-          headers: fields,
-          signal: AbortSignal.any([signal, deadline]),
-          agent: false
-        },
-        resolve
-      )
+      upstream.on('response', resolve)
       upstream.on('error', reject)
       upstream.end(body || undefined)
     })
-    const bytes = await readBody(response, limit, {discard})
-    if (discard) return {status: response.statusCode, size: bytes, ms: Math.round(performance.now() - start)}
+    const received = await readBody(response, limit, {discard})
+    if (discard) return {status: response.statusCode, size: received, ms: Math.round(performance.now() - start)}
+    const {bytes, ...compression} = await decode(received, response.headers['content-encoding'], limit)
     const pairs = []
     for (let i = 0; i < response.rawHeaders.length; i += 2) pairs.push(response.rawHeaders.slice(i, i + 2))
+    if (jar) for (const text of response.headers['set-cookie'] ?? []) jar.set(text, target)
     return {
       status: response.statusCode,
       reason: response.statusMessage,
       headers: pairs,
-      ms: Math.max(1, Math.round(performance.now() - start)),
+      ms: elapsed(start),
       size: bytes.length,
+      ...compression,
       data: bytes.toString('base64')
     }
   } catch (error) {
     if (deadline.aborted)
-      throw Object.assign(new Error(t('Tiempo de espera agotado ({seconds} s).', {seconds: duration})), {
+      throw Object.assign(new Error(t('Tiempo de espera agotado ({seconds} s).', {seconds})), {
         code: 'CUY_TIMEOUT'
       })
-    throw error
+    throw explain(error, target)
   }
 }

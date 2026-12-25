@@ -28,12 +28,15 @@ export function responsePanel(ctx) {
   }
 
   function renderResponse() {
-    const {result: res, error, controller} = ctx.active
+    const {result: res, error, certificate, controller} = ctx.active
     const el = ctx.$('#response')
-    const size = res?.size >= 1024 ? (res.size / 1024).toFixed(2) + ' KB' : res?.size + ' B'
+    const bytes = n => (n >= 1024 ? (n / 1024).toFixed(2) + ' KB' : n + ' B')
+    const size = bytes(res?.size)
+    const hops = res?.redirects ?? []
     const stats = res
       ? html`<span class="status ${res.status >= 400 ? 'failed' : res.status >= 300 ? 'redirect' : ''}"><span class="dot"></span>${res.status} ${res.reason}</span>
-      <span class="metric">${icon('clock', 15)}${res.ms} ms</span><span class="metric">${icon('size', 15)}${size}</span>`
+      <span class="metric">${icon('clock', 15)}${res.ms} ms</span><span class="metric">${icon('size', 15)}${size}</span>
+      ${hops.length ? html`<span class="metric">${icon('redo', 15)}${t(hops.length === 1 ? '{n} redirección' : '{n} redirecciones', {n: hops.length})}</span>` : ''}`
       : ''
     const expanded = ctx.$('main').classList.contains('expanded')
     el.innerHTML = html`<div class="responseTitle"><strong>${t('Respuesta')}</strong>${stats}<span class="grow"></span>
@@ -41,7 +44,8 @@ export function responsePanel(ctx) {
       ${button('expand', expanded ? 'shrink' : 'expand', expanded ? t('Restaurar panel') : t('Ampliar respuesta'))}</div>`
     if (!res) {
       el.innerHTML += html`<div class="empty ${error ? 'error' : ''}">${icon(controller ? 'clock' : 'terminal', 30)}
-        ${error || (controller ? t('Enviando solicitud…') : ctx.active.omitted ? t('Solicitud omitida por el script previo.') : t('Envía una solicitud para ver la respuesta.'))}</div>`
+        ${error || (controller ? t('Enviando solicitud…') : ctx.active.omitted ? t('Solicitud omitida por el script previo.') : t('Envía una solicitud para ver la respuesta.'))}
+        ${certificate ? html`<div class="errorActions"><button class="outline" data-act="allowCertificate">${t('Permitir este certificado')}</button><button class="outline" data-act="network">${t('Abrir Red')}</button></div>` : ''}</div>`
       return
     }
     const showBody = ctx.responseView === 'Cuerpo'
@@ -58,11 +62,27 @@ export function responsePanel(ctx) {
           : ''
       }</nav>
       <div id="result" class="${ctx.wrap ? 'wrap' : ''}">${
+        showBody && res.undecoded
+          ? html`<p class="notice">${t('El servidor indicó {format}, pero el cuerpo no se pudo descomprimir. Se muestra como llegó.', {format: res.undecoded})}</p>`
+          : ''
+      }${
         showBody
           ? res.size
             ? codeView(pretty ? res.pretty : res.text, pretty)
             : html`<p class="muted">${t('Respuesta sin cuerpo.')}</p>`
-          : res.headers.map(([k, v]) => html`<div class="headerPair"><strong>${k}</strong><span>${v}</span></div>`)
+          : [
+              hops.map(
+                hop =>
+                  html`<div class="headerPair hop"><strong>${hop.status} · ${hop.method}</strong><span>${hop.url}</span></div>`
+              ),
+              hops.length
+                ? html`<div class="headerPair hop"><strong>${t('Respuesta final')}</strong><span>${res.url}</span></div>`
+                : '',
+              res.encoding
+                ? html`<div class="headerPair hop"><strong>${t('Descomprimido')}</strong><span>${t('{wire} con {format}, {size} al abrirlo', {wire: bytes(res.wireSize), format: res.encoding, size})}</span></div>`
+                : '',
+              res.headers.map(([k, v]) => html`<div class="headerPair"><strong>${k}</strong><span>${v}</span></div>`)
+            ]
       }</div>`
     if (ctx.$('#viewMode'))
       ctx.$('#viewMode').onchange = e => {

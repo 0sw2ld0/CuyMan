@@ -8,7 +8,7 @@ const vault = window.webkit?.messageHandlers?.cuymanVault
 const btn = (id, text, style = 'outline') => html`<button type="button" class="${style}" id="${id}">${text}</button>`
 const check = (id, text) => html`<label class="toolCheck"><input type="checkbox" id="${id}">${text}</label>`
 const message = e => e?.message ?? String(e)
-const bind = (id, fn) =>
+export const bind = (id, fn) =>
   ($(id).onclick = async e => {
     const button = e.currentTarget
     button.disabled = true
@@ -19,6 +19,7 @@ const bind = (id, fn) =>
         const box = $('.dialogError')
         box.hidden = false
         box.textContent = message(error)
+        box.scrollIntoView({block: 'nearest'})
       }
     } finally {
       button.disabled = false

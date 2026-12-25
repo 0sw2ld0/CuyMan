@@ -1,6 +1,8 @@
 import {parentPort, workerData} from 'node:worker_threads'
 import {readFile} from 'node:fs/promises'
 import {getQuickJS} from 'quickjs-emscripten'
+import {cookieJar} from './cookies.js'
+import {setNetwork} from './network.js'
 import {dynamicValue} from './public/model.js'
 import {scriptRequest} from './script-http.js'
 
@@ -188,6 +190,8 @@ function sandbox(input, generate) {
     actions.push({kind: 'cancel', id})
     job.resolve(false)
   }
+  // Con el mismo nombre en dos rutas gana la más concreta, que llega primero.
+  const cookies = new Map((input.cookies ?? []).toReversed().map(c => [c.key, c.value]))
   const pm = {
     info: {eventName: phase, requestName: request.name, requestId: request.id, iteration: 0, iterationCount: 1},
     execution,
@@ -231,6 +235,11 @@ function sandbox(input, generate) {
         ),
         currentTest ?? fail
       )
+    },
+    cookies: {
+      get: name => cookies.get(String(name)),
+      has: name => cookies.has(String(name)),
+      toObject: () => Object.fromEntries(cookies)
     },
     test(name, fn) {
       const test = {name: String(name)}
@@ -441,6 +450,18 @@ class EventTarget {
 }
 `
 
+const {input, network, cookies, redirects} = workerData
+setNetwork(() => network)
+// Las cookies que reciben los scripts vuelven al proceso principal, que es quien las guarda.
+const received = []
+const jar = cookies && cookieJar(cookies)
+if (jar) {
+  const {set} = jar
+  jar.set = (text, address) => {
+    received.push([String(address), text])
+    return set(text, address)
+  }
+}
 const QuickJS = await getQuickJS()
 const vm = QuickJS.newContext()
 vm.runtime.setMemoryLimit(48 * 1024 * 1024)
@@ -480,7 +501,7 @@ function dispatch(action) {
   }
   if (kind !== 'http') throw new Error('Operación de script desconocida.')
   if (++requests > 16) throw new Error('Máximo de 16 llamadas a pm.sendRequest por fase.')
-  const call = scriptRequest(value, workerData.timeout, controller.signal).then(
+  const call = scriptRequest(value, {timeout: input.timeout, signal: controller.signal, jar, redirects}).then(
     response => {
       bytes += response.size
       if (bytes > 8 * 1024 * 1024) return {id, error: 'Las respuestas del script superan 8 MiB en total.'}
@@ -545,15 +566,15 @@ try {
       '(' +
         sandbox.toString() +
         ')(JSON.parse(' +
-        JSON.stringify(JSON.stringify(workerData)) +
+        JSON.stringify(JSON.stringify(input)) +
         '),' +
         dynamicValue.toString() +
         ')'
     )
   )
-  parentPort.postMessage(await drive(exchange))
+  parentPort.postMessage({...(await drive(exchange)), received})
 } catch (e) {
-  parentPort.postMessage({error: Date.now() >= deadline ? 'Se agotó el tiempo del script.' : e.message})
+  parentPort.postMessage({error: Date.now() >= deadline ? 'Se agotó el tiempo del script.' : e.message, received})
 } finally {
   controller.abort()
   for (const timer of timers.values()) clearTimeout(timer)

@@ -144,10 +144,11 @@ export async function agentSession(
 // Punto común justo antes de cada envío real, también en ramas, renovaciones y reintentos.
 export async function agentSend(payload, send) {
   const ctx = session.getStore()
-  if (!ctx) return send(payload)
+  // El segundo argumento indica que no hay política: solo entonces se añaden cookies guardadas.
+  if (!ctx) return send(payload, true)
   const {home, agent, environment, tool} = ctx
   const rules = await policy(home)
-  if (!ctx.guarded && !rules) return send(payload)
+  if (!ctx.guarded && !rules) return send(payload, true)
   const {method} = payload
   let url
   try {

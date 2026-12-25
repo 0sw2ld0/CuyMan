@@ -11,6 +11,7 @@ This is a short guide. The [Spanish README](README.md) is the full reference, wi
 ## What you can do
 
 - Send HTTP requests with params, headers, JSON, forms, GraphQL and files, and organize them in collections and environments.
+- Follow redirects, keep cookies between requests, open compressed responses and work with your company's proxy and certificates.
 - Import Postman collections, OpenAPI or Swagger contracts and cURL commands, and export to Postman v2.1.
 - Write Postman-compatible scripts with `pm.test`, `pm.expect` and `pm.sendRequest`.
 - Generate tests from a response or a contract.
@@ -82,13 +83,30 @@ The interface is available in English and Spanish. Open **Settings** in the bott
 The top bar switches between **Requests** and **Flows** and opens **Agents**, **Mock**, **VS Code**, **Import** and **Export**. On the right you pick the active environment, open **Manage environments** and switch between light and dark themes.
 
 - The sidebar has **Collections** and **History**. Collection options let you rename it, edit **Collection variables**, add a **New request**, **Export to Postman** or **Delete** it.
-- The editor has **Params**, **Headers**, **Body**, **Authorization** and **Scripts**. The body can be **None**, JSON, **Text**, form-data, x-www-form-urlencoded or GraphQL. Authorization supports **Bearer Token** and **Basic Auth**. Variables like `{{baseUrl}}` resolve from local, environment, collection and global values, in that order.
+- The editor has **Params**, **Headers**, **Body**, **Authorization**, **Scripts** and **Options**. The body can be **None**, JSON, **Text**, form-data, x-www-form-urlencoded or GraphQL. Authorization supports **Bearer Token** and **Basic Auth**. Variables like `{{baseUrl}}` resolve from local, environment, collection and global values, in that order.
 - form-data accepts several files, up to 25 MiB per request. Files are only kept in the open tab, so pick them again after reopening a request.
 - **Scripts** runs JavaScript **Before sending** and **After the response**, in a QuickJS sandbox with Chai. Imported scripts stay off until you review them and turn on **Run scripts**. Results show in **Response → Tests**.
 - Shortcuts (⌘ on Mac, Ctrl elsewhere): ⌘ + Enter sends or cancels, ⌘ + S saves, ⌘ + K searches and ⌘ + O opens a new request.
-- **Settings** also sets the **Timeout in seconds**, from 1 to 120.
+- **Settings** also sets the **Timeout in seconds**, from 1 to 120, and turns **Follow redirects** and **Store and send cookies during the session** on or off for every request. **Options** in a request overrides both.
 
 Unsaved changes to requests and flows are kept as local drafts and restored when you reopen the same client.
+
+## Redirects, cookies and network
+
+CuyMan follows up to 10 redirects and lists each hop in **Response → Headers**. 301 and 302 turn a POST into a GET, 303 does it for every method except HEAD, and 307 and 308 keep the method and body. Credentials such as `Authorization` or `Cookie` are not resent to another origin.
+
+Cookies go back only to the server that sent them. They live in memory and are deleted when you close CuyMan. **Cookies** in the bottom bar lists them. Flow steps and load tests send a single request, without following redirects or using cookies.
+
+Responses compressed with gzip, deflate, Brotli or Zstandard are opened automatically everywhere, including flows, scripts, the CLI and MCP.
+
+**Network** in the bottom bar applies to requests, scripts, flows and load tests:
+
+- **Proxy**: none, the system one (`HTTPS_PROXY`, `HTTP_PROXY`, `ALL_PROXY` and `NO_PROXY`, or the macOS settings) or a manual HTTP or HTTPS proxy with user and password. Servers on this computer never use it. SOCKS and automatic proxies (PAC) are not supported.
+- **Your own certificate authority**: a PEM file, or the certificates installed on this computer.
+- **Client certificates (mTLS)**: PEM with its key, or `.p12` or `.pfx` with a passphrase, tied to one server.
+- **Unverified servers**: when a certificate fails, the response explains why and offers **Allow this certificate** for that server and port only.
+
+These settings are stored in `~/.cuyman/network.json`, which only your user can read. Passwords and passphrases are not encrypted there. The CLI and MCP don't read this file. They use their own options.
 
 ## Import and export
 
@@ -153,6 +171,8 @@ cuyman discover ./src --base-url http://127.0.0.1:8080 > services.postman_collec
 cuyman serve --open
 ```
 
+Add `-L` to follow redirects and `--no-cookies` to stop sharing cookies within a `run`. `--proxy URL|system`, `--cacert`, `--cert`, `--key` and `-k` also work with `flow`, `load` and `mcp`. The certificate passphrase is read from `CUYMAN_CERT_PASSPHRASE`.
+
 Exit codes: 0 success, 1 HTTP, network or test failure, 2 invalid configuration, 130 canceled.
 
 ## MCP
@@ -163,7 +183,7 @@ Exit codes: 0 success, 1 HTTP, network or test failure, 2 invalid configuration,
 codex mcp add cuyman -- "$(command -v node)" "$PWD/cli.js" mcp --dir "$PWD/ejemplos" --allow-scripts
 ```
 
-It offers ten tools, such as `cuyman_request`, `cuyman_run`, `cuyman_run_flow`, `cuyman_context` and `cuyman_impact`. Scripts need `--allow-scripts`, saved flows need `--saved-flows` and Bash needs `--allow-bash`. Start it with `--agent name --require-policy` to block requests until you grant access in **Agents → MCP permissions**.
+It offers ten tools, such as `cuyman_request`, `cuyman_run`, `cuyman_run_flow`, `cuyman_context` and `cuyman_impact`. Scripts need `--allow-scripts`, saved flows need `--saved-flows` and Bash needs `--allow-bash`. Pass `redirects: true` to follow redirects. Start it with `--agent name --require-policy` to block requests until you grant access in **Agents → MCP permissions**.
 
 ## VS Code
 
@@ -174,7 +194,7 @@ In the CuyMan top bar, click **VS Code → Install in VS Code**, or [download Cu
 - The server listens on `127.0.0.1` and checks the origin and a session token. It can reach your local network, so check imported targets.
 - Collections, environments and preferences are stored in plain text in each client. Literal passwords and tokens in **Authorization** are not saved or exported.
 - Flows and their last 200 run entries are stored per port in `~/.cuyman/flows-<port>.json`.
-- Supported methods: GET, POST, PUT, PATCH, DELETE, HEAD and OPTIONS. JSON requests up to 2 MiB, responses up to 8 MiB and imports up to 5 MiB.
+- Supported methods: GET, POST, PUT, PATCH, DELETE, HEAD and OPTIONS. JSON requests up to 2 MiB, responses up to 8 MiB once decompressed and imports up to 5 MiB.
 
 ## Development
 

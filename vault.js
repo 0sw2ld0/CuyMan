@@ -11,7 +11,7 @@ export function vaultChannel() {
     pending.set(item.ticket, item)
     setTimeout(() => pending.delete(item.ticket), 15000).unref()
   }
-  async function authorizedSend(payload, signal) {
+  async function authorizedSend(payload, signal, options) {
     const {vault, ...input} = payload
     if (typeof vault.ticket !== 'string' || !['basic', 'bearer'].includes(vault.type))
       throw Error(t('Referencia del Llavero no válida.'))
@@ -24,12 +24,10 @@ export function vaultChannel() {
     const encoded =
       vault.type === 'basic' ? Buffer.from(vault.user + ':' + item.secret).toString('base64') : item.secret
     input.headers = [...input.headers, ['Authorization', (vault.type === 'basic' ? 'Basic ' : 'Bearer ') + encoded]]
-    let response
-    try {
-      response = await send(input, signal)
-    } catch {
-      throw Error(t('Falló la solicitud con Llavero. Revisa el destino y la credencial.'))
-    }
+    const response = await send(input, signal, undefined, options).catch(error => {
+      // El error de certificado no contiene la credencial y permite ofrecer una solución.
+      throw error.certificate ? error : Error(t('Falló la solicitud con Llavero. Revisa el destino y la credencial.'))
+    })
     // Ocultar valores literales que un servicio de eco pudiera devolver.
     const mask = s => s.replaceAll(encoded, '***').replaceAll(item.secret, '***')
     response.headers = response.headers.map(([k, v]) => [k, mask(v)])
