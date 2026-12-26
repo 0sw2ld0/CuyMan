@@ -4,7 +4,7 @@ import {html, joinHtml} from './html.js'
 import {t} from './i18n.js'
 import {eventReader, liveLog} from './live.js'
 import {liveList} from './live-view.js'
-import {isSocket} from './model.js'
+import {isLive} from './model.js'
 import {formatBytes, markMatches} from './response-view.js'
 import {socketPanel} from './socket.js'
 import {toolRequest} from './tools.js'
@@ -96,7 +96,7 @@ export function responsePanel(ctx) {
   }
   function paintPanel() {
     events = undefined
-    if (isSocket(ctx.active.r)) return sockets.render()
+    if (isLive(ctx.active.r)) return sockets.render()
     const {result: res, error, certificate, controller} = ctx.active
     const el = ctx.$('#response')
     const size = formatBytes(res?.size)
@@ -241,7 +241,7 @@ export function responsePanel(ctx) {
   }
   // Devuelve false si no hay un cuerpo de texto a la vista.
   function openSearch() {
-    if (isSocket(ctx.active.r)) return sockets.focusFilter()
+    if (isLive(ctx.active.r)) return sockets.focusFilter()
     if (events) {
       events.focusFilter()
       return true

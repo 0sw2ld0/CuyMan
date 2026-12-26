@@ -6,7 +6,7 @@ import {randomUUID, X509Certificate} from 'node:crypto'
 import {mkdirSync, readFileSync, renameSync, statSync, writeFileSync} from 'node:fs'
 import http from 'node:http'
 import https from 'node:https'
-import {BlockList, isIP, isIPv4} from 'node:net'
+import net, {BlockList, isIP, isIPv4} from 'node:net'
 import {homedir} from 'node:os'
 import {dirname, isAbsolute, join, resolve} from 'node:path'
 import tls from 'node:tls'
@@ -279,6 +279,40 @@ export async function connectionOptions(target, signal, config = currentNetwork(
   return {
     createConnection: () => (security ? tls.connect({...security, socket, host: bare(target.hostname)}) : socket)
   }
+}
+
+// Conexión directa para protocolos que no son HTTP, cifrada si la dirección es https.
+export async function openStream(target, signal, {alpn} = {}, config = currentNetwork()) {
+  const name = bare(target.hostname)
+  const secure = target.protocol === 'https:'
+  const security = secure ? tlsOptions(target, config) : undefined
+  const proxy = await proxyFor(target, config)
+  signal?.throwIfAborted()
+  const ready = (socket, event) =>
+    new Promise((resolve, reject) => {
+      const abort = () => {
+        socket.destroy()
+        reject(signal.reason)
+      }
+      const done = settle => value => {
+        signal?.removeEventListener('abort', abort)
+        socket.off('error', failed)
+        settle(value)
+      }
+      const failed = done(reject)
+      signal?.addEventListener('abort', abort, {once: true})
+      socket.on('error', failed)
+      socket.once(
+        event,
+        done(() => resolve(socket))
+      )
+    })
+  const port = Number(portOf(target))
+  let socket = proxy ? await tunnel(proxy, target, signal) : await ready(net.connect({host: name, port}), 'connect')
+  if (secure) socket = await ready(tls.connect({...security, ALPNProtocols: alpn, socket, host: name}), 'secureConnect')
+  socket.on('error', () => {}) // Quien la usa se entera por «close».
+  socket.setNoDelay(true)
+  return socket
 }
 
 const string = (value, max = 1024) => {

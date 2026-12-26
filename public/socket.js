@@ -1,10 +1,10 @@
-// WebSocket: abre la conexión desde el servidor local, envía mensajes y muestra el panel de la sesión.
+// WebSocket, Socket.IO, MQTT y gRPC: abre la conexión desde el servidor local, envía mensajes y muestra el panel de la sesión.
 import {html} from './html.js'
 import {icon} from './icons.js'
 import {language, t} from './i18n.js'
 import {closeCodes, liveLog, readLines} from './live.js'
 import {liveList} from './live-view.js'
-import {messageFormat} from './model.js'
+import {liveConfig, messageFormat} from './session.js'
 import {formatBytes} from './response-view.js'
 
 const call = (body, signal) =>
@@ -37,14 +37,22 @@ export async function openSocket(socket, payload, signal, onState) {
   const {log} = socket
   const response = await call({...payload, action: 'open'}, signal)
   if (!response.ok) throw await failure(response)
-  await readLines(response, ({head, message, close}) => {
+  await readLines(response, ({head, message, note, update, close}) => {
     if (head) {
       Object.assign(socket, {state: 'open', head})
-      const text = head.protocol ? t('Conectado · subprotocolo {name}', {name: head.protocol}) : t('Conectado')
-      log.add({kind: 'note', at: head.at, data: text})
+      const {protocol, detail} = head
+      const text = payload.kind === 'grpc' ? t('Llamada') : t('Conectado')
+      const more = protocol ? t('subprotocolo {name}', {name: protocol}) : detail
+      log.add({kind: 'note', at: head.at, data: [text, more].filter(Boolean).join(' · ')})
       onState()
     } else if (message) log.add({kind: 'in', ...message})
-    else if (close) {
+    else if (note) log.add({kind: 'note', ...note})
+    else if (update) Object.assign(socket.head, update)
+    else if (close?.status) {
+      Object.assign(socket, {closed: true, status: close.status, failed: close.failed})
+      const data = [close.status, close.reason].filter(Boolean).join(' · ')
+      log.add({kind: 'note', at: close.at, data, failed: close.failed})
+    } else if (close) {
       const {code, reason, error} = close
       const detail = [code, closeCodes[code], reason, error].filter(Boolean).join(' · ')
       socket.closed = true
@@ -56,11 +64,29 @@ export async function openSocket(socket, payload, signal, onState) {
   if (!socket.closed) log.add({kind: 'note', at: Date.now(), data: t('Desconectado')})
 }
 
-export async function sendMessage({head, log}, {text, file}) {
+export async function command({head}, action, body) {
+  const response = await call({...body, action, id: head.id})
+  if (!response.ok) throw await failure(response)
+}
+// Servicios y métodos de una API gRPC.
+export async function describe(payload) {
+  const response = await call({...payload, action: 'describe'})
+  if (!response.ok) throw await failure(response)
+  return (await response.json()).services
+}
+
+export async function sendMessage({head, log}, {text, file, ...extra}) {
   const base64 = file && (await readBase64(file))
   const size = file ? file.size : new TextEncoder().encode(text).length
-  log.add({kind: 'out', at: Date.now(), size, binary: !!file, data: base64 ?? text, name: file?.name})
-  const response = await call({action: 'send', id: head.id, ...(file ? {base64} : {text})})
+  log.add({
+    kind: 'out',
+    at: Date.now(),
+    size,
+    binary: !!file,
+    data: base64 ?? text,
+    name: extra.event ?? extra.topic ?? file?.name
+  })
+  const response = await call({...extra, action: 'send', id: head.id, ...(file ? {base64} : {text})})
   if (response.ok) return
   const {message} = await failure(response)
   log.add({kind: 'note', at: Date.now(), data: t('No se envió. {error}', {error: message}), failed: true})
@@ -69,10 +95,11 @@ export const closeSocket = ({head}) => call({action: 'close', id: head.id})
 
 // Todo lo que se ve en la sesión, para guardarlo en un archivo.
 export function transcript({log}) {
-  const rows = log.rows.map(({at, kind, data, binary, name}) => ({
+  const rows = log.rows.map(({at, kind, data, binary, name, tag}) => ({
     at: new Date(at).toISOString(),
     type: {in: 'received', out: 'sent', note: 'note'}[kind],
     ...(name ? {name} : {}),
+    ...(tag ? {tag} : {}),
     ...(binary ? {base64: data} : {data})
   }))
   return JSON.stringify(rows, null, 2)
@@ -91,8 +118,15 @@ export function socketPanel(ctx) {
     const {socket, error, certificate} = tab
     const el = ctx.$('#response')
     const expanded = ctx.$('main').classList.contains('expanded')
-    const [style, name] = states[socket?.state] ?? []
-    const headers = ctx.responseView === 'Cabeceras' && socket?.head
+    const calls = tab.r.method === 'GRPC'
+    let [style, name] = states[socket?.state] ?? []
+    if (calls && socket?.state === 'open') name = t('En curso')
+    if (calls && socket?.state === 'closed')
+      [style, name] = [
+        socket.failed || error ? 'failed' : '',
+        socket.status ?? (error ? t('No se llamó') : t('Cancelada'))
+      ]
+    const headers = ctx.responseView === 'Cabeceras' && socket?.head?.headers.length
     const received = socket?.log.rows.length
     el.innerHTML = html`<div class="responseTitle"><strong>${t('Mensajes')}</strong>
       ${socket ? html`<span class="status ${style}"><span class="dot"></span>${name}</span>` : ''}
@@ -101,15 +135,15 @@ export function socketPanel(ctx) {
       ${button('expand', expanded ? 'shrink' : 'expand', expanded ? t('Restaurar panel') : t('Ampliar respuesta'))}</div>`
     list = undefined
     if (!socket || (error && !received)) {
-      el.innerHTML += html`<div class="empty ${error ? 'error' : ''}">${icon('terminal', 30)}${error || t('Conecta para enviar y recibir mensajes.')}
+      el.innerHTML += html`<div class="empty ${error ? 'error' : ''}">${icon('terminal', 30)}${error || (calls ? t('Elige un método en Servicio y pulsa Llamar.') : t('Conecta para enviar y recibir mensajes.'))}
         ${certificate ? html`<div class="errorActions"><button class="outline" data-act="allowCertificate">${t('Permitir este certificado')}</button><button class="outline" data-act="network">${t('Abrir Red')}</button></div>` : ''}</div>`
       return
     }
-    const tabs = [['Cuerpo', t('Mensajes')], ...(socket.head ? [['Cabeceras', t('Cabeceras')]] : [])]
+    const tabs = [['Cuerpo', t('Mensajes')], ...(socket.head?.headers.length ? [['Cabeceras', t('Cabeceras')]] : [])]
     el.innerHTML += html`<nav class="tabs" id="resultTabs">${tabs.map(
       ([id, text]) =>
         html`<button class="${(id === 'Cabeceras') === !!headers ? 'selected' : ''}" data-act="responseTab" data-id="${id}">${text}${id === 'Cabeceras' ? html` <small>${socket.head.headers.length}</small>` : ''}</button>`
-    )}</nav><div id="result" class="${headers ? '' : 'live'}">${headers ? html`<div class="headerPair hop"><strong>${socket.head.status}</strong><span>${socket.head.reason}</span></div>${socket.head.headers.map(([k, v]) => html`<div class="headerPair"><strong>${k}</strong><span>${v}</span></div>`)}` : ''}</div>`
+    )}</nav><div id="result" class="${headers ? '' : 'live'}">${headers ? html`${socket.head.status ? html`<div class="headerPair hop"><strong>${socket.head.status}</strong><span>${socket.head.reason}</span></div>` : ''}${socket.head.headers.map(([k, v]) => html`<div class="headerPair"><strong>${k}</strong><span>${v}</span></div>`)}` : ''}</div>`
     if (headers) return
     list = liveList(ctx.$('#result'), socket.log, {
       copy: ctx.copy,
@@ -119,6 +153,8 @@ export function socketPanel(ctx) {
         const {r} = ctx.active
         r.body = row.data
         if (messageFormat(r) === 'binary') r.format = 'Texto'
+        if (r.method === 'IO') r.live = {...liveConfig(r), event: row.name}
+        if (r.method === 'MQTT') r.live = {...liveConfig(r), topic: row.name}
         ctx.changed()
         ctx.showMessageEditor()
       }

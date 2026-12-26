@@ -7,7 +7,7 @@ import {
   binaryFile,
   importCollection,
   importEnv,
-  isSocket,
+  isLive,
   prepare,
   request,
   pair,
@@ -108,9 +108,10 @@ async function runOne(r, c, scopes, {timeout = 30, signal, scripts, redirects, j
     if (out.nextRequest !== undefined) output.nextRequest = out.nextRequest
     return out.skipped
   }
-  if (isSocket(r)) {
-    if (c.singleSelection) throw new Error('WebSocket solo está disponible en la app de CuyMan.')
-    output.logs.push('Las conexiones WebSocket solo se abren en la app.')
+  if (isLive(r)) {
+    if (c.singleSelection)
+      throw new Error('WebSocket, Socket.IO, MQTT y gRPC solo están disponibles en la app de CuyMan.')
+    output.logs.push('WebSocket, Socket.IO, MQTT y gRPC solo se abren en la app.')
     output.skipped = output.ok = true
     return
   }

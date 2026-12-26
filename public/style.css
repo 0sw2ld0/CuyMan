@@ -497,7 +497,10 @@ aside {
 .DELETE {
   color: var(--red);
 }
-.WS {
+.WS,
+.IO,
+.MQTT,
+.GRPC {
   color: var(--pink);
 }
 .asideFoot {
@@ -635,7 +638,7 @@ textarea:focus,
 #verb select {
   appearance: none;
   height: 44px;
-  width: 111px;
+  width: 118px;
   padding: 0 15px;
   font-size: 14px;
   font-weight: 700;
@@ -1224,7 +1227,7 @@ h2 {
     height: 42px;
   }
   #verb select {
-    width: 82px;
+    width: 92px;
     padding: 0 8px;
     font-size: 12px;
     height: 40px;
@@ -1879,14 +1882,78 @@ details summary {
 }
 
 /* Eventos SSE y mensajes de WebSocket */
-#sendMessage {
+#sendMessage,
+#endMessages,
+#applySubs,
+#loadServices,
+.pick.outline {
   height: 34px;
   padding: 0 14px;
   font-size: 13px;
 }
-#sendMessage:disabled {
+#sendMessage:disabled,
+#applySubs:disabled,
+#loadServices:disabled {
   opacity: 0.45;
   cursor: default;
+}
+.messageTarget {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  margin-top: 10px;
+}
+.messageTarget input:not([type='checkbox']) {
+  flex: 1;
+  min-width: 180px;
+}
+.messageTarget input:not([type='checkbox']),
+.messageTarget select,
+.requestSettings input {
+  height: 34px;
+  padding: 0 11px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font-size: 13px;
+}
+.check {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--mid);
+  font-size: 13px;
+}
+.requestSettings input,
+.requestSettings textarea {
+  font-weight: 400;
+}
+#subs + .bodyTools,
+.requestSettings + .bodyTools {
+  margin-top: 12px;
+  gap: 8px 12px;
+}
+.bodyTools {
+  flex-wrap: wrap;
+}
+.bodyTools > button,
+.bodyTools > .pick {
+  flex: none;
+}
+.requestSettings .wide {
+  grid-column: 1 / -1;
+}
+.requestSettings textarea {
+  margin-top: 0;
+  min-height: 74px;
+}
+.pick.outline {
+  display: inline-flex;
+  padding: 0 14px;
+  align-items: center;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  cursor: pointer;
 }
 .status.live .dot {
   animation: live 1.6s ease-in-out infinite;

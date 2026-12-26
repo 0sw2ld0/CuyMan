@@ -17,7 +17,7 @@ Cliente HTTP local de código abierto para probar APIs, encadenar servicios en f
 - Importar [colecciones de Postman](#importar-y-exportar-en-formato-postman), [contratos OpenAPI o Swagger](#openapi-y-swagger) y [comandos cURL](#importar-curl), y exportar en formato Postman v2.1.
 - [Ver la respuesta](#ver-la-respuesta) como JSON, HTML, imagen o PDF, y buscar dentro de ella.
 - [Generar el código](#generar-código) de una solicitud en cURL, JavaScript, Python o Java, y [explorar el esquema](#explorar-un-esquema-de-graphql) de una API GraphQL.
-- Recibir [eventos SSE](#eventos-sse) según llegan y conversar por [WebSocket](#websocket).
+- Recibir [eventos SSE](#eventos-sse) según llegan y conversar por [WebSocket](#websocket), [Socket.IO](#socketio), [MQTT](#mqtt) y [gRPC](#grpc).
 - Escribir [scripts compatibles con Postman](#scripts) con `pm.test`, `pm.expect` y `pm.sendRequest`.
 - [Generar pruebas](#generar-pruebas) a partir de una respuesta o de un contrato.
 - Medir la carga de [una solicitud](#pruebas-de-carga) o de [un flujo completo](#pruebas-de-carga-de-flujos), con el p95 y los errores de cada servicio en directo sobre el canvas.
@@ -36,7 +36,7 @@ Cliente HTTP local de código abierto para probar APIs, encadenar servicios en f
 - [Primeros pasos](#primeros-pasos) · [Primera solicitud](#primera-solicitud) · [Primer flujo](#primer-flujo)
 - [Idioma](#idioma)
 - [Solicitudes y colecciones](#solicitudes-y-colecciones) · [Atajos de teclado](#atajos-de-teclado) · [Preferencias](#preferencias) · [Variables](#variables-y-datos-de-prueba) · [Autorización](#autorización) · [Carpetas y ejemplos](#carpetas-y-ejemplos-de-respuesta) · [Ejecutar una colección](#ejecutar-una-colección) · [Redirecciones y cookies](#redirecciones-y-cookies) · [Proxy y certificados](#proxy-y-certificados)
-- [Ver la respuesta](#ver-la-respuesta) · [Generar código](#generar-código) · [Explorar un esquema de GraphQL](#explorar-un-esquema-de-graphql) · [Eventos SSE](#eventos-sse) · [WebSocket](#websocket)
+- [Ver la respuesta](#ver-la-respuesta) · [Generar código](#generar-código) · [Explorar un esquema de GraphQL](#explorar-un-esquema-de-graphql) · [Eventos SSE](#eventos-sse) · [WebSocket](#websocket) · [Socket.IO](#socketio) · [MQTT](#mqtt) · [gRPC](#grpc)
 - [Importar y exportar en formato Postman](#importar-y-exportar-en-formato-postman)
 - [Importar cURL](#importar-curl)
 - [Subir archivos](#subir-archivos)
@@ -320,9 +320,45 @@ Elige el método **WS**, o escribe una dirección `ws://` o `wss://`, y pulsa **
 
 La conexión lleva los **Parámetros**, las **Cabeceras**, la **Autorización** y las cookies de la solicitud, y usa el proxy y los certificados de **Red**. Para pedir un subprotocolo añade la cabecera `Sec-WebSocket-Protocol`. Digest y las claves del Llavero no funcionan con WebSocket.
 
-Los mensajes viven en memoria: se conservan al volver a conectar y se pierden al cerrar la pestaña. **Descargar mensajes** los guarda en un JSON. La lista conserva los últimos 2000, hasta 8 MiB. Puede haber cuatro conexiones en vivo a la vez, entre SSE y WebSocket.
+Los mensajes viven en memoria: se conservan al volver a conectar y se pierden al cerrar la pestaña. **Descargar mensajes** los guarda en un JSON. La lista conserva los últimos 2000, hasta 8 MiB. Puede haber cuatro conexiones en vivo a la vez, contando todos los protocolos.
 
 Las conexiones WebSocket solo se abren en la app. Al ejecutar una colección se omiten, y no tienen scripts, comparador, pruebas ni código generado. En formato Postman se exportan con el método `WS`, que CuyMan reconoce al importar.
+
+Lo mismo vale para Socket.IO, MQTT y gRPC: comparten la lista de mensajes, sus límites, **Red** y las variables, y se exportan con los métodos `IO`, `MQTT` y `GRPC`. Lo que Postman no tiene, como las suscripciones o los archivos `.proto`, va en un campo `_cuyman` de la solicitud.
+
+## Socket.IO
+
+Elige el método **Socket.IO** y escribe la dirección del servidor, versión 3 o posterior. La ruta de la URL es el espacio de nombres: `https://api.example.com/chat` entra en `/chat`.
+
+1. En **Ajustes** puedes cambiar la ruta de Socket.IO (`/socket.io`) y escribir los datos de conexión, los que el servidor lee en `socket.handshake.auth`.
+2. Pulsa **Conectar**. La lista muestra todos los eventos que llegan, con su nombre.
+3. En **Mensaje** escribe el nombre del evento y su contenido: JSON, texto o un archivo binario.
+   - **Lista de argumentos** envía cada elemento de un arreglo JSON como un argumento distinto.
+   - **Pedir confirmación** espera la respuesta del servidor y la marca como `confirmación`.
+
+CuyMan se conecta directamente por WebSocket. Un servidor que solo admita *long polling* no funciona.
+
+## MQTT
+
+Elige el método **MQTT**, o escribe una dirección `mqtt://` o `mqtts://`. También admite MQTT sobre WebSocket: con el método MQTT elegido, usa `ws://` o `wss://`. Sin puerto se usan 1883 y 8883.
+
+1. En **Suscripciones** escribe los temas que quieres recibir, con `+` y `#` como comodines, y su calidad de servicio. Se piden al conectar. Con la conexión abierta, **Aplicar suscripciones** añade y quita las que hayan cambiado.
+2. En **Autorización** elige Basic Auth para enviar usuario y contraseña. Los demás tipos no existen en MQTT.
+3. En **Ajustes** elige la versión, 3.1.1 o 5, el identificador de cliente y la señal de actividad.
+4. Pulsa **Conectar**. En **Mensaje** indica el tema, la calidad de servicio y si el servidor debe **Retener** el mensaje. Un mensaje vacío con **Retener** borra el que estaba guardado.
+
+Para probar sin servidor propio puedes usar `mqtt://test.mosquitto.org`. Es público: cualquiera lee lo que envíes.
+
+## gRPC
+
+Elige el método **gRPC**, o escribe una dirección `grpc://` o `grpcs://` (cifrada, puerto 443 si no indicas otro).
+
+1. En **Servicio** pulsa **Cargar servicios**. CuyMan se los pregunta al servidor por reflexión. Si el servidor no la ofrece, elige **Archivos .proto** y selecciona el archivo y los que importa. Se guardan con la solicitud, hasta 1 MB.
+2. Elige el método. **Mensaje** se rellena con un ejemplo de sus campos.
+3. En **Metadatos** añade los que necesites. **Autorización** los completa, por ejemplo con un token Bearer.
+4. Pulsa **Llamar**. Las respuestas aparecen según llegan y el estado de gRPC queda arriba, como `0 OK` o `5 NOT_FOUND`. **Cabeceras** muestra los metadatos de la respuesta.
+
+Si el método recibe varios mensajes, la llamada queda abierta: usa **Enviar mensaje** para cada uno y **Terminar envío** al acabar. Una llamada simple respeta el tiempo de espera de **Preferencias**; un flujo dura lo que haga falta.
 
 ## Importar y exportar en formato Postman
 
@@ -997,7 +1033,9 @@ La interfaz escribe todo el HTML con la plantilla `` html`…` `` de [public/htm
 | --- | --- |
 | `server.js`, `http.js`, `demo.js` | Cliente HTTP y API de prueba |
 | `preview.js`, `public/response-view.js` | Vista previa aislada, tipos de respuesta y búsqueda |
-| `live.js`, `public/live.js`, `public/live-view.js`, `public/socket.js` | Eventos SSE y WebSocket: conexión, lectura y lista de mensajes |
+| `live.js`, `live-ws.js`, `live-io.js`, `live-mqtt.js`, `live-grpc.js` | Conexiones en vivo: control común y un archivo por protocolo |
+| `public/live.js`, `public/live-view.js`, `public/socket.js` | Eventos SSE y conexiones en vivo: lectura y lista de mensajes |
+| `public/session.js`, `public/live-editor.js` | Datos de cada protocolo, cómo se preparan y sus pestañas del editor |
 | `public/codegen.js` | Código en JavaScript, Python y Java |
 | `public/dynamic.js`, `public/autocomplete.js` | Datos de prueba y sugerencias de variables |
 | `public/graphql.js`, `public/graphql-explorer.js` | Esquema de GraphQL y su explorador |

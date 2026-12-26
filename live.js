@@ -1,17 +1,26 @@
-// Conexiones en vivo de la app: eventos SSE y WebSocket. Cada una es una respuesta del servidor local que queda
-// abierta y manda una línea JSON por novedad. Si la interfaz cierra esa respuesta, la conexión se corta.
+// Conexiones en vivo de la app: eventos SSE, WebSocket, Socket.IO, MQTT y gRPC. Cada una es una respuesta del
+// servidor local que queda abierta y manda una línea JSON por novedad. Si la interfaz la cierra, la conexión se corta.
 import {randomUUID} from 'node:crypto'
-import {WebSocket, WebSocketServer} from 'ws'
 import {authorize} from './authorization.js'
-import {cookieHeader} from './cookies.js'
 import {send, validateHttp} from './http.js'
-import {connectionOptions, explain} from './network.js'
+import {openSocketIo} from './live-io.js'
+import {callGrpc, describeGrpc} from './live-grpc.js'
+import {openMqtt} from './live-mqtt.js'
+import {maxMessage, openWebSocket} from './live-ws.js'
+import {explain} from './network.js'
 import {t} from './public/i18n.js'
 
 const MiB = 1024 * 1024
-export const maxMessage = 8 * MiB
 // Un navegador abre hasta seis conexiones con el servidor local. Con más de cuatro ocupadas no podría hacer nada más.
 export const maxLive = 4
+
+const protocols = {
+  ws: {name: 'WebSocket', schemes: 'ws', open: openWebSocket},
+  io: {name: 'Socket.IO', schemes: 'http', open: openSocketIo},
+  mqtt: {name: 'MQTT', schemes: 'mqtt', open: openMqtt},
+  grpc: {name: 'gRPC', schemes: 'grpc', open: callGrpc}
+}
+const ports = {mqtt: 1883, mqtts: 8883, grpc: 80, grpcs: 443}
 
 const drained = res =>
   new Promise(resolve => {
@@ -24,9 +33,45 @@ const drained = res =>
     res.on('close', done)
   })
 
+// Lo que comparten todos los protocolos antes de conectar: dirección, cabeceras, autorización y plazo.
+async function prepareTarget({kind, url, headers = [], auth, timeout, vault}, closed) {
+  const protocol = Object.hasOwn(protocols, kind) ? protocols[kind] : undefined
+  if (!protocol) throw Error(t('Acción desconocida.'))
+  const {name} = protocol
+  if (vault) throw Error(t('{name} no admite claves del Llavero. Usa una variable del entorno.', {name}))
+  if (auth?.type === 'digest') throw Error(t('{name} no admite autorización Digest.', {name}))
+  const [, scheme, rest] = /^([a-z]+):\/\/(.+)$/i.exec(url) ?? []
+  const secure = /^(https|wss|mqtts|grpcs)$/i.test(scheme)
+  const plain = scheme?.toLowerCase().slice(0, secure ? -1 : undefined)
+  if (plain !== protocol.schemes && !(kind === 'mqtt' && plain === 'ws'))
+    throw Error(
+      t('Escribe una URL con {plain}:// o {secure}://.', {plain: protocol.schemes, secure: protocol.schemes + 's'})
+    )
+  const address = new URL((secure ? 'https://' : 'http://') + rest)
+  const usual = ports[scheme.toLowerCase()]
+  // Un puerto igual al de HTTP desaparece de la URL, así que se mira en el texto.
+  if (usual && !/^[^/?#]*:\d+(?:[/?#]|$)/.test(rest)) address.port = usual
+  const seconds = Number.isInteger(timeout) && timeout >= 1 && timeout <= 120 ? timeout : 30
+  const expired = AbortSignal.timeout(seconds * 1000)
+  const signal = AbortSignal.any([closed, expired])
+  // Casi todas empiezan como una petición HTTP, así que sirve la misma autorización.
+  let request = {method: kind === 'grpc' ? 'POST' : 'GET', url: address.href, headers, body: ''}
+  if (auth) request = await authorize(request, auth, {send, signal, timeout: seconds})
+  const {target, fields} = validateHttp(request)
+  for (const header of Object.keys(fields))
+    if (header.startsWith('sec-websocket-') && !(kind === 'ws' && header === 'sec-websocket-protocol'))
+      throw Error(t('CuyMan gestiona automáticamente la cabecera {header}', {header}))
+  const failed = error =>
+    expired.aborted && !closed.aborted
+      ? Error(t('Tiempo de espera agotado ({seconds} s).', {seconds}))
+      : explain(error, target)
+  return {protocol, target, fields, signal, seconds, failed, websocket: plain === 'ws'}
+}
+
 export function liveConnections() {
   let open = 0
-  const sockets = new Map()
+  const sessions = new Map()
+  const schemas = new Map() // Servicios gRPC ya leídos.
 
   // `start` manda la primera línea. Hasta entonces quien llama aún puede responder con un error normal.
   function channel(res) {
@@ -34,7 +79,7 @@ export function liveConnections() {
     let reserved = false
     // Devuelve una promesa solo si hay que esperar a que la interfaz lea lo pendiente.
     function write(value) {
-      if (!res.destroyed && !res.write(JSON.stringify(value) + '\n')) return drained(res)
+      if (!res.destroyed && !res.writableEnded && !res.write(JSON.stringify(value) + '\n')) return drained(res)
     }
     function reserve() {
       if (reserved) return
@@ -59,154 +104,77 @@ export function liveConnections() {
       },
       write,
       end(value) {
-        if (!res.destroyed) res.end(JSON.stringify(value) + '\n')
+        if (!res.destroyed && !res.writableEnded) res.end(JSON.stringify(value) + '\n')
       }
     }
   }
 
-  async function connect({url, headers, auth, timeout, vault}, res, {jar} = {}) {
-    if (vault) throw Error(t('WebSocket no admite claves del Llavero. Usa una variable del entorno.'))
-    if (auth?.type === 'digest') throw Error(t('WebSocket no admite autorización Digest.'))
-    if (!/^wss?:\/\//i.test(url)) throw Error(t('Escribe una URL con ws:// o wss://.'))
-    const seconds = Number.isInteger(timeout) && timeout >= 1 && timeout <= 120 ? timeout : 30
+  async function connect({kind = 'ws', ...command}, res, {jar} = {}) {
     const live = channel(res)
     live.reserve()
     const closed = new AbortController()
     res.on('close', () => closed.abort())
-    const expired = AbortSignal.timeout(seconds * 1000)
-    const signal = AbortSignal.any([closed.signal, expired])
+    const {protocol, failed, ...context} = await prepareTarget({kind, ...command}, closed.signal)
     const start = performance.now()
-    // La conexión empieza como una petición GET, así que sirve la misma autorización.
-    let request = {method: 'GET', url: url.replace(/^ws/i, 'http'), headers, body: ''}
-    if (auth) request = await authorize(request, auth, {send, signal, timeout: seconds})
-    const {target, fields} = validateHttp(request)
-    const protocols = (fields['sec-websocket-protocol'] ?? []).flatMap(value => value.split(',')).map(v => v.trim())
-    delete fields['sec-websocket-protocol']
-    for (const name of Object.keys(fields))
-      if (name.startsWith('sec-websocket-'))
-        throw Error(t('CuyMan gestiona automáticamente la cabecera {header}', {header: name}))
-    const cookie = jar && cookieHeader(fields.cookie, jar.match(target))
-    if (cookie) fields.cookie = cookie
-    const failed = error =>
-      expired.aborted && !closed.signal.aborted
-        ? Error(t('Tiempo de espera agotado ({seconds} s).', {seconds}))
-        : explain(error, target)
-    let options
-    try {
-      options = await connectionOptions(target, signal)
-    } catch (error) {
-      throw failed(error)
-    }
-    const address = new URL(target)
-    address.protocol = target.protocol === 'https:' ? 'wss:' : 'ws:'
-    address.hash = ''
-    const socket = new WebSocket(address, protocols.filter(Boolean), {
-      ...options,
-      headers: fields,
-      maxPayload: maxMessage
-    })
     const id = randomUUID()
-    let problem, head
-    await new Promise((resolve, reject) => {
-      const abort = () => {
-        reject(failed(signal.reason))
-        socket.terminate()
-      }
-      signal.addEventListener('abort', abort, {once: true})
-      socket.on('upgrade', ({statusCode, statusMessage, rawHeaders, headers}) => {
-        const pairs = []
-        for (let i = 0; i < rawHeaders.length; i += 2) pairs.push(rawHeaders.slice(i, i + 2))
-        if (jar) for (const text of headers['set-cookie'] ?? []) jar.set(text, target)
-        head = {status: statusCode, reason: statusMessage, headers: pairs}
-      })
-      socket.on('unexpected-response', async (_, response) => {
-        const {statusCode, statusMessage} = response
-        const chunks = []
-        try {
-          for await (const chunk of response) if (chunks.push(chunk) > 4) break
-        } catch {}
-        const text = Buffer.concat(chunks).toString('utf8').slice(0, 500).trim()
-        const status = [statusCode, statusMessage].filter(Boolean).join(' ')
-        const message = t('El servidor respondió {status} en lugar de abrir el WebSocket.', {status})
-        reject(Error(message + (text ? ' ' + text : '')))
-        socket.terminate()
-      })
-      socket.on('open', () => {
-        signal.removeEventListener('abort', abort)
-        sockets.set(id, socket)
+    let finished = false
+    // Novedades que un protocolo cuenta a la interfaz.
+    const emit = {
+      open(head = {}) {
         const ms = Math.max(1, Math.round(performance.now() - start))
-        live.start({...head, id, protocol: socket.protocol, ms, at: Date.now()})
-        resolve()
-      })
-      // Tras abrir la conexión, un error va siempre seguido de «close».
-      socket.on('error', error => {
-        problem = error.message
-        reject(failed(error))
-      })
-      socket.on('message', async (data, binary) => {
-        const row = {at: Date.now(), size: data.length, binary, data: data.toString(binary ? 'base64' : 'utf8')}
-        const pending = live.write({message: row})
-        if (!pending) return
-        socket.pause()
-        await pending
-        socket.resume()
-      })
-      socket.on('close', (code, reason) => {
-        sockets.delete(id)
-        if (live.started) live.end({close: {at: Date.now(), code, reason: reason.toString(), error: problem}})
-      })
-    })
-    closed.signal.addEventListener('abort', () => close(socket), {once: true})
-    if (closed.signal.aborted) close(socket)
+        return live.start({headers: [], ...head, id, ms, at: Date.now()})
+      },
+      message(data, {binary = false, ...extra} = {}) {
+        const text = data.toString(binary ? 'base64' : 'utf8')
+        return live.write({message: {at: Date.now(), size: data.length, binary, data: text, ...extra}})
+      },
+      note: (text, isError = false) => live.write({note: {at: Date.now(), data: text, failed: isError}}),
+      update: patch => live.write({update: patch}),
+      close(details) {
+        finished = true
+        sessions.delete(id)
+        if (live.started) live.end({close: {at: Date.now(), ...details}})
+      }
+    }
+    let session
+    try {
+      session = await protocol.open({...context, options: command, jar, emit, schemas})
+    } catch (error) {
+      // Si falla después de abrir, la interfaz ya espera líneas y no un error HTTP.
+      if (!live.started) throw failed(error)
+      return emit.close({error: failed(error).message})
+    }
+    if (!finished) sessions.set(id, session)
+    closed.signal.addEventListener('abort', () => session.close(), {once: true})
+    if (closed.signal.aborted) session.close()
   }
 
-  function close(socket, code = 1000, reason = '') {
-    if (socket.readyState >= WebSocket.CLOSING) return
-    socket.close(code, reason)
-    // Si el servidor no contesta al cierre, no se le espera.
-    setTimeout(() => socket.terminate(), 2000).unref()
-  }
-
-  async function handle({action, id, text, base64}) {
-    const socket = sockets.get(id)
-    if (!socket || socket.readyState !== WebSocket.OPEN) throw Error(t('La conexión está cerrada. Vuelve a conectar.'))
+  async function handle({action, id, text, base64, ...command}, signal = new AbortController().signal) {
+    if (action === 'describe') {
+      const {failed, ...context} = await prepareTarget({...command, kind: 'grpc'}, signal)
+      return describeGrpc({...context, options: command, schemas}).catch(error => {
+        throw failed(error)
+      })
+    }
+    const session = sessions.get(id)
+    if (!session) throw Error(t('La conexión está cerrada. Vuelve a conectar.'))
     if (action === 'close') {
-      close(socket)
+      session.close()
       return {ok: true}
     }
+    if (['end', 'subscribe'].includes(action) && session[action]) return (await session[action](command)) ?? {ok: true}
     if (action !== 'send' || (typeof text !== 'string' && typeof base64 !== 'string'))
       throw Error(t('Acción desconocida.'))
     const binary = typeof base64 === 'string'
     const data = binary ? Buffer.from(base64, 'base64') : Buffer.from(text)
     if (data.length > maxMessage) throw Error(t('El mensaje supera {n} MiB.', {n: maxMessage / MiB}))
-    await new Promise((resolve, reject) => socket.send(data, {binary}, error => (error ? reject(error) : resolve())))
+    await session.send({...command, data, binary})
     return {at: Date.now(), size: data.length}
   }
 
   function stop() {
-    for (const socket of sockets.values()) socket.terminate()
-    sockets.clear()
+    for (const session of sessions.values()) session.stop()
+    sessions.clear()
   }
   return {channel, connect, handle, stop}
-}
-
-// WebSocket de la API de prueba: devuelve cada mensaje tal como llega. Solo lo usan programas de este equipo: una
-// página web abierta en el navegador manda su origen y se rechaza.
-export function echoSocket() {
-  const echo = new WebSocketServer({noServer: true, maxPayload: MiB})
-  return {
-    upgrade(req, socket, head) {
-      const refuse = () => socket.end('HTTP/1.1 404 Not Found\r\nConnection: close\r\nContent-Length: 0\r\n\r\n')
-      socket.on('error', () => socket.destroy())
-      const local = req.headers.host === '127.0.0.1:' + req.socket.localPort && !req.headers.origin
-      if (!local || req.url.split('?')[0] !== '/api/eco') return refuse()
-      echo.handleUpgrade(req, socket, head, client => {
-        client.on('error', () => client.terminate())
-        client.on('message', (data, binary) => client.send(data, {binary}))
-      })
-    },
-    close() {
-      for (const client of echo.clients) client.terminate()
-    }
-  }
 }

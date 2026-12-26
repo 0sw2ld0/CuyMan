@@ -4,7 +4,7 @@ import {mockDialog, vaultDialog} from './tools.js'
 import {allowCertificate, cookiesDialog, networkDialog} from './network.js'
 import {newAuth} from './auth.js'
 import {codeLanguages, generateCode} from './codegen.js'
-import {isSocket, prepare, sendDefaults, sendOptions} from './model.js'
+import {isLive, prepare, sendDefaults, sendOptions} from './model.js'
 import {fileExtension} from './response-view.js'
 import {transcript} from './socket.js'
 import {icon} from './icons.js'
@@ -256,7 +256,7 @@ export function appActions(ctx) {
     copy: () => copy(ctx.active.result.text),
     download: () => {
       const {r, result, socket} = ctx.active
-      if (isSocket(r)) return download(t('mensajes') + '.json', transcript(socket))
+      if (isLive(r)) return download(t('mensajes') + '.json', transcript(socket))
       download(
         t('respuesta') + '.' + fileExtension(result),
         result.bytes ?? result.text, // Mientras llegan eventos solo está el texto.
@@ -264,6 +264,8 @@ export function appActions(ctx) {
       )
     },
     sendMessage: ctx.sendMessage,
+    endMessages: ctx.endMessages,
+    applySubs: ctx.applySubs,
     clearMessages: () => ctx.active.socket.log.clear(),
     findResponse: ctx.openSearch,
     closeSearch: ctx.closeSearch,

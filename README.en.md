@@ -17,7 +17,7 @@ This is a short guide. The [Spanish README](README.md) is the full reference, wi
 - Import Postman collections, OpenAPI or Swagger contracts and cURL commands, and export to Postman v2.1.
 - View responses as JSON, HTML, images or PDF, and search inside them.
 - Generate a request's code in cURL, JavaScript, Python or Java, and explore a GraphQL API's schema.
-- Watch server-sent events (SSE) as they arrive and talk over WebSocket.
+- Watch server-sent events (SSE) as they arrive and talk over WebSocket, Socket.IO, MQTT and gRPC.
 - Write Postman-compatible scripts with `pm.test`, `pm.expect` and `pm.sendRequest`.
 - Generate tests from a response or a contract.
 - Load test a single request or a whole flow, with each service's p95 and errors shown live on the canvas.
@@ -94,7 +94,10 @@ The top bar switches between **Requests** and **Flows** and opens **Agents**, **
 - **Code** writes the request in cURL, JavaScript (fetch), Python (requests) or Java (HttpClient), with resolved values and credentials. OAuth 2.0 and JWT read the token from the `TOKEN` environment variable. AWS Signature is only exported to cURL, and Digest to cURL and Python.
 - With a GraphQL body, **Explore schema** lists the server's operations and builds the query from the arguments and fields you check.
 - A `text/event-stream` response shows each event as it arrives. **Stop** closes the connection and keeps what was received. The timeout only counts until the server starts responding.
-- For a WebSocket, choose the **WS** method or type a `ws://` or `wss://` address and click **Connect**. Send text, JSON or a binary file from **Message**. Connections use the request's headers, authorization and cookies, and your proxy and certificates. WebSocket only works in the app; collection runs skip it.
+- For a WebSocket, choose the **WS** method or type a `ws://` or `wss://` address and click **Connect**. Send text, JSON or a binary file from **Message**. Connections use the request's headers, authorization and cookies, and your proxy and certificates. Live connections only work in the app; collection runs skip them.
+- **Socket.IO** (server version 3 or later): the URL path is the namespace. Set the connection data (`auth`) in **Options**, and the event name, argument list and acknowledgement in **Message**.
+- **MQTT** 3.1.1 and 5, over `mqtt://`, `mqtts://`, `ws://` or `wss://`: list the topics in **Subscriptions**, and set the topic, QoS and retain flag in **Message**. Use Basic Auth for the username and password.
+- **gRPC** over `grpc://` or `grpcs://`: **Load services** asks the server through reflection, or reads your `.proto` files. Unary calls and all three kinds of streaming work, with messages written as JSON.
 - form-data accepts several files, up to 25 MiB per request. Files are only kept in the open tab, so pick them again after reopening a request.
 - **Scripts** runs JavaScript **Before sending** and **After the response**, in a QuickJS sandbox with Chai. Imported scripts stay off until you review them and turn on **Run scripts**. Results show in **Response → Tests**.
 - Shortcuts (⌘ on Mac, Ctrl elsewhere): ⌘ + Enter sends or cancels, ⌘ + S saves, ⌘ + K searches requests, ⌘ + F searches the response and ⌘ + O opens a new request.

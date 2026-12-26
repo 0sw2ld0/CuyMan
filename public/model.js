@@ -4,9 +4,9 @@ import {folderKeys, outline} from './tree.js'
 import {t} from './i18n.js'
 
 export const methods = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS']
-// Una solicitud con este método abre un WebSocket. Solo la app sabe hacerlo.
-export const socketMethod = 'WS'
-export const isSocket = r => r.method === socketMethod
+// Una solicitud con estos métodos abre una conexión: WebSocket, Socket.IO, MQTT o gRPC. Solo la app sabe hacerlo.
+export const liveMethods = ['WS', 'IO', 'MQTT', 'GRPC']
+export const isLive = r => liveMethods.includes(r.method)
 export const uid = () => crypto.randomUUID()
 export const pair = (key = '', value = '', enabled = true) => ({key, value, enabled})
 export const asyncExamples = {
@@ -91,7 +91,7 @@ ${asyncExamples.test}`
     request(t('Probar error 404'), 'GET', '{{baseUrl}}/usuarios/999'),
     request(t('Eventos en vivo'), 'GET', '{{baseUrl}}/eventos?cantidad=5&cada=600'),
     {
-      ...request(t('Eco por WebSocket'), socketMethod, '{{baseUrl}}/eco', {mensaje: 'Hola, {{$randomFirstName}}'}),
+      ...request(t('Eco por WebSocket'), 'WS', '{{baseUrl}}/eco', {mensaje: 'Hola, {{$randomFirstName}}'}),
       headers: []
     }
   ]
@@ -186,7 +186,7 @@ export function expander(rows = []) {
 }
 
 // Dirección, cabeceras y autorización con las variables resueltas.
-function resolveTarget(req, expand, address) {
+export function resolveTarget(req, expand, address) {
   const target = new URL(address)
   if (target.username || target.password) throw new Error(t('Coloca las credenciales en Autorización.'))
   const own = req.headers.filter(h => h.enabled && (h.key || h.value)).map(h => [expand(h.key.trim()), expand(h.value)])
@@ -195,10 +195,11 @@ function resolveTarget(req, expand, address) {
 
 // La autorización heredada se resuelve antes, con withAuth(req, colección).
 export function prepare(req, env, timeout) {
-  if (isSocket(req)) throw new Error(t('Esta acción solo admite solicitudes HTTP.'))
+  if (isLive(req)) throw new Error(t('Esta acción solo admite solicitudes HTTP.'))
   const expand = expander(env?.vars)
   const address = resolvePath(req, expand)
-  if (/^wss?:\/\//i.test(address)) throw new Error(t('Elige el método WS para abrir una dirección ws:// o wss://.'))
+  const other = /^(ws|mqtt|grpc)s?:\/\//i.exec(address)?.[1].toUpperCase()
+  if (other) throw new Error(t('Elige el método {method} para abrir esta dirección.', {method: other}))
   if (!/^https?:\/\//i.test(address)) throw new Error(t('Escribe una URL con http:// o https://.'))
   const {url, headers, ...access} = resolveTarget(req, expand, address)
   const has = name => headers.some(([k]) => k.toLowerCase() === name)
@@ -257,35 +258,6 @@ export function prepare(req, env, timeout) {
   if (body && !has('content-type'))
     headers.push(['Content-Type', req.format === 'JSON' ? 'application/json' : 'text/plain; charset=utf-8'])
   return {url, method: req.method, headers, body, timeout, ...access}
-}
-
-// Conexión WebSocket. Con una variable como {{baseUrl}}, http pasa a ws y https a wss.
-export function prepareSocket(req, env, timeout) {
-  const expand = expander(env?.vars)
-  const address = resolvePath(req, expand).replace(/^http(?=s?:\/\/)/i, 'ws')
-  if (!/^wss?:\/\//i.test(address)) throw new Error(t('Escribe una URL con ws:// o wss://.'))
-  return {...resolveTarget(req, expand, address), timeout}
-}
-// Formato de los mensajes. Los demás tipos de cuerpo solo existen en HTTP.
-export const messageFormats = ['JSON', 'Texto', 'binary']
-export const messageFormat = req => (messageFormats.includes(req.format) ? req.format : 'Texto')
-export function prepareMessage(req, env) {
-  const format = messageFormat(req)
-  if (format === 'binary') {
-    const file = req.file?.files?.[0]
-    if (!file) throw new Error(t('Selecciona el archivo que se envía como mensaje.'))
-    return {file}
-  }
-  const text = expander(env?.vars)(fillDynamic(req.body, format === 'JSON'))
-  if (!text) throw new Error(t('Escribe un mensaje.'))
-  if (format === 'JSON') {
-    try {
-      JSON.parse(text)
-    } catch (e) {
-      throw new Error(t('JSON inválido. {error}', {error: e.message}), {cause: e})
-    }
-  }
-  return {text}
 }
 
 // En la app ambas opciones están activas salvo que se desactiven en Preferencias.
@@ -398,7 +370,7 @@ function readUrl(url) {
 
 function exportUrl(r) {
   const match = r.url.match(
-    /^(?:(https?|wss?):\/\/)?(\[[^\]]+\]|[^/:?#]+)(?::(\d+))?(?:\/([^?#]*))?(?:\?[^#]*)?(?:#(.*))?$/i
+    /^(?:((?:http|ws|mqtt|grpc)s?):\/\/)?(\[[^\]]+\]|[^/:?#]+)(?::(\d+))?(?:\/([^?#]*))?(?:\?[^#]*)?(?:#(.*))?$/i
   )
   if (!match)
     return r.pathVars?.length ? {raw: r.url, variable: exportPairs(r.pathVars), query: exportPairs(params(r))} : r.url
@@ -491,12 +463,14 @@ export function importCollection(doc) {
       const src = typeof entry.request === 'string' ? {method: 'GET', url: entry.request} : entry.request
       const link = readUrl(src?.url)
       const method = asText(src?.method || 'GET').toUpperCase()
-      if (![...methods, socketMethod].includes(method) || !link)
+      if (![...methods, ...liveMethods].includes(method) || !link)
         throw new Error(t('Método o URL incompatible en «{name}».', {name}))
       const settings = readSettings(behavior, entry.protocolProfileBehavior)
-      const verb = /^wss?:/i.test(link) ? socketMethod : method
+      const scheme = /^(ws|mqtt|grpc)s?:/i.exec(link)?.[1].toUpperCase()
+      const verb = scheme && !liveMethods.includes(method) ? scheme : method
       const r = Object.assign(request(name, verb, link), description(src), settings)
       if (typeof entry.id === 'string' && entry.id) r.postmanId = entry.id
+      if (isLive(r) && typeof entry._cuyman === 'object' && entry._cuyman) r.live = entry._cuyman
       r.folderKeys = keys
       r.folders = folders
       r.events = readEvents(entry.event)
@@ -640,7 +614,9 @@ export function exportCollection(c) {
             request: exportRequest(r),
             response: r.examples ?? [],
             ...withSettings(r.settings),
-            ...withEvents(r.events)
+            ...withEvents(r.events),
+            // Postman no tiene dónde guardar esto y lo ignora.
+            ...(isLive(r) && r.live ? {_cuyman: r.live} : {})
           }
         : {
             name,

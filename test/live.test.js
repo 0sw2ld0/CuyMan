@@ -12,15 +12,8 @@ import {runCollection, select} from '../client.js'
 import {maxLive} from '../live.js'
 import {createServer} from '../server.js'
 import {eventReader, liveLog, readLines} from '../public/live.js'
-import {
-  exportCollection,
-  importCollection,
-  pair,
-  prepare,
-  prepareMessage,
-  prepareSocket,
-  request
-} from '../public/model.js'
+import {exportCollection, importCollection, pair, prepare, request} from '../public/model.js'
+import {liveConfig, methodForUrl, prepareMessage, prepareSession, urlForMethod} from '../public/session.js'
 
 const dir = mkdtempSync(join(tmpdir(), 'cm-vivo-'))
 let app, api, sockets, origin, base, token, seen
@@ -283,17 +276,117 @@ test('prepara la conexión y los mensajes con variables', () => {
   const env = {vars: [pair('base', 'https://api.example.com'), pair('n', '3')]}
   const r = request('Precios', 'WS', '{{base}}/precios?n={{n}}')
   r.auth = {type: 'bearer', secret: 'abc'}
-  assert.deepEqual(prepareSocket(r, env, 9), {
+  assert.deepEqual(prepareSession(r, env, 9), {
+    kind: 'ws',
     url: 'wss://api.example.com/precios?n=3',
     headers: [['Authorization', 'Bearer abc']],
     timeout: 9
   })
   assert.throws(() => prepare(r, env), /solo admite solicitudes HTTP/)
   assert.throws(() => prepare(request('', 'GET', 'ws://x'), env), /método WS/)
-  assert.throws(() => prepareSocket(request('', 'WS', 'ftp://x'), env), /ws:\/\//)
+  assert.throws(() => prepareSession(request('', 'WS', 'ftp://x'), env), /ws:\/\//)
   assert.deepEqual(prepareMessage({...r, format: 'JSON', body: '{"n": {{n}}}'}, env), {text: '{"n": 3}'})
   assert.throws(() => prepareMessage({...r, format: 'JSON', body: '{'}, env), /JSON inválido/)
   assert.throws(() => prepareMessage({...r, format: 'Ninguno', body: ''}, env), /Escribe un mensaje/)
+})
+
+test('prepara Socket.IO, MQTT y gRPC con variables', () => {
+  const env = {vars: [pair('base', 'https://api.example.com'), pair('sala', 'norte')]}
+  const io = {...request('', 'IO', '{{base}}/chat?v=1'), format: 'JSON', body: '["{{sala}}", 2]'}
+  io.live = {event: 'unir {{sala}}', ack: true, list: true, handshake: '{"token": "{{sala}}"}'}
+  assert.deepEqual(prepareSession(io, env, 9), {
+    kind: 'io',
+    url: 'https://api.example.com/chat?v=1',
+    headers: [],
+    timeout: 9,
+    handshake: {token: 'norte'}
+  })
+  assert.deepEqual(prepareMessage(io, env), {event: 'unir norte', ack: true, list: true, text: '["norte", 2]'})
+  assert.throws(() => prepareMessage({...io, live: {}}, env), /nombre del evento/)
+  assert.throws(() => prepareSession({...io, live: {handshake: '[1]'}}, env), /objeto JSON/)
+
+  const mqtt = {...request('', 'MQTT', 'mqtts://broker.example.com'), format: 'Texto', body: ''}
+  mqtt.auth = {type: 'basic', user: '{{sala}}', secret: 'clave'}
+  mqtt.live = {
+    topic: 'casa/{{sala}}',
+    qos: 1,
+    retain: true,
+    subs: [
+      {topic: 'casa/{{sala}}/#', qos: 2},
+      {topic: 'apagada', enabled: false}
+    ]
+  }
+  assert.deepEqual(prepareSession(mqtt, env, 9), {
+    kind: 'mqtt',
+    url: 'mqtts://broker.example.com',
+    headers: [],
+    timeout: 9,
+    version: 4,
+    clientId: '',
+    keepalive: 60,
+    subs: [{topic: 'casa/norte/#', qos: 2}],
+    username: 'norte',
+    password: 'clave'
+  })
+  // Un mensaje vacío borra el retenido.
+  assert.deepEqual(prepareMessage(mqtt, env), {topic: 'casa/norte', qos: 1, retain: true, text: ''})
+  assert.throws(() => prepareSession({...mqtt, auth: {type: 'bearer', secret: 'x'}}, env), /Basic Auth/)
+
+  const grpc = {...request('', 'GRPC', '{{base}}'), format: 'Ninguno', body: ''}
+  assert.throws(() => prepareSession(grpc, env), /Elige en Servicio/)
+  grpc.live = {call: 'saludo.Saludos/Hola', protos: [{name: 'a.proto', text: 'x'}]}
+  assert.deepEqual(prepareSession(grpc, env, 9), {
+    kind: 'grpc',
+    url: 'grpcs://api.example.com',
+    headers: [],
+    timeout: 9,
+    method: 'saludo.Saludos/Hola',
+    protos: [], // Con reflexión, los archivos guardados no se envían.
+    text: '{}'
+  })
+})
+
+test('el esquema y el método van juntos', () => {
+  assert.equal(methodForUrl('mqtt://x', 'GET'), 'MQTT')
+  assert.equal(methodForUrl('grpcs://x', 'WS'), 'GRPC')
+  assert.equal(methodForUrl('wss://x', 'MQTT'), 'MQTT') // MQTT también viaja por WebSocket.
+  assert.equal(methodForUrl('https://x', 'IO'), 'IO')
+  assert.equal(methodForUrl('https://x', 'MQTT'), 'GET')
+  assert.equal(methodForUrl('{{base}}/x', 'POST'), 'POST')
+  assert.equal(urlForMethod('https://x/y', 'GRPC'), 'grpcs://x/y')
+  assert.equal(urlForMethod('ws://x', 'POST'), 'http://x')
+  assert.equal(urlForMethod('', 'MQTT'), 'mqtts://')
+  assert.equal(urlForMethod('mqtts://', 'GET'), '')
+  assert.equal(urlForMethod('{{base}}/x', 'WS'), '{{base}}/x')
+})
+
+test('los datos de cada protocolo se guardan en la colección y se validan al importar', () => {
+  const items = [
+    {...request('Sala', 'IO', 'https://x.example/chat'), live: {event: 'hola', ack: true}},
+    {...request('Sensor', 'MQTT', 'mqtt://x.example:1883'), live: {topic: 'a/b', subs: [{topic: 'a/#', qos: 1}]}},
+    {...request('Saludo', 'GRPC', 'grpcs://x.example'), live: {call: 'a.B/C'}}
+  ]
+  const doc = exportCollection({id: 'c', name: 'Vivo', items})
+  const back = importCollection(structuredClone(doc)).collection.items
+  assert.deepEqual(
+    back.map(r => [r.method, r.url]),
+    items.map(r => [r.method, r.url])
+  )
+  assert.deepEqual(
+    [liveConfig(back[0]).event, liveConfig(back[1]).subs[0].qos, liveConfig(back[2]).call],
+    ['hola', 1, 'a.B/C']
+  )
+  doc.item[1]._cuyman = {topic: 7, qos: 9, keepalive: -1, version: 'x', subs: 'no'}
+  const bad = importCollection(doc).collection.items[1]
+  assert.deepEqual(liveConfig(bad), {
+    topic: '',
+    qos: 0,
+    retain: false,
+    version: 4,
+    clientId: '',
+    keepalive: 5,
+    subs: []
+  })
 })
 
 test('una colección conserva sus WebSocket y la ejecución los omite', async () => {
@@ -314,5 +407,5 @@ test('una colección conserva sus WebSocket y la ejecución los omite', async ()
   assert.equal(await runCollection(select(doc).collection, {}, report => reports.push(report)), true)
   assert.deepEqual([reports[0].skipped, reports[0].ok], [true, true])
   await runCollection(select(doc, 'Eco').collection, {}, report => reports.push(report))
-  assert.match(reports[1].error, /solo está disponible en la app/)
+  assert.match(reports[1].error, /solo están disponibles en la app/)
 })

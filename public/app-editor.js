@@ -5,9 +5,7 @@ import {
   asyncExamples,
   binaryFile,
   expander,
-  isSocket,
-  messageFormat,
-  messageFormats,
+  isLive,
   pair,
   params,
   part,
@@ -18,9 +16,12 @@ import {
 import {html, joinHtml} from './html.js'
 import {t} from './i18n.js'
 import {formatBytes} from './response-view.js'
+import {liveEditor} from './live-editor.js'
+import {fieldsOf} from './session.js'
 
 export function requestEditor(ctx) {
   const {button, changed, collection, option, paintUrl} = ctx
+  const live = liveEditor(ctx)
   function renderFields() {
     const r = ctx.active.r
     const fields = {
@@ -33,15 +34,19 @@ export function requestEditor(ctx) {
     if (r.format === 'urlencoded') fields.Cuerpo = r.encoded?.length ?? 0
     if (r.format === 'form-data') fields.Cuerpo = r.parts.length
     if (r.format === 'binary') fields.Cuerpo = r.file?.src ? 1 : 0
-    if (!isSocket(r))
-      fields.Scripts = scriptGroups(r, collection(ctx.active.group))
-        .flatMap(g => g.events)
-        .filter(e => e.code.trim() && !e.disabled).length
+    fields.Scripts = scriptGroups(r, collection(ctx.active.group))
+      .flatMap(g => g.events)
+      .filter(e => e.code.trim() && !e.disabled).length
     fields.Ajustes = Object.keys(r.settings ?? {}).length
+    Object.assign(fields, live.counts(r))
+    const names = {
+      Cuerpo: isLive(r) ? t('Mensaje') : t('Cuerpo'),
+      ...(r.method === 'GRPC' ? {Cabeceras: t('Metadatos')} : {})
+    }
     ctx.$('#fields').innerHTML = joinHtml(
-      Object.entries(fields).map(
-        ([name, count]) =>
-          html`<button data-act="field" data-id="${name}" class="${ctx.field === name ? 'selected' : ''}">${name === 'Cuerpo' && isSocket(r) ? t('Mensaje') : t(name)}${count ? html`<small>${count}</small>` : ''}</button>`
+      fieldsOf(r).map(
+        name =>
+          html`<button data-act="field" data-id="${name}" class="${ctx.field === name ? 'selected' : ''}">${names[name] ?? t(name)}${fields[name] ? html`<small>${fields[name]}</small>` : ''}</button>`
       )
     )
   }
@@ -113,8 +118,12 @@ export function requestEditor(ctx) {
       scriptEditor(el)
     } else if (ctx.field === 'Ajustes') {
       settingsEditor(el)
-    } else if (ctx.field === 'Cuerpo' && isSocket(r)) {
-      messageEditor(el, r)
+    } else if (ctx.field === 'Suscripciones') {
+      live.subscriptions(el, r)
+    } else if (ctx.field === 'Servicio') {
+      live.service(el, r)
+    } else if (ctx.field === 'Cuerpo' && isLive(r)) {
+      live.message(el, r, binaryEditor)
     } else if (ctx.field === 'Cuerpo') {
       const allowed = !['GET', 'HEAD'].includes(r.method)
       el.innerHTML = allowed
@@ -188,29 +197,6 @@ export function requestEditor(ctx) {
   const formatOptions = (formats, selected) =>
     joinHtml(formats.map(name => option(name, formatNames[name] ?? t(name), selected)))
 
-  // Mensaje de un WebSocket. Se guarda con la solicitud, como el cuerpo de las demás.
-  function messageEditor(el, r) {
-    const format = messageFormat(r)
-    const connected = ctx.active.socket?.state === 'open'
-    el.innerHTML = html`<div class="bodyTools"><select id="format" aria-label="${t('Tipo de mensaje')}">${formatOptions(messageFormats, format)}</select>
-      ${format === 'JSON' ? html`<button data-act="pretty">${t('Formatear JSON')}</button>` : ''}<span class="grow"></span>
-      <button type="button" class="primary" id="sendMessage" data-act="sendMessage" title="⌘ + Enter" ${connected ? '' : 'disabled'}>${t('Enviar mensaje')}</button></div>
-      ${format === 'binary' ? html`<div id="binary"></div>` : html`<textarea id="payload" spellcheck="false" aria-label="${t('Mensaje')}" placeholder="${t('Escribe el mensaje. Puedes usar {{variables}}.')}">${r.body}</textarea>`}`
-    ctx.$('#format').onchange = e => {
-      r.format = e.target.value
-      changed()
-      renderFields()
-      renderInputs()
-    }
-    if (format === 'binary') return binaryEditor(r)
-    ctx.$('#payload').oninput = e => {
-      r.body = e.target.value
-      if (r.format !== format) r.format = format
-      changed()
-      renderFields()
-    }
-  }
-
   function settingsEditor(el) {
     const {r} = ctx.active
     const defaults = sendDefaults(ctx.db)
@@ -221,9 +207,10 @@ export function requestEditor(ctx) {
         ${option('true', yes, String(value))}${option('false', no, String(value))}</select></label>`
     }
     el.innerHTML = html`<div class="requestSettings">
-      ${isSocket(r) ? '' : choice('redirects', t('Redirecciones'), t('Seguir'), t('No seguir'))}
-      ${choice('cookies', t('Cookies'), t('Guardar y enviar'), t('No usar'))}</div>
-      <p class="muted">${isSocket(r) ? t('Se guardan con la solicitud y se exportan a Postman.') : t('Se guardan con la solicitud y se exportan a Postman. Al pasar a otro origen, una redirección no reenvía credenciales.')}</p>`
+      ${isLive(r) ? '' : choice('redirects', t('Redirecciones'), t('Seguir'), t('No seguir'))}
+      ${choice('cookies', t('Cookies'), t('Guardar y enviar'), t('No usar'))}${live.settings(r)}</div>
+      <p class="muted">${isLive(r) ? t('Se guardan con la solicitud y se exportan a Postman.') : t('Se guardan con la solicitud y se exportan a Postman. Al pasar a otro origen, una redirección no reenvía credenciales.')}</p>`
+    live.bindSettings(el, r)
     for (const select of el.querySelectorAll('[data-setting]'))
       select.onchange = () => {
         const settings = {...r.settings}
@@ -241,7 +228,7 @@ export function requestEditor(ctx) {
     const [file] = r.file?.files ?? []
     root.innerHTML = html`<div class="part"><label class="pick"><input type="file" aria-label="${t('Elegir archivo')}"><span class="clip">${file ? file.name + ' · ' + formatBytes(file.size) : r.file?.src ? t('Elegir · {file}', {file: r.file.src}) : t('Elegir archivo…')}</span></label>
       ${r.file?.src ? button('removeFile', 'trash', t('Quitar archivo')) : ''}</div>
-      <p class="muted">${isSocket(r) ? t('Se envía el contenido del archivo como un mensaje binario, hasta 8 MiB. Con la solicitud solo se guarda su nombre.') : t('Se envía el contenido del archivo sin cambios, hasta 25 MiB. Con la solicitud solo se guarda su nombre. Para indicar otro tipo añade la cabecera Content-Type.')}</p>`
+      <p class="muted">${isLive(r) ? t('Se envía el contenido del archivo como un mensaje binario, hasta 8 MiB. Con la solicitud solo se guarda su nombre.') : t('Se envía el contenido del archivo sin cambios, hasta 25 MiB. Con la solicitud solo se guarda su nombre. Para indicar otro tipo añade la cabecera Content-Type.')}</p>`
     const choose = value => {
       if (value) r.file = value
       else delete r.file

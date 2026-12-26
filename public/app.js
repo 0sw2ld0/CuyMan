@@ -15,13 +15,12 @@ import {
   request,
   initial,
   methods,
-  isSocket,
+  expander,
+  isLive,
+  liveMethods,
   prepare,
-  prepareMessage,
-  prepareSocket,
   sendDefaults,
   sendOptions,
-  socketMethod,
   storable,
   storableCollection,
   importCollection,
@@ -31,7 +30,16 @@ import {variableSuggestions} from './autocomplete.js'
 import {dynamicNames, dynamicValue} from './dynamic.js'
 import {graphqlExplorer} from './graphql-explorer.js'
 import {eventReader, liveLog, readLines} from './live.js'
-import {checkSize, closeSocket, openSocket, sendMessage as deliverMessage} from './socket.js'
+import {checkSize, closeSocket, command, describe, openSocket, sendMessage as deliverMessage} from './socket.js'
+import {
+  activeSubs,
+  fieldsOf,
+  methodForUrl,
+  methodName,
+  prepareMessage,
+  prepareSession,
+  urlForMethod
+} from './session.js'
 import {encodeRequest} from './transport.js'
 import {orderedItems} from './tree.js'
 import {icon} from './icons.js'
@@ -57,7 +65,7 @@ const button = (act, glyph, title, id = '') =>
 const option = (value, name, selected) =>
   html`<option value="${value}" ${selected === value ? 'selected' : ''}>${name}</option>`
 const picker = (items, selected) => joinHtml(items.map(i => option(i.id, i.name, selected)))
-const verb = method => html`<span class="verb ${method}">${method}</span>`
+const verb = method => html`<span class="verb ${method}">${method === 'GRPC' ? 'gRPC' : method}</span>`
 const key = 'cuyman.v1'
 const savedData = localStorage.getItem(key) ?? localStorage.getItem('cuymain.v1')
 const db = savedData ? JSON.parse(savedData) : initial(location.origin)
@@ -253,6 +261,18 @@ const ctx = {
   },
   get sendMessage() {
     return sendMessage
+  },
+  get endMessages() {
+    return endMessages
+  },
+  get applySubs() {
+    return applySubs
+  },
+  get liveButtons() {
+    return liveButtons
+  },
+  get loadServices() {
+    return loadServices
   },
   get showExample() {
     return showExample
@@ -469,7 +489,8 @@ function render() {
   renderTree()
   renderTabs()
   const r = active.r
-  const http = !isSocket(r)
+  const http = !isLive(r)
+  if (!fieldsOf(r).includes(field)) active.field = field = fieldsOf(r)[0]
   $('#crumb').innerHTML =
     html`<div class="breadcrumb">${icon('folder', 18)}<span class="clip">${collection(active.group)?.name || t('Sin colección')}</span>
     ${icon('right', 14)}<strong class="clip">${r.name}</strong></div><div class="grow"></div>
@@ -533,13 +554,26 @@ function paintUrl() {
 function sendButton() {
   const {controller, result, socket} = active
   const connected = !!controller && socket?.state === 'open'
-  const stop = connected ? t('Desconectar') : result?.live ? t('Detener') : t('Cancelar')
+  const calls = active.r.method === 'GRPC'
+  const stop = connected && !calls ? t('Desconectar') : result?.live ? t('Detener') : t('Cancelar')
   $('#send').innerHTML = controller
     ? html`${icon('close')}${stop}`
-    : isSocket(active.r)
-      ? html`${t('Conectar')} ${icon('globe', 18)}`
+    : isLive(active.r)
+      ? html`${calls ? t('Llamar') : t('Conectar')} ${icon(calls ? 'send' : 'globe', 18)}`
       : html`${t('Enviar')} ${icon('send', 18)}`
-  if ($('#sendMessage')) $('#sendMessage').disabled = !connected
+  liveButtons()
+}
+// Botones que solo sirven con la conexión abierta. En gRPC, solo si el cliente puede mandar varios mensajes.
+function liveButtons() {
+  const {controller, socket, r} = active
+  const ready = !!controller && socket?.state === 'open'
+  const stream = r.method !== 'GRPC' || (socket?.head?.client && !socket.ended)
+  for (const id of ['sendMessage', 'endMessages', 'applySubs']) {
+    const el = $('#' + id)
+    if (!el) continue
+    el.disabled = !ready || !stream
+    if (r.method === 'GRPC') el.hidden = el.disabled
+  }
 }
 
 function readBytes(result, bytes) {
@@ -768,8 +802,10 @@ function runCollection(c, folder) {
     begin(options) {
       const scopes = newScopes(c, env)
       return async (saved, report, {index, count, row}, signal) => {
-        if (isSocket(saved)) {
-          report.logs.push(t('Las conexiones WebSocket se abren a mano. La ejecución las omite.'))
+        if (isLive(saved)) {
+          report.logs.push(
+            t('Las conexiones de {name} se abren a mano. La ejecución las omite.', {name: methodName(saved.method)})
+          )
           report.skipped = report.ok = true
           return
         }
@@ -803,7 +839,7 @@ function runCollection(c, folder) {
 }
 async function send(demo = false) {
   const tab = active
-  if (isSocket(tab.r)) return toggleSocket(tab)
+  if (isLive(tab.r)) return toggleSocket(tab)
   if (tab.controller) {
     if (tab.result?.live) tab.result.stop()
     else tab.controller.abort()
@@ -849,14 +885,20 @@ async function toggleSocket(tab) {
   tab.error = tab.certificate = tab.result = tab.report = null
   try {
     const source = withAuth(tab.r, collection(tab.group))
-    const payload = prepareSocket(source, {vars: scopeVars(collection(tab.group))}, db.timeout)
+    const payload = prepareSession(source, {vars: scopeVars(collection(tab.group))}, db.timeout)
     Object.assign(tab, {socket, controller: new AbortController()})
     responseView = 'Cuerpo'
     paint()
     const cookies = wireOptions(tab).cookies
     await openSocket(socket, {...payload, cookies}, tab.controller.signal, () => {
       addHistory(source)
-      if (tab === active) showMessageEditor(false)
+      const {client, at} = socket.head
+      if (tab === active && (payload.kind !== 'grpc' || client)) showMessageEditor(false)
+      // En una llamada de un solo mensaje, ese mensaje ya salió con ella.
+      if (payload.text !== undefined && !client) {
+        const size = new TextEncoder().encode(payload.text).length
+        log.add({kind: 'out', at, size, data: payload.text})
+      }
       paint()
     })
   } catch (e) {
@@ -884,6 +926,53 @@ async function sendMessage() {
     await deliverMessage(tab.socket, message)
   } catch (e) {
     notify(e.message)
+  }
+}
+
+async function endMessages() {
+  const {socket} = active
+  try {
+    await command(socket, 'end')
+    socket.ended = true
+    socket.log.add({kind: 'note', at: Date.now(), data: t('Envío terminado')})
+    liveButtons()
+  } catch (e) {
+    notify(e.message)
+  }
+}
+async function applySubs() {
+  const tab = active
+  try {
+    await command(tab.socket, 'subscribe', {subs: activeSubs(tab.r, expander(scopeVars(collection(tab.group))))})
+  } catch (e) {
+    notify(e.message)
+  }
+}
+// Pide al servidor local los servicios de gRPC, de los .proto o por reflexión.
+async function loadServices() {
+  const tab = active
+  const paint = () => tab === active && field === 'Servicio' && renderInputs()
+  tab.loadingServices = true
+  tab.serviceError = undefined
+  paint()
+  try {
+    const source = withAuth(tab.r, collection(tab.group))
+    const call = 'a.B/C' // Para leer los servicios aún no hace falta elegir uno.
+    const payload = prepareSession(
+      {...source, body: '', live: {...source.live, call}},
+      {vars: scopeVars(collection(tab.group))},
+      db.timeout
+    )
+    if (source.live?.source === 'files' && !payload.protos.length) throw Error(t('Elige los archivos .proto.'))
+    tab.services = await describe(payload)
+    const methods = tab.services.flatMap(service => service.methods)
+    if (!source.live?.call && methods.length === 1) tab.r.live = {...tab.r.live, call: methods[0].path}
+  } catch (e) {
+    tab.services = undefined
+    tab.serviceError = e.message
+  } finally {
+    tab.loadingServices = false
+    paint()
   }
 }
 
@@ -1027,10 +1116,9 @@ $('#url').onpaste = e => {
 }
 $('#url').oninput = e => {
   active.r.url = e.target.value
-  // El esquema de la dirección elige entre WebSocket y HTTP.
-  const socket = isSocket(active.r)
-  if (/^wss?:\/\//i.test(e.target.value) ? !socket : socket && /^https?:\/\//i.test(e.target.value))
-    setMethod(socket ? 'GET' : socketMethod)
+  // El esquema de la dirección elige entre HTTP y los demás protocolos.
+  const method = methodForUrl(e.target.value, active.r.method)
+  if (method !== active.r.method) setMethod(method)
   paintUrl()
   changed()
   renderFields()
@@ -1039,22 +1127,22 @@ $('#url').oninput = e => {
 $('#url').onscroll = () => {
   $('#highlight').scrollLeft = $('#url').scrollLeft
 }
-// Entre HTTP y WebSocket cambian los botones, las pestañas del editor y el panel de respuesta.
+// Entre protocolos cambian los botones, las pestañas del editor y el panel de respuesta.
 function setMethod(method) {
   const {r, controller} = active
-  const before = isSocket(r)
+  const before = r.method
   r.method = method
-  if (before === isSocket(r)) return
+  if (!isLive({method: before}) && !isLive(r)) return
   controller?.abort()
-  active.error = active.certificate = active.result = active.report = null
-  if (field === 'Scripts') active.field = field = 'Parámetros'
+  active.error = active.certificate = active.result = active.report = active.socket = null
+  // En gRPC se empieza por elegir qué método llamar.
+  if (method === 'GRPC' && !r.live?.call) active.field = field = 'Servicio'
   render()
 }
 $('#method').onchange = e => {
   const {r} = active
   const {value} = e.target
-  if (value === socketMethod) r.url = r.url ? r.url.replace(/^http(?=s?:\/\/)/i, 'ws') : 'wss://'
-  else r.url = r.url.replace(/^wss?:\/\/$/i, '').replace(/^ws(?=s?:\/\/)/i, 'http')
+  if (isLive(r) || isLive({method: value})) r.url = urlForMethod(r.url, value)
   setMethod(value)
   e.target.className = value
   changed()
@@ -1090,7 +1178,7 @@ $('#resize').onpointerdown = e => {
 document.querySelectorAll('[data-icon]').forEach(i => {
   i.outerHTML = icon(i.dataset.icon)
 })
-$('#method').innerHTML = joinHtml([...methods, socketMethod].map(m => option(m, m)))
+$('#method').innerHTML = joinHtml([...methods, ...liveMethods].map(m => option(m, m === 'WS' ? m : methodName(m))))
 skin()
 const first = db.collections.find(c => c.items.length)
 const recovered = requests

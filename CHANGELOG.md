@@ -2,6 +2,15 @@
 
 Cambios de cada versión de CuyMan, de la más reciente a la más antigua. Las versiones anteriores a la 0.27.0 se describen en [GitHub Releases](https://github.com/0sw2ld0/CuyMan/releases).
 
+## Sin publicar
+
+### Cambios
+
+- **Socket.IO:** se conecta a un espacio de nombres con datos de autenticación, muestra todos los eventos y envía los tuyos con varios argumentos, archivos binarios o confirmación del servidor.
+- **MQTT** 3.1.1 y 5, por TCP, TLS o WebSocket: suscripciones que puedes cambiar sin desconectar, calidad de servicio 0, 1 y 2 y mensajes retenidos.
+- **gRPC:** lee los servicios del servidor por reflexión o de tus archivos `.proto`, escribe un mensaje de ejemplo y hace llamadas simples o con flujos en uno o ambos sentidos.
+- Los tres usan las variables, el proxy y los certificados de **Red**, y se guardan en las colecciones.
+
 ## 0.32.0 · 2026-12-26
 
 ### Cambios
