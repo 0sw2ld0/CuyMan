@@ -304,7 +304,39 @@ Task { @MainActor in
         $('#qaSource').dispatchEvent(new Event('change'))
         $('#qaClone').click()
         check($('#script').value.includes('HTTP 404') && !$('#script').value.includes('HTTP 200'),'Caso de error aislado')
-        return 'WebKit · carga de flujos y solicitudes, generación de pruebas, agentes, mapa, impacto, generador, permisos, skills, colección, scripts, formulario, GraphQL, onboarding de mocks y paralelo 503 → 503 → 200, siete guías, límite y reintento selectivo, ramas dinámicas, paralelo anidado, 401, mock, comparación, OpenAPI, depuración · HTTP 200 · zoom, borradores, cURL, arrastre negativo, conexiones y flujo manual compartido'
+        const send=async(url)=>{
+          $('.strip [data-act=new]').click()
+          fill('#url',url)
+          $('#send').click()
+        }
+        await send(location.origin+'/')
+        await until(()=>$('#viewMode') && $('#result')?.textContent.includes('<!doctype html>'),'Respuesta HTML')
+        $('#viewMode').value='Vista'
+        $('#viewMode').dispatchEvent(new Event('change',{bubbles:true}))
+        await until(()=>$('#result iframe')?.getAttribute('src').startsWith('/preview/'),'Vista previa HTML')
+        const shown=await fetch($('#result iframe').src)
+        check(shown.status===200 && shown.headers.get('content-security-policy').startsWith("sandbox; default-src 'none'"),'Aislamiento de la vista previa')
+        await send(location.origin+'/icon.png')
+        await until(()=>/^\\d+ × \\d+ px$/.test($('#result figcaption')?.textContent??''),'Vista previa de imagen')
+        await send(location.origin+'/api/usuarios')
+        await until(()=>$('[data-act=findResponse]') && $('.status')?.textContent.includes('200'),'Respuesta con búsqueda')
+        $('[data-act=findResponse]').click()
+        fill('#responseSearch input','"id"')
+        await until(()=>/^1 de \\d+$/.test($('#responseSearch [role=status]')?.textContent??'') && $('#result mark.current'),'Buscar en la respuesta')
+        $('#crumb [data-act=code]').click()
+        for (const [id,text] of [['curl','curl '],['js','await fetch('],['python','import requests'],['java','HttpClient']]) {
+          $('#codeLanguage').value=id
+          $('#codeLanguage').dispatchEvent(new Event('change',{bubbles:true}))
+          await until(()=>$('#preview').value.includes(text) && $('#preview').value.includes('/api/usuarios'),'Código en '+id)
+        }
+        await close()
+        // Las sugerencias solo atienden texto escrito, no un evento sintético.
+        $('#url').focus()
+        $('#url').select()
+        document.execCommand('insertText',false,'{{base')
+        await until(()=>$('#variableList') && !$('#variableList').hidden && $('#variableList').textContent.includes('baseUrl'),'Sugerir variables')
+        $('#url').blur()
+        return 'WebKit · vista previa, búsqueda, código y variables sugeridas, carga de flujos y solicitudes, generación de pruebas, agentes, mapa, impacto, generador, permisos, skills, colección, scripts, formulario, GraphQL, onboarding de mocks y paralelo 503 → 503 → 200, siete guías, límite y reintento selectivo, ramas dinámicas, paralelo anidado, 401, mock, comparación, OpenAPI, depuración · HTTP 200 · zoom, borradores, cURL, arrastre negativo, conexiones y flujo manual compartido'
         """, arguments: [:], in: nil, contentWorld: .page)
         print(result as? String ?? "OK")
         exit(0)
