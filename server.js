@@ -12,7 +12,8 @@ import {readFile} from 'node:fs/promises'
 import {pathToFileURL} from 'node:url'
 import {spawn} from 'node:child_process'
 import {createDemo, demoEvents} from './demo.js'
-import {echoSocket, liveConnections} from './live.js'
+import {liveConnections} from './live.js'
+import {echoSocket} from './live-ws.js'
 import {previewStore} from './preview.js'
 import {runScripts} from './scripts.js'
 import {schedulerFor, readFlowCommand} from './scheduler.js'
@@ -50,6 +51,8 @@ const assets = new Map(
     'live.js': 'text/javascript',
     'live-view.js': 'text/javascript',
     'socket.js': 'text/javascript',
+    'session.js': 'text/javascript',
+    'live-editor.js': 'text/javascript',
     'app-tree.js': 'text/javascript',
     'run-steps.js': 'text/javascript',
     'run-data.js': 'text/javascript',
@@ -245,7 +248,9 @@ export function createServer({
             return reply(403, {error: t('Abre CuyMan para usar esta herramienta.')})
           const {cookies: useCookies, ...cmd} = JSON.parse(await readBody(req, 12 * MiB))
           if (cmd.action === 'open') return await connections.connect(cmd, res, {jar: useCookies ? cookies : undefined})
-          return reply(200, await connections.handle(cmd))
+          const controller = new AbortController()
+          res.on('close', () => controller.abort())
+          return reply(200, await connections.handle(cmd, controller.signal))
         }
         if (url.pathname === '/openapi') {
           const {text} = JSON.parse(await readBody(req, 12 * MiB))

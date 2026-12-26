@@ -28,7 +28,7 @@ const hex = base64 => {
 const matches = (row, words) =>
   !words ||
   row.kind === 'note' ||
-  [row.name, row.id, row.binary ? '' : row.data].join('\n').toLowerCase().includes(words)
+  [row.name, row.tag, row.id, row.binary ? '' : row.data].join('\n').toLowerCase().includes(words)
 const directions = {in: ['arrowDown', t('Recibido')], out: ['arrowUp', t('Enviado')], note: ['terminal', t('Aviso')]}
 
 // `reuse(row)` añade a los mensajes enviados un botón para volver a editarlos.
@@ -64,7 +64,7 @@ export function liveList(root, log, {copy, empty, unit, reuse}) {
     const open = log.open.has(row.n)
     const preview = row.binary ? t('Binario') : row.data.slice(0, maxPreview).replace(/\s+/g, ' ')
     line.innerHTML = html`<button type="button" class="liveRow" aria-expanded="${open}"><span class="way" title="${label}">${icon(glyph, 14)}</span><span class="hiddenText">${label}</span>${time}
-      ${row.name ? html`<b>${row.name}</b>` : ''}<code class="clip">${preview}</code>${row.partial ? html`<em>${t('incompleto')}</em>` : ''}<small>${formatBytes(row.size)}</small></button>${open ? detail(row) : ''}`
+      ${row.name ? html`<b>${row.name}</b>` : ''}<code class="clip">${preview}</code>${row.partial ? html`<em>${t('incompleto')}</em>` : ''}${row.tag ? html`<em>${row.tag}</em>` : ''}<small>${formatBytes(row.size)}</small></button>${open ? detail(row) : ''}`
     return line
   }
   function count() {

@@ -23,6 +23,7 @@
     "@modelcontextprotocol/sdk": "1.32.3",
     "chai": "6.3.0",
     "croner": "11.2.0",
+    "protobufjs": "8.8.1",
     "quickjs-emscripten": "0.32.0",
     "ws": "8.23.4",
     "yaml": "2.9.1",
@@ -33,10 +34,15 @@
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
+    "@grpc/grpc-js": "1.14.7",
+    "@grpc/proto-loader": "0.8.1",
+    "@grpc/reflection": "1.0.4",
     "@playwright/test": "1.66.1",
+    "aedes": "2.2.1",
     "eslint": "10.17.0",
     "globals": "17.15.0",
     "prettier": "3.10.3",
-    "semver": "7.8.6"
+    "semver": "7.8.6",
+    "socket.io": "4.8.4"
   }
 }
