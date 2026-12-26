@@ -11,6 +11,7 @@ Cliente HTTP local de código abierto para probar APIs, encadenar servicios en f
 ## Qué puedes hacer con CuyMan
 
 - Enviar solicitudes HTTP con parámetros, cabeceras, JSON, formularios, GraphQL y archivos, y organizarlas en [colecciones y entornos](#solicitudes-y-colecciones).
+- Seguir [redirecciones y conservar cookies](#redirecciones-y-cookies) entre solicitudes, abrir respuestas comprimidas y trabajar con el [proxy y los certificados](#proxy-y-certificados) de tu empresa.
 - Importar [colecciones de Postman](#importar-y-exportar-en-formato-postman), [contratos OpenAPI o Swagger](#openapi-y-swagger) y [comandos cURL](#importar-curl), y exportar en formato Postman v2.1.
 - Escribir [scripts compatibles con Postman](#scripts) con `pm.test`, `pm.expect` y `pm.sendRequest`.
 - [Generar pruebas](#generar-pruebas) a partir de una respuesta o de un contrato.
@@ -29,7 +30,7 @@ Cliente HTTP local de código abierto para probar APIs, encadenar servicios en f
 - [Ejecutar desde el código fuente](#ejecutar-desde-el-código-fuente)
 - [Primeros pasos](#primeros-pasos) · [Primera solicitud](#primera-solicitud) · [Primer flujo](#primer-flujo)
 - [Idioma](#idioma)
-- [Solicitudes y colecciones](#solicitudes-y-colecciones) · [Atajos de teclado](#atajos-de-teclado) · [Preferencias](#preferencias)
+- [Solicitudes y colecciones](#solicitudes-y-colecciones) · [Atajos de teclado](#atajos-de-teclado) · [Preferencias](#preferencias) · [Redirecciones y cookies](#redirecciones-y-cookies) · [Proxy y certificados](#proxy-y-certificados)
 - [Importar y exportar en formato Postman](#importar-y-exportar-en-formato-postman)
 - [Importar cURL](#importar-curl)
 - [Subir archivos](#subir-archivos)
@@ -45,7 +46,7 @@ Cliente HTTP local de código abierto para probar APIs, encadenar servicios en f
   - [Por cada elemento](#ejecutar-un-servicio-por-cada-elemento-de-una-lista) · [Reintentos y fallidos](#reintentos-y-recuperación-de-fallidos)
   - [Depurar un flujo](#depurar-un-flujo) · [Ejecutar desde un paso](#ejecutar-desde-un-paso) · [Segundo plano en macOS](#segundo-plano-en-macos) · [Historial](#historial-y-datos-de-cada-paso)
 - [Agentes y servicios](#agentes-y-servicios) · [Mapa e impacto](#mapa-e-impacto) · [Desde código](#crear-una-colección-desde-código) · [Skills](#instalar-habilidades) · [Permisos MCP](#permisos-mcp)
-- [Terminal](#terminal) · [Ejecutar flujos desde la terminal](#ejecutar-flujos-desde-la-terminal)
+- [Terminal](#terminal) · [Redirecciones y red](#redirecciones-y-red-en-la-terminal) · [Ejecutar flujos desde la terminal](#ejecutar-flujos-desde-la-terminal)
 - [MCP para Codex y otros clientes](#mcp-para-codex-y-otros-clientes)
 - [Visual Studio Code para Mac](#visual-studio-code-para-mac)
 - [Datos y límites](#datos-y-límites)
@@ -154,7 +155,7 @@ La barra superior cambia entre **Solicitudes** y **Flujos** y da acceso a **Agen
 - **Panel lateral.** **Colecciones** muestra las solicitudes guardadas por colección y carpeta. **Historial** reúne las solicitudes enviadas en la sesión y **Limpiar historial** lo vacía. Usa el buscador para filtrar, **+** para abrir una solicitud nueva y **Nueva colección** para crear otra. El icono de panel oculta o muestra esta columna.
 - **Opciones de colección.** Cambia el nombre, edita las **Variables de colección**, añade una **Nueva solicitud**, pulsa **Exportar a Postman** o **Eliminar**. Las opciones de una solicitud permiten **Duplicar** o **Eliminar solicitud**.
 - **Pestañas.** Cada solicitud abierta tiene su pestaña. Un punto indica cambios sin guardar.
-- **Editor.** Elige el método, escribe la URL y completa **Parámetros**, **Cabeceras**, **Cuerpo**, **Autorización** y **Scripts**. Las variables `{{nombre}}` de la URL se resaltan y se marcan aparte si no existen en el entorno, la colección ni las globales. El cuerpo admite **Ninguno**, JSON, **Texto**, form-data, x-www-form-urlencoded y GraphQL. **Formatear JSON** ordena el cuerpo. **Autorización** admite **Bearer Token** y **Basic Auth**.
+- **Editor.** Elige el método, escribe la URL y completa **Parámetros**, **Cabeceras**, **Cuerpo**, **Autorización**, **Scripts** y **Ajustes**. Las variables `{{nombre}}` de la URL se resaltan y se marcan aparte si no existen en el entorno, la colección ni las globales. El cuerpo admite **Ninguno**, JSON, **Texto**, form-data, x-www-form-urlencoded y GraphQL. **Formatear JSON** ordena el cuerpo. **Autorización** admite **Bearer Token** y **Basic Auth**.
 - **Barra de la solicitud.** **Pruebas** abre [Generar pruebas](#generar-pruebas) y la [prueba de carga](#pruebas-de-carga). **Comparar** abre el [comparador de entornos](#comparar-entornos). **Importar cURL** convierte un comando y **cURL** muestra el comando equivalente para copiarlo. **Guardar** pide el nombre y la colección, o crea una con **+ Nueva colección**.
 - **Respuesta.** Muestra el estado, el tiempo y el tamaño, con las pestañas **Cuerpo**, **Cabeceras** y, si se ejecutaron scripts, **Pruebas**. En JSON puedes elegir la vista formateada u **Original** y **Ajustar líneas**. Los botones permiten **Copiar respuesta**, **Descargar respuesta** y **Ampliar respuesta**. Arrastra la barra entre el editor y la respuesta para cambiar su tamaño.
 
@@ -175,7 +176,28 @@ Los atajos del canvas de flujos están en [Ampliar y navegar por el canvas](#amp
 
 ### Preferencias
 
-Abre **Preferencias** en la barra inferior. Puedes elegir el [idioma](#idioma) y el **Tiempo de espera en segundos** de cada solicitud, de 1 a 120. El valor inicial es 30. En la app de Mac también puedes activar **Buscar actualizaciones al abrir CuyMan**. **Buscar actualizaciones** consulta la última versión. Pulsa **Guardar** para aplicar los cambios.
+Abre **Preferencias** en la barra inferior. Puedes elegir el [idioma](#idioma) y el **Tiempo de espera en segundos** de cada solicitud, de 1 a 120. El valor inicial es 30. **Seguir redirecciones** y **Guardar y enviar cookies durante la sesión** están activadas y valen para todas las solicitudes, salvo que una indique otra cosa en **Ajustes**. En la app de Mac también puedes activar **Buscar actualizaciones al abrir CuyMan**. **Buscar actualizaciones** consulta la última versión. Pulsa **Guardar** para aplicar los cambios.
+
+### Redirecciones y cookies
+
+CuyMan sigue hasta 10 redirecciones y muestra cuántas hubo junto al tiempo. En **Respuesta → Cabeceras** aparece cada salto con su estado, método y URL. Los estados 301 y 302 convierten un POST en GET, el 303 convierte cualquier método salvo HEAD, y el 307 y el 308 conservan el método y el cuerpo. Si el destino está en otro origen, CuyMan no le reenvía `Authorization`, `Cookie` ni otras cabeceras con credenciales. Un destino que no es web, como `miapp://sesion`, se muestra como respuesta 3xx.
+
+Las cookies que envía un servidor vuelven solo a ese servidor y a las rutas que indique. Viven en memoria y se borran al cerrar CuyMan. **Cookies**, en la barra inferior, las muestra y permite eliminar una o todas. Una cabecera `Cookie` escrita a mano tiene prioridad sobre la guardada con el mismo nombre. **Comparar** envía las cookies de la sesión, pero no las cambia.
+
+Para cambiar el comportamiento de una sola solicitud abre **Ajustes** en su editor. Al importar o exportar en formato Postman se conservan como `followRedirects` y `disableCookies`, también cuando vienen de la carpeta o de la colección. Los pasos de un [flujo](#flujos-cron-y-alertas-de-lentitud) y las pruebas de carga hacen una sola petición, sin seguir redirecciones ni usar cookies.
+
+Las respuestas comprimidas con gzip, deflate, Brotli o Zstandard se abren solas, también en los flujos, los scripts, la CLI y MCP. **Respuesta → Cabeceras** indica el tamaño recibido. El límite de 8 MiB se aplica al contenido abierto.
+
+### Proxy y certificados
+
+Abre **Red** en la barra inferior. La configuración vale para las solicitudes, los scripts, los flujos y las pruebas de carga.
+
+- **Proxy.** Elige **Sin proxy**, **El del sistema** o **Manual**. El del sistema usa las variables `HTTPS_PROXY`, `HTTP_PROXY`, `ALL_PROXY` y `NO_PROXY` o, si no existen, la configuración de macOS. El manual admite un proxy HTTP o HTTPS con usuario y contraseña, y una lista de servidores que no pasan por él. Los servidores de este equipo nunca usan el proxy. No se admiten SOCKS ni los proxys automáticos (PAC).
+- **Autoridad de certificación propia.** Indica la ruta de un archivo PEM, o marca **Confiar también en los certificados instalados en este equipo** para usar los del Llavero.
+- **Certificados de cliente (mTLS).** Indica el servidor y el archivo, en PEM con su clave o en `.p12` o `.pfx` con su frase de paso. Solo se presenta a ese servidor. `*.empresa.com` vale para todos sus subdominios.
+- **Servidores sin verificar.** Si un certificado falla, la respuesta explica el motivo y ofrece **Permitir este certificado** para ese servidor y puerto. CuyMan no vuelve a enviar la solicitud por su cuenta. Para retirar el permiso borra la línea en **Red**. No hay una opción para desactivar la comprobación en todos los servidores.
+
+La configuración se guarda en `~/.cuyman/network.json` y la comparten la app, el navegador, VS Code y el agente de segundo plano. Las contraseñas y frases de paso se guardan sin cifrar en ese archivo, que solo tu usuario puede leer, y la interfaz no las muestra. Si el archivo se daña, CuyMan detiene los envíos hasta que guardes **Red** de nuevo. La CLI y MCP no leen este archivo: usan [sus propias opciones](#redirecciones-y-red-en-la-terminal).
 
 ## Importar y exportar en formato Postman
 
@@ -205,7 +227,7 @@ curl 'https://api.ejemplo.com/usuarios' \
   --json '{"nombre":"Ada"}'
 ```
 
-El importador interpreta un solo comando localmente, sin invocar la shell ni leer archivos. Admite métodos, cabeceras, autenticación básica y Bearer, datos de texto, JSON y formularios. Para `-F archivo=@foto.png` tendrás que elegir el archivo en **Solicitudes**. Revisa los avisos por opciones omitidas o no compatibles.
+El importador interpreta un solo comando localmente, sin invocar la shell ni leer archivos. Admite métodos, cabeceras, autenticación básica y Bearer, datos de texto, JSON y formularios. Para `-F archivo=@foto.png` tendrás que elegir el archivo en **Solicitudes**. `-L` activa las redirecciones en los **Ajustes** de la solicitud. `-k` se omite: si el certificado falla, podrás permitir ese servidor. Revisa los avisos por opciones omitidas o no compatibles.
 
 En un paso HTTP del canvas pulsa **cURL** o pega el comando en el campo URL. **Aplicar al paso** sustituye método, URL, cabeceras y cuerpo. Usa variables como `{{token}}` para credenciales y configura su origen en el paso. Los formularios con archivos se importan desde **Solicitudes**.
 
@@ -235,6 +257,8 @@ pm.test("Lista disponible", () => {
 })
 console.log(pm.response.responseTime)
 ```
+
+`pm.cookies.get`, `pm.cookies.has` y `pm.cookies.toObject` leen las cookies guardadas para la URL de la solicitud. `pm.sendRequest` envía y guarda cookies como cualquier otra solicitud.
 
 En **Respuesta → Pruebas** verás aciertos, fallos, pruebas omitidas y mensajes de consola. Un error de ejecución previo detiene el envío. Los fallos de una prueba se muestran junto a la respuesta HTTP.
 
@@ -700,6 +724,26 @@ cuyman export GET '{{baseUrl}}/uuid' > mi-api.postman_collection.json
 
 `--json` produce un informe apto para automatización. Sin esa opción, redirige la salida de una petición individual para guardar los bytes de respuesta. Un estado HTTP de 400 o superior, una prueba fallida o un error de ejecución producen el código de salida 1. Los errores de argumentos o configuración devuelven 2 y la cancelación devuelve 130. Usa `--fail-fast` para detener la colección al primer fallo.
 
+### Redirecciones y red en la terminal
+
+La CLI devuelve las respuestas 3xx tal como llegan. Añade `-L` para seguirlas. Los **Ajustes** de cada solicitud de una colección tienen prioridad. Las cookies se comparten entre las solicitudes de una misma ejecución de `run`, y `--no-cookies` lo desactiva.
+
+```sh
+cuyman -L https://api.ejemplo.com/entrar
+cuyman run mi-api.postman_collection.json --cacert ca.pem --cert cliente.pem --key cliente.key
+cuyman --proxy http://proxy.empresa.com:8080 https://api.ejemplo.com
+```
+
+| Opción | Función |
+| --- | --- |
+| `--proxy URL` | Envía por ese proxy, salvo los servidores de `NO_PROXY` |
+| `--proxy system` | Usa las variables de proxy o la configuración de macOS |
+| `--cacert archivo.pem` | Confía también en esa autoridad de certificación |
+| `--cert archivo` y `--key archivo` | Certificado de cliente en PEM, `.p12` o `.pfx`. La frase de paso se lee de `CUYMAN_CERT_PASSPHRASE` |
+| `-k`, `--insecure` | Acepta cualquier certificado. Úsalo solo en pruebas |
+
+Las opciones de la tabla también valen para `cuyman flow`, `cuyman load` y `cuyman mcp`.
+
 ### Ejecutar flujos desde la terminal
 
 Con la app abierta en el puerto 4177 o `cuyman serve` en otra terminal, prueba el flujo que genera un UUID y se lo pasa al siguiente servicio.
@@ -745,7 +789,7 @@ Por defecto, MCP solo admite flujos del directorio configurado. Para probarlo, l
 
 Para dar acceso a los flujos guardados, agrega `--saved-flows` al comando del servidor. Usa `--saved-flows --port 4178` para los de VS Code. Esto permite ejecutar flujos con sus valores locales. Bash requiere tanto `--allow-bash` al iniciar el servidor como `"bash":true` en cada llamada. Habilítalo únicamente con catálogos y clientes de confianza. Reinicia la conexión MCP tras actualizar el servidor o cambiar los permisos.
 
-El catálogo admite archivos regulares `.postman_collection.json`, `.postman_environment.json` y `.cuyman.flow.json` del directorio configurado. Los adjuntos MCP llegan en `form` con `key`, `filename` y `base64`. Los scripts de una colección requieren `--allow-scripts` en el servidor y `scripts: true` en la llamada. Usa `scripts: false` para omitirlos. Tanto los scripts como las solicitudes pueden contactar servicios de tu red. Las respuestas y registros pueden contener secretos. El límite combinado de los cuerpos devueltos a MCP es de 131 072 caracteres por ejecución.
+El catálogo admite archivos regulares `.postman_collection.json`, `.postman_environment.json` y `.cuyman.flow.json` del directorio configurado. Los adjuntos MCP llegan en `form` con `key`, `filename` y `base64`. Los scripts de una colección requieren `--allow-scripts` en el servidor y `scripts: true` en la llamada. Usa `scripts: false` para omitirlos. Tanto los scripts como las solicitudes pueden contactar servicios de tu red. Las respuestas y registros pueden contener secretos. `redirects: true` en `cuyman_request` y `cuyman_run` sigue las redirecciones, y con permisos activos cada salto necesita el suyo. El límite combinado de los cuerpos devueltos a MCP es de 131 072 caracteres por ejecución.
 
 ## Visual Studio Code para Mac
 
@@ -765,8 +809,8 @@ El [plugin](vscode/README.md) incluye su propio servidor en el puerto local 4178
 - Las variables con `{{nombre}}` se resuelven por prioridad local, entorno activo, colección y globales. Las variables locales duran un envío individual o una ejecución de colección en CLI y MCP. Los scripts pueden leer y cambiar variables e incorporarlas a la solicitud. Ejecuta solo código de confianza.
 - Las contraseñas y tokens literales del panel **Autorización** se excluyen al guardar y exportar. Las cabeceras, los cuerpos, los scripts y las variables de entorno pueden contener secretos. Revisa los archivos antes de compartirlos. El cURL contiene valores resueltos y credenciales activas, y representa la configuración anterior a los scripts.
 - El servidor escucha en `127.0.0.1` y comprueba origen y token de sesión para el envío, los scripts y la instalación. Puede acceder a tu red local. Verifica el destino de las solicitudes importadas.
-- Se admiten GET, POST, PUT, PATCH, DELETE, HEAD y OPTIONS por HTTP o HTTPS. Las redirecciones se muestran como respuestas 3xx. Hay cancelación y un tiempo de espera ajustable de 1 a 120 segundos en **Preferencias**.
-- El límite de configuración o envío JSON es 2 MiB, el de respuesta es 8 MiB y el de archivo de importación es 5 MiB, sujeto a la cuota del navegador. El visor formatea JSON de hasta 512 KiB. Para números de alta precisión revisa la vista original.
+- Se admiten GET, POST, PUT, PATCH, DELETE, HEAD y OPTIONS por HTTP o HTTPS. Las redirecciones se siguen en la app, hasta 10, y se pueden desactivar. Hay cancelación y un tiempo de espera ajustable de 1 a 120 segundos en **Preferencias**.
+- El límite de configuración o envío JSON es 2 MiB, el de respuesta es 8 MiB ya descomprimida y el de archivo de importación es 5 MiB, sujeto a la cuota del navegador. El visor formatea JSON de hasta 512 KiB. Para números de alta precisión revisa la vista original.
 
 ## Auditorías de seguridad
 
@@ -807,6 +851,7 @@ La interfaz escribe todo el HTML con la plantilla `` html`…` `` de [public/htm
 | Código | Función |
 | --- | --- |
 | `server.js`, `http.js`, `demo.js` | Cliente HTTP y API de prueba |
+| `cookies.js`, `network.js`, `public/network.js` | Cookies, proxy y certificados, y sus diálogos |
 | `cli.js`, `mcp.js`, `client.js`, `flow-client.js` | Terminal, servidor MCP y ejecución compartida |
 | `workflows.js` | Programador, historial y avisos |
 | `public/flows.js` | Vista de flujos: estado, borradores, guardar y ejecutar |

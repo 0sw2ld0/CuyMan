@@ -26,6 +26,8 @@ export function stageRuntime(dir) {
     'retry-queue.js',
     'client.js',
     'http.js',
+    'network.js',
+    'cookies.js',
     'agent-access.js',
     'scripts.js',
     'public/model.js',

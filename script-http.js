@@ -50,7 +50,7 @@ function requestBody(body, headers) {
 }
 
 // Los mensajes vienen del intérprete. Nunca se heredan credenciales de la solicitud principal.
-export async function scriptRequest(config, timeout, signal) {
+export async function scriptRequest(config, {timeout, signal, jar, redirects}) {
   if (typeof config === 'string') config = {url: config}
   const method = String(config?.method ?? 'GET').toUpperCase()
   const url = urlOf(config?.url)
@@ -61,7 +61,7 @@ export async function scriptRequest(config, timeout, signal) {
   const headers = pairs(config.header ?? config.headers)
   const body = requestBody(config.body, headers)
   if (Buffer.byteLength(body) > 2 * MiB) throw new Error(t('El cuerpo de pm.sendRequest supera 2 MiB.'))
-  const result = await send({method, url, headers, body, timeout}, signal, 2 * MiB)
+  const result = await send({method, url, headers, body, timeout, redirects}, signal, 2 * MiB, {jar})
   return {
     status: result.status,
     reason: result.reason,

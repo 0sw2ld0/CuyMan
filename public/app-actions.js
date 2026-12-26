@@ -1,7 +1,8 @@
 // Acciones de los botones con data-act de toda la interfaz de solicitudes.
 import {agentsDialog} from './agents.js'
 import {mockDialog, vaultDialog} from './tools.js'
-import {prepare, request, uid, curl} from './model.js'
+import {allowCertificate, cookiesDialog, networkDialog} from './network.js'
+import {prepare, request, uid, curl, sendDefaults, sendOptions} from './model.js'
 import {icon} from './icons.js'
 import {html} from './html.js'
 import {languageChoice, saveLanguageChoice, t} from './i18n.js'
@@ -101,6 +102,28 @@ export function appActions(ctx) {
         }
       })
     },
+    network: () => networkDialog({dialog, notify}).catch(e => notify(e.message)),
+    cookies: () => cookiesDialog({dialog}).catch(e => notify(e.message)),
+    allowCertificate: () => {
+      const tab = ctx.active
+      const host = tab.certificate
+      ask(
+        t('Permitir certificado'),
+        t(
+          'CuyMan dejará de comprobar quién responde en {host}. Alguien con acceso a la red podría leer o cambiar lo que envíes. Hazlo solo si conoces el servidor. Puedes deshacerlo en Red.',
+          {host}
+        ),
+        () => {
+          allowCertificate(host)
+            .then(() => {
+              tab.error = tab.certificate = null
+              if (tab === ctx.active) ctx.renderResponse()
+              notify(t('Certificado permitido. Vuelve a enviar la solicitud.'))
+            })
+            .catch(e => notify(e.message))
+        }
+      )
+    },
     vscode: ctx.vscodeDialog,
     dismiss: () => modal.close(),
     theme: () => {
@@ -190,7 +213,8 @@ export function appActions(ctx) {
         })
     },
     code: () => {
-      const command = curl(input())
+      const {redirects} = sendOptions(ctx.active.r, sendDefaults(db))
+      const command = curl({...input(), redirects})
       dialog(
         t('Código cURL'),
         html`<textarea id="preview" readonly>${command}</textarea><p>${t('El comando incluye los valores resueltos y las credenciales de la solicitud.')}</p>`,
@@ -251,6 +275,8 @@ export function appActions(ctx) {
             html`<option value="${value}" ${languageChoice() === value ? 'selected' : ''}>${name}</option>`
         )}</select></label>
       <label>${t('Tiempo de espera en segundos')}<input id="timeout" type="number" min="1" max="120" required value="${db.timeout}"></label>
+      <label class="updateChoice"><input type="checkbox" id="redirects" ${sendDefaults(db).redirects ? 'checked' : ''}>${t('Seguir redirecciones')}</label>
+      <label class="updateChoice"><input type="checkbox" id="useCookies" ${sendDefaults(db).cookies ? 'checked' : ''}>${t('Guardar y enviar cookies durante la sesión')}</label>
       ${
         ctx.nativeUpdates
           ? html`<label class="updateChoice"><input type="checkbox" id="autoUpdates" disabled>${t('Buscar actualizaciones al abrir CuyMan')}</label>
@@ -262,6 +288,9 @@ export function appActions(ctx) {
         t('Guardar'),
         () => {
           db.timeout = ctx.$('#timeout').valueAsNumber
+          db.redirects = ctx.$('#redirects').checked
+          db.cookies = ctx.$('#useCookies').checked
+          ctx.renderInputs()
           const toggle = ctx.$('#autoUpdates')
           if (toggle && !toggle.disabled)
             ctx.nativeUpdates

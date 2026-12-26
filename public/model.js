@@ -259,10 +259,20 @@ export function prepare(req, env, timeout) {
   return {url, method: req.method, headers, body, timeout, ...(vault ? {vault} : {})}
 }
 
+// En la app ambas opciones están activas salvo que se desactiven en Preferencias.
+export const sendDefaults = db => ({redirects: db.redirects !== false, cookies: db.cookies !== false})
+// Lo que indique la solicitud o, si no indica nada, la preferencia general.
+export function sendOptions(req, {redirects, cookies}) {
+  return {redirects: req.settings?.redirects ?? redirects, cookies: req.settings?.cookies ?? cookies}
+}
+
 export function curl(input) {
   if (input.vault) throw Error(t('Las credenciales del Llavero no se exportan a cURL.'))
   const quote = value => "'" + value.replaceAll("'", "'\\''") + "'"
-  const args = ['curl ' + (input.method === 'HEAD' ? '-I' : '-X ' + input.method) + ' ' + quote(input.url)]
+  // Con -X POST, cURL repetiría el POST en cada salto. Si hay cuerpo, ya elige POST por su cuenta.
+  const implied = input.redirects && input.method === 'POST' && (input.body || input.parts)
+  const verb = input.method === 'HEAD' ? '-I' : implied ? '' : '-X ' + input.method
+  const args = [['curl', input.redirects ? '-L' : '', verb, quote(input.url)].filter(Boolean).join(' ')]
   for (const [key, value] of input.headers) args.push('-H ' + quote(key + ': ' + value))
   if (input.body) args.push('--data-raw ' + quote(input.body))
   for (const p of input.parts ?? []) {
@@ -364,6 +374,24 @@ function exportUrl(r) {
   }
 }
 
+// Ajustes de Postman con equivalente en CuyMan. Los más cercanos a la solicitud tienen prioridad.
+function readSettings(...sources) {
+  const {followRedirects, disableCookies} = Object.assign({}, ...sources)
+  const settings = {}
+  if (typeof followRedirects === 'boolean') settings.redirects = followRedirects
+  if (typeof disableCookies === 'boolean') settings.cookies = !disableCookies
+  return Object.keys(settings).length ? {settings} : {}
+}
+function withSettings({redirects, cookies} = {}) {
+  if (redirects === undefined && cookies === undefined) return {}
+  return {
+    protocolProfileBehavior: {
+      ...(redirects === undefined ? {} : {followRedirects: redirects}),
+      ...(cookies === undefined ? {} : {disableCookies: !cookies})
+    }
+  }
+}
+
 function readEvents(list = []) {
   return list
     .filter(e => ['prerequest', 'test'].includes(e.listen) && e.script?.exec != null)
@@ -400,7 +428,7 @@ export function importCollection(doc) {
   const folderEvents = {},
     folderMeta = {}
   let folderIndex = 0
-  function visit(entries, folders, parentAuth, keys = []) {
+  function visit(entries, folders, parentAuth, behavior, keys = []) {
     for (const entry of entries) {
       const name = asText(entry.name) || t('Sin nombre')
       if (Array.isArray(entry.item)) {
@@ -408,14 +436,16 @@ export function importCollection(doc) {
         const key = 'folder-' + ++folderIndex
         folderEvents[key] = readEvents(entry.event)
         folderMeta[key] = description(entry)
-        visit(entry.item, [...folders, name], entry.auth ?? parentAuth, [...keys, key])
+        const inherited = {...behavior, ...entry.protocolProfileBehavior}
+        visit(entry.item, [...folders, name], entry.auth ?? parentAuth, inherited, [...keys, key])
         continue
       }
       const src = typeof entry.request === 'string' ? {method: 'GET', url: entry.request} : entry.request
       const link = readUrl(src?.url)
       const method = asText(src?.method || 'GET').toUpperCase()
       if (!methods.includes(method) || !link) throw new Error(t('Método o URL incompatible en «{name}».', {name}))
-      const r = Object.assign(request(name, method, link), description(src))
+      const settings = readSettings(behavior, entry.protocolProfileBehavior)
+      const r = Object.assign(request(name, method, link), description(src), settings)
       if (typeof entry.id === 'string' && entry.id) r.postmanId = entry.id
       r.folderKeys = keys
       r.folders = folders
@@ -472,7 +502,7 @@ export function importCollection(doc) {
       items.push(saved)
     }
   }
-  visit(doc.item, [], doc.auth)
+  visit(doc.item, [], doc.auth, doc.protocolProfileBehavior)
   return {
     collection: {
       id: uid(),
@@ -546,6 +576,7 @@ export function exportCollection(c) {
       name: r.name,
       request: req,
       response: [],
+      ...withSettings(r.settings),
       ...withEvents(r.events)
     })
   }

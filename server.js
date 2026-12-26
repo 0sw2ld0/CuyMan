@@ -14,9 +14,12 @@ import {createDemo} from './demo.js'
 import {runScripts} from './scripts.js'
 import {schedulerFor, readFlowCommand} from './scheduler.js'
 import {extensionManager, packagePath} from './vscode.js'
+import {cookieJar} from './cookies.js'
 import {readBody, send} from './http.js'
+import {defaultFile, networkStore, setNetwork} from './network.js'
 import {setLanguage, t} from './public/i18n.js'
 export {send} from './http.js'
+export {defaultFile as networkFile} from './network.js'
 
 const MiB = 1024 * 1024
 const assets = new Map(
@@ -30,6 +33,7 @@ const assets = new Map(
     'context.js': 'text/javascript',
     'agents.css': 'text/css',
     'tools.js': 'text/javascript',
+    'network.js': 'text/javascript',
     'tools.css': 'text/css',
     'diff.js': 'text/javascript',
     'index.html': 'text/html',
@@ -75,6 +79,7 @@ export function createServer({
   embedKey,
   agentHome,
   workflowOptions,
+  networkFile,
   vault,
   syncVSCode = false,
   extensions = extensionManager()
@@ -82,6 +87,22 @@ export function createServer({
   const debug = debuggerSession(),
     mock = mockServer()
   const handleLoad = loadEndpoint()
+  const network = networkStore(networkFile)
+  setNetwork(network.read)
+  // Cookies de la sesión de la app. Se pierden al cerrarla.
+  const cookies = cookieJar()
+  function handleNetwork({action, config, host}) {
+    if (action === 'save') network.save(config)
+    else if (action === 'allow') network.allow(host)
+    else if (action !== 'status') throw Error(t('Acción desconocida.'))
+    return network.view()
+  }
+  function handleCookies({action, cookie}) {
+    if (action === 'remove') cookies.remove(cookie)
+    else if (action === 'clear') cookies.clear()
+    else if (action !== 'list') throw Error(t('Acción desconocida.'))
+    return {cookies: cookies.all()}
+  }
   let extensionUpdate
   const token = randomBytes(32).toString('hex')
   const demo = createDemo()
@@ -115,6 +136,8 @@ export function createServer({
           '/debug',
           '/openapi',
           '/send',
+          '/network',
+          '/cookies',
           '/scripts',
           '/install-vscode',
           '/vscode-status',
@@ -142,6 +165,12 @@ export function createServer({
             return reply(403, {error: t('Abre Agentes desde CuyMan.')})
           const cmd = JSON.parse(await readBody(req, 8192))
           return reply(200, await agentTools(cmd, agentHome))
+        }
+        if (url.pathname === '/network' || url.pathname === '/cookies') {
+          if (req.headers['sec-fetch-site'] !== 'same-origin')
+            return reply(403, {error: t('Abre CuyMan para usar esta herramienta.')})
+          const cmd = JSON.parse(await readBody(req, MiB))
+          return reply(200, url.pathname === '/network' ? handleNetwork(cmd) : handleCookies(cmd))
         }
         if (url.pathname === '/openapi') {
           const {text} = JSON.parse(await readBody(req, 12 * MiB))
@@ -183,9 +212,13 @@ export function createServer({
         if (binary) input.body = buffer.subarray(length)
         const controller = new AbortController()
         res.on('close', () => controller.abort())
-        if (script) return reply(200, await runScripts(input, controller.signal))
-        if (input.vault && vault) return reply(200, await vault.authorizedSend(input, controller.signal))
-        return reply(200, await send(input, controller.signal))
+        // Al comparar entornos se usan las cookies de la sesión, pero no se cambian.
+        const jar = input.cookies === 'copy' ? cookies.clone() : input.cookies === true ? cookies : undefined
+        delete input.cookies
+        if (script)
+          return reply(200, await runScripts(input, controller.signal, {jar, redirects: input.redirects === true}))
+        if (input.vault && vault) return reply(200, await vault.authorizedSend(input, controller.signal, {jar}))
+        return reply(200, await send(input, controller.signal, undefined, {jar}))
       }
       if (url.pathname.startsWith('/api/')) {
         if (url.pathname === '/api/eco' && /^multipart\/form-data;/i.test(req.headers['content-type'])) {
@@ -224,7 +257,9 @@ export function createServer({
       res.writeHead(200, {'Content-Type': assets.get(file) + (file.endsWith('.png') ? '' : '; charset=utf-8')})
       res.end(content)
     } catch (error) {
-      if (!res.destroyed) reply(400, {error: error.message})
+      // Con `certificate`, la interfaz ofrece permitir ese servidor.
+      const {message, certificate} = error
+      if (!res.destroyed) reply(400, {error: message, certificate})
     }
   })
   server.on('listening', () => {
@@ -244,7 +279,7 @@ export function createServer({
 
 export function startServer(port = Number(process.env.CUYMAN_PORT || 4177), open = false) {
   if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error('Puerto inválido.')
-  const server = createServer()
+  const server = createServer({networkFile: defaultFile()})
   for (const signal of ['SIGINT', 'SIGTERM'])
     process.once(signal, () => {
       server.stopFlows()

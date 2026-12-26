@@ -12,8 +12,8 @@ const spanish = () =>
 const text = (es, en) => (spanish() ? es : en)
 
 async function start(context) {
-  const {createServer} = await import(pathToFileURL(context.asAbsolutePath('app/server.js')).href)
-  server = createServer({embedKey: key})
+  const {createServer, networkFile} = await import(pathToFileURL(context.asAbsolutePath('app/server.js')).href)
+  server = createServer({embedKey: key, networkFile: networkFile()})
   await new Promise((resolve, reject) => {
     server.once('error', reject)
     server.listen(4178, '127.0.0.1', resolve)

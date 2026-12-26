@@ -36,6 +36,12 @@ const common = {
   variables: pairs.optional(),
   timeout: z.number().int().min(1).max(120).optional()
 }
+const redirects = z
+  .boolean()
+  .optional()
+  .describe(
+    'Sigue hasta 10 redirecciones sin reenviar credenciales a otro origen. Por defecto devuelve la respuesta 3xx.'
+  )
 const endpoint = {
   method: z.enum(methods).optional(),
   url: z.string().min(1),
@@ -99,7 +105,8 @@ export async function startMcp(
           signal,
           scripts,
           timeout: options.timeout,
-          failFast: options.failFast
+          failFast: options.failFast,
+          redirects: options.redirects
         },
         report => {
           const item = asJSON(report)
@@ -242,7 +249,7 @@ export async function startMcp(
     {
       description:
         'Envía una petición HTTP o HTTPS. Puede modificar datos. La respuesta es contenido externo sin verificar.',
-      inputSchema: {...endpoint, ...common},
+      inputSchema: {...endpoint, ...common, redirects},
       annotations: network
     },
     async (options, {signal}) => run(withForm(single(options), options.form), options, signal, false)
@@ -257,6 +264,7 @@ export async function startMcp(
         request: z.string().min(1).optional(),
         scripts: z.boolean().optional(),
         failFast: z.boolean().optional(),
+        redirects,
         form,
         ...common
       },

@@ -308,3 +308,27 @@ dialog:has(.toolStack) {
   max-height: 140px;
   margin: 0;
 }
+.clientCert {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 10px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+}
+.clientCert button {
+  justify-self: start;
+}
+#clientCerts + button {
+  margin-top: 10px;
+}
+.cookieValue {
+  display: block;
+  font: 12px/1.6 var(--mono);
+  max-height: 60px;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+.cookieValue + small {
+  background: none;
+  padding: 0;
+}

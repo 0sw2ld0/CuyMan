@@ -2,6 +2,7 @@
 // Mensajes del servidor: errores, historial de flujos, avisos de macOS, importación, mock, depurador y agentes.
 export const en = {
   // server.js
+  'Acción desconocida.': 'Unknown action.',
   'Origen inválido': 'Invalid origin',
   'Sesión inválida. Recarga CuyMan.': 'Invalid session. Reload CuyMan.',
   'Abre la prueba desde CuyMan.': 'Open the test from CuyMan.',
@@ -179,6 +180,8 @@ export const en = {
   'Canal desconocido.': 'Unknown channel.',
 
   // http.js
+  'La respuesta redirige más de {n} veces. Revisa si hay un bucle.':
+    'The response redirects more than {n} times. Check for a loop.',
   'Usa el Llavero desde la app de CuyMan para Mac.': 'Use the Keychain from the CuyMan app for Mac.',
   'Usa HTTP o HTTPS y coloca las credenciales en Autorización.':
     'Use HTTP or HTTPS and put the credentials in Authorization.',
@@ -187,6 +190,28 @@ export const en = {
   'CuyMan gestiona automáticamente la cabecera {header}': 'CuyMan manages the {header} header automatically',
   'Este método no admite cuerpo.': "This method doesn't allow a body.",
   'Tiempo de espera agotado ({seconds} s).': 'Timed out ({seconds} s).',
+
+  // network.js
+  'Servidor no válido: {host}. Usa un nombre como api.empresa.com o api.local:8443.':
+    'Invalid server: {host}. Use a name such as api.company.com or api.local:8443.',
+  'Escribe el proxy como http://proxy.empresa.com:8080.': 'Enter the proxy as http://proxy.company.com:8080.',
+  'macOS usa un proxy automático (PAC), que CuyMan no interpreta. Escribe el proxy en Red.':
+    'macOS uses an automatic proxy (PAC), which CuyMan does not interpret. Enter the proxy in Network.',
+  'No se puede leer {file}. Escribe la ruta completa del archivo.':
+    'Cannot read {file}. Enter the full path of the file.',
+  '{file} no contiene un certificado PEM.': '{file} does not contain a PEM certificate.',
+  'No se pudo abrir el certificado de cliente de {host}. Revisa los archivos y la frase de paso.':
+    'Could not open the client certificate for {host}. Check the files and the passphrase.',
+  'El certificado de {host} ha caducado.': 'The certificate of {host} has expired.',
+  'El certificado de {host} pertenece a otro servidor.': 'The certificate of {host} belongs to another server.',
+  'El certificado de {host} es autofirmado y no es de confianza.':
+    'The certificate of {host} is self-signed and not trusted.',
+  'El certificado de {host} no viene de una autoridad de confianza.':
+    'The certificate of {host} does not come from a trusted authority.',
+  'No se pudo conectar con el proxy {proxy}. {error}': 'Could not connect to the proxy {proxy}. {error}',
+  'Configuración de Red no válida.': 'Invalid Network settings.',
+  'Indica el archivo del certificado de {host}.': 'Enter the certificate file for {host}.',
+  'No se puede leer la configuración de Red en {file}.': 'Cannot read the Network settings in {file}.',
 
   // scripts.js y script-http.js
   'Script cancelado.': 'Script canceled.',

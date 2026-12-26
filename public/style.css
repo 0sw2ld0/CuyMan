@@ -1279,6 +1279,14 @@ h2 {
   #inputs {
     margin: 10px 0;
   }
+  footer {
+    white-space: nowrap;
+    padding: 0 10px;
+  }
+  footer button svg,
+  footer .divider {
+    display: none;
+  }
 }
 @media (max-height: 620px) {
   #work {
@@ -1488,4 +1496,30 @@ details summary {
 }
 .graphEditor #graphVars {
   min-height: 78px;
+}
+.requestSettings {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 310px));
+  gap: 14px;
+}
+.requestSettings label {
+  display: grid;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 550;
+}
+.requestSettings select {
+  font-weight: 400;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 8px 11px;
+}
+.errorActions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+.hop {
+  background: var(--side);
 }
