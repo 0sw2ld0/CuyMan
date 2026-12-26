@@ -1,5 +1,7 @@
 // Editor de la solicitud: pestañas, parámetros, cabeceras, cuerpo, formulario y scripts.
-import {params, scriptGroups, pair, sendDefaults, updateQuery, part, asyncExamples} from './model.js'
+import {authEditor} from './auth-editor.js'
+import {authSource, newAuth, withAuth} from './auth.js'
+import {expander, params, scriptGroups, pair, sendDefaults, updateQuery, part, asyncExamples} from './model.js'
 import {html, joinHtml} from './html.js'
 import {t} from './i18n.js'
 
@@ -11,7 +13,7 @@ export function requestEditor(ctx) {
       Parámetros: params(r).length,
       Cabeceras: r.headers.length,
       Cuerpo: r.format !== 'Ninguno' && r.body ? 1 : 0,
-      Autorización: r.auth.type !== 'none' ? 1 : 0
+      Autorización: withAuth(r, collection(ctx.active.group)).auth.type !== 'none' ? 1 : 0
     }
     fields['Parámetros'] += r.pathVars?.length ?? 0
     if (r.format === 'urlencoded') fields.Cuerpo = r.encoded?.length ?? 0
@@ -145,28 +147,20 @@ export function requestEditor(ctx) {
           }
       }
     } else {
-      el.innerHTML = html`<div class="auth"><select id="auth" aria-label="${t('Autorización')}">${joinHtml(
-        [
-          ['none', t('Sin autorización')],
-          ['bearer', 'Bearer Token'],
-          ['basic', 'Basic Auth']
-        ].map(([id, name]) => option(id, name, r.auth.type))
-      )}</select>
-        ${r.auth.type === 'basic' ? html`<input id="user" placeholder="${t('Usuario')}" value="${r.auth.user}">` : ''}
-        ${r.auth.type !== 'none' ? html`<input type="password" id="secret" autocomplete="off" placeholder="${r.auth.type === 'basic' ? t('Contraseña o {{variable}}') : t('Token o {{variable}}')}" value="${r.auth.secret}">` : ''}${window.webkit?.messageHandlers?.cuymanVault ? html`<button class="outline" data-act="vault">${t('Llavero')}</button>` : ''}</div>
-        <p class="muted">${r.auth.secret?.startsWith('{{vault:') ? html`${t('Llavero')} · ${r.auth.secret.slice(8, -2)}` : t('Los tokens y contraseñas directos de este panel duran solo esta sesión. Puedes guardar una referencia como {{token}}.')}</p>`
-      ctx.$('#auth').onchange = e => {
-        r.auth = {type: e.target.value, secret: '', user: ''}
-        changed()
-        renderFields()
-        renderInputs()
-      }
-      for (const id of ['user', 'secret'])
-        if (ctx.$('#' + id))
-          ctx.$('#' + id).oninput = e => {
-            r.auth[id] = e.target.value
-            changed()
-          }
+      const c = collection(ctx.active.group)
+      const source = authSource({...r, auth: newAuth('inherit')}, c)
+      authEditor(el, {
+        auth: r.auth,
+        inherited: c ? ctx.inheritedText(source) : t('Al guardarla usará la autorización de su colección.'),
+        resolve: expander(ctx.variables().vars),
+        ids: true,
+        vault: !!window.webkit?.messageHandlers?.cuymanVault,
+        notify: ctx.notify,
+        onChange() {
+          changed()
+          renderFields()
+        }
+      })
     }
   }
 

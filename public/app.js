@@ -3,6 +3,9 @@ import {testingDialog} from './testing.js'
 import {appendTests} from './generate-tests.js'
 import {authorize, compareDialog, toolRequest} from './tools.js'
 import {activeScripts, scriptInput, applyScript, assign} from './runner.js'
+import {newAuth, withAuth} from './auth.js'
+import {collectionTree} from './app-tree.js'
+import {runnerDialog} from './collection-runner.js'
 import {curlDialog} from './curl-import.js'
 import {draftStore} from './flow-edit.js'
 import {sensitive} from './flow-vars.js'
@@ -17,10 +20,12 @@ import {
   sendDefaults,
   sendOptions,
   storable,
+  storableCollection,
   importCollection,
   importEnv
 } from './model.js'
 import {encodeRequest} from './transport.js'
+import {orderedItems} from './tree.js'
 import {icon} from './icons.js'
 import {requestEditor} from './app-editor.js'
 import {responsePanel} from './app-response.js'
@@ -102,6 +107,9 @@ const ctx = {
   get esc() {
     return esc
   },
+  get examplesDialog() {
+    return examplesDialog
+  },
   get exporter() {
     return exporter
   },
@@ -114,11 +122,17 @@ const ctx = {
   get flows() {
     return flows
   },
+  get folderMenu() {
+    return folderMenu
+  },
   get folded() {
     return folded
   },
   get grid() {
     return grid
+  },
+  get groupAuth() {
+    return groupAuth
   },
   get groupDialog() {
     return groupDialog
@@ -126,8 +140,14 @@ const ctx = {
   get history() {
     return history
   },
+  get inheritedText() {
+    return inheritedText
+  },
   get input() {
     return input
+  },
+  get itemMenu() {
+    return itemMenu
   },
   get loadUpdatePreference() {
     return loadUpdatePreference
@@ -137,6 +157,12 @@ const ctx = {
   },
   get nativeUpdates() {
     return nativeUpdates
+  },
+  get newFolder() {
+    return newFolder
+  },
+  get newRequest() {
+    return newRequest
   },
   get notify() {
     return notify
@@ -180,6 +206,9 @@ const ctx = {
   get requests() {
     return requests
   },
+  get runCollection() {
+    return runCollection
+  },
   get responseMode() {
     return responseMode
   },
@@ -194,6 +223,18 @@ const ctx = {
   },
   get save() {
     return save
+  },
+  get saveExample() {
+    return saveExample
+  },
+  get savedItem() {
+    return savedItem
+  },
+  get scopeVars() {
+    return scopeVars
+  },
+  get showExample() {
+    return showExample
   },
   get saveDraft() {
     return saveDraft
@@ -231,7 +272,8 @@ const ctx = {
 }
 const {renderFields, renderInputs, grid} = requestEditor(ctx)
 const {renderResponse} = responsePanel(ctx)
-const {editEnv, save, exporter, groupDialog, detach} = requestLibrary(ctx)
+const {editEnv, save, saveExample, examplesDialog, savedItem, exporter, groupDialog, detach} = requestLibrary(ctx)
+const {renderTree, itemMenu, folderMenu, newFolder, groupAuth, inheritedText} = collectionTree(ctx)
 const {vscodeDialog, checkUpdates, loadUpdatePreference, extensionRequest, extensionMessage} = appUpdates(ctx)
 const {actions} = appActions(ctx)
 
@@ -286,7 +328,7 @@ function notify(message) {
 }
 function persist() {
   try {
-    localStorage.setItem(key, JSON.stringify(db))
+    localStorage.setItem(key, JSON.stringify({...db, collections: db.collections.map(storableCollection)}))
     return true
   } catch {
     notify(t('Sin espacio local. Exporta los datos antes de cerrar.'))
@@ -342,44 +384,6 @@ function renderEnv() {
     paintUrl()
   }
 }
-function renderTree() {
-  $('#sideTabs').innerHTML = joinHtml(
-    ['Colecciones', 'Historial'].map(
-      (name, i) =>
-        html`<button data-act="side" data-id="${name}" class="${side === name ? 'selected' : ''}">${icon(i ? 'history' : 'folder')}${t(name)}</button>`
-    )
-  )
-  const filter = $('#filter').value.trim().toLowerCase()
-  const matches = r => [r.name, r.url, r.method, ...(r.folders ?? [])].join(' ').toLowerCase().includes(filter)
-  const row = (r, inHistory = false) => {
-    const label = [...(r.folders ?? []), r.name].join(' / ')
-    return html`<div class="row ${!inHistory && active.r.id === r.id ? 'current' : ''}">
-      <button data-act="${inHistory ? 'reopen' : 'open'}" data-id="${r.id}" title="${label}">${verb(r.method)}<span class="clip">${label}</span></button>
-      ${inHistory ? '' : button('itemMenu', 'more', t('Opciones de solicitud'), r.id)}</div>`
-  }
-  const list =
-    side === 'Historial'
-      ? joinHtml(history.filter(matches).map(r => row(r, true)))
-      : joinHtml(
-          db.collections.map(c => {
-            const items = c.items.filter(r => matches(r) || c.name.toLowerCase().includes(filter))
-            if (!items.length && filter) return ''
-            const open = filter || !folded.has(c.id)
-            return html`<div class="group">
-      <div class="folder"><button data-act="fold" data-id="${c.id}">${icon(open ? 'down' : 'right', 14)}${icon(open ? 'folderOpen' : 'folder', 18)}
-      <span class="clip">${c.name}</span><small>${c.items.length}</small></button>${button('groupMenu', 'more', t('Opciones de colección'), c.id)}</div>
-      ${open ? joinHtml(items.map(r => row(r))) || html`<button class="muted" data-act="new" data-id="${c.id}">${t('+ Añadir solicitud')}</button>` : ''}</div>`
-          })
-        )
-  $('#tree').innerHTML =
-    list ||
-    html`<p class="muted">${filter ? t('Sin resultados') : side === 'Historial' ? t('Aquí verás las solicitudes enviadas en esta sesión.') : t('Crea o importa una colección.')}</p>`
-  $('.asideFoot').innerHTML =
-    side === 'Colecciones'
-      ? html`<button data-act="collection">${icon('plus')}${t('Nueva colección')}</button>`
-      : html`<button data-act="clear">${icon('trash')}${t('Limpiar historial')}</button>`
-}
-
 function openTab(r = request(), group = '') {
   let tab = tabs.find(t => t.r.id === r.id)
   if (!tab) {
@@ -392,6 +396,7 @@ function openTab(r = request(), group = '') {
     }
     tab.r.parts ??= []
     tab.r.events ??= []
+    delete tab.r.examples // Se quedan en la solicitud guardada.
     tabs.push(tab)
   }
   active = tab
@@ -400,6 +405,10 @@ function openTab(r = request(), group = '') {
   render()
   if (!r.url) $('#url').focus()
   if (matchMedia('(max-width: 780px)').matches) $('#work').classList.remove('toggle')
+}
+// Las solicitudes nuevas usan la autorización de su colección, si tiene.
+function newRequest(group, place) {
+  openTab({...request(), auth: newAuth('inherit'), ...place}, group || '')
 }
 function closeTab(id) {
   const i = tabs.findIndex(t => t.id === id)
@@ -453,8 +462,10 @@ function render() {
   renderInputs()
   renderResponse()
 }
+// De menor a mayor prioridad: globales, colección y entorno.
+const scopeVars = c => [...(db.globals ?? []), ...(c?.vars ?? []), ...(environment()?.vars ?? [])]
 function variables() {
-  return {vars: [...(db.globals ?? []), ...(collection(active.group)?.vars ?? []), ...(environment()?.vars ?? [])]}
+  return {vars: scopeVars(collection(active.group))}
 }
 function paintUrl() {
   const input = $('#url')
@@ -479,9 +490,15 @@ function sendButton() {
     : html`${t('Enviar')} ${icon('send', 18)}`
 }
 
-function unpack(result) {
-  const bytes = Uint8Array.from(atob(result.data), c => c.charCodeAt(0))
-  const text = new TextDecoder().decode(bytes)
+function readBytes(result, bytes) {
+  let text,
+    isText = true
+  try {
+    text = new TextDecoder('utf-8', {fatal: true}).decode(bytes)
+  } catch {
+    isText = false
+    text = new TextDecoder().decode(bytes)
+  }
   let pretty
   if (bytes.length <= 512 * 1024) {
     try {
@@ -489,10 +506,26 @@ function unpack(result) {
     } catch {}
   }
   const mime = result.headers.find(([k]) => k.toLowerCase() === 'content-type')?.[1] || ''
-  return {...result, data: undefined, bytes, text, pretty, json: !!pretty || /json/i.test(mime)}
+  return {...result, bytes, text, isText, pretty, json: !!pretty || /json/i.test(mime)}
+}
+function unpack({data, ...result}) {
+  return readBytes(
+    result,
+    Uint8Array.from(atob(data), c => c.charCodeAt(0))
+  )
+}
+// Muestra un ejemplo guardado en el panel de respuesta, con el mismo aspecto que una respuesta real.
+function showExample(tab, {name, code, status, header, body}) {
+  const bytes = new TextEncoder().encode(body ?? '')
+  const headers = Array.isArray(header) ? header.map(h => [String(h.key), String(h.value ?? '')]) : []
+  tab.error = tab.certificate = tab.report = null
+  tab.result = readBytes({status: code, reason: status ?? '', headers, size: bytes.length, example: name}, bytes)
+  if (tab !== active) return
+  responseView = 'Cuerpo'
+  renderResponse()
 }
 function input() {
-  return prepare(active.r, variables(), db.timeout)
+  return prepare(withAuth(active.r, collection(active.group)), variables(), db.timeout)
 }
 function compareActive() {
   const tab = active
@@ -520,38 +553,42 @@ function compareActive() {
     }
   })
 }
+const newScopes = (c, env) =>
+  structuredClone({
+    globals: db.globals ?? [],
+    collection: c?.vars ?? [],
+    environment: env.vars,
+    data: [],
+    local: []
+  })
 // Una comparación de entornos usa una copia de las cookies, así no cambia las de la sesión.
 function wireOptions(tab) {
   const {redirects, cookies} = sendOptions(tab.r, sendDefaults(db))
   return {redirects, cookies: cookies && tab.isolated ? 'copy' : cookies}
 }
-async function perform(tab, env, demo) {
+// `run` lleva lo que comparten los pasos de una ejecución de colección: variables e iteración.
+async function perform(tab, env, demo, run) {
   const r = structuredClone(tab.r)
   const c = collection(tab.group)
   const scripts = tab.runWithout ? [] : activeScripts(r, c)
   if (scripts.length && !tab.allowScripts)
     throw new Error(t('Revisa y activa los scripts importados en la pestaña Scripts antes de enviar.'))
-  const scopes = structuredClone({
-    globals: db.globals ?? [],
-    collection: c?.vars ?? [],
-    environment: env.vars,
-    local: []
-  })
+  const scopes = run?.scopes ?? newScopes(c, env)
   const before = scripts.filter(e => e.listen === 'prerequest')
   const after = scripts.filter(e => e.listen === 'test')
   if (scripts.length) tab.report = []
   if (demo && scripts.length) return
-  if (before.length && (await execute(tab, r, scopes, before, c, env))) {
+  if (before.length && (await execute(tab, r, scopes, before, c, env, undefined, run))) {
     if (tab.isolated) throw Error(t('Solicitud omitida por el script previo.'))
     tab.omitted = true
     return
   }
-  const payload = prepare(r, {vars: Object.values(scopes).flat()}, db.timeout)
+  const payload = prepare(withAuth(r, c), {vars: Object.values(scopes).flat()}, db.timeout)
   if (demo && payload.url !== location.origin + '/api/usuarios?pagina=1&limite=3') return
   await authorize(payload)
   const wire = await encodeRequest({...payload, ...wireOptions(tab)})
-  if (!demo && !tab.isolated) {
-    history.unshift({...storable(tab.r), id: uid()})
+  if (!demo && !tab.isolated && !run) {
+    history.unshift({...storable(withAuth(tab.r, c)), id: uid()})
     history.splice(60)
     renderTree()
   }
@@ -564,7 +601,52 @@ async function perform(tab, env, demo) {
   const result = await response.json()
   if (!response.ok) throw Object.assign(new Error(result.error), {certificate: result.certificate})
   tab.result = unpack(result)
-  if (after.length) await execute(tab, r, scopes, after, c, env, payload)
+  if (after.length) await execute(tab, r, scopes, after, c, env, payload, run)
+}
+
+// Ejecuta una colección o carpeta con las mismas reglas que al enviar a mano. Usa la versión guardada de cada
+// solicitud; las credenciales y los archivos elegidos solo están en las pestañas abiertas sin cambios.
+function runCollection(c, folder) {
+  const env = environment()
+  const items = orderedItems(c)
+  runnerDialog({
+    dialog,
+    download,
+    notify,
+    collection: c,
+    folder,
+    environment: env.name,
+    unsaved: tabs.filter(tab => tab.dirty && items.some(r => r.id === tab.r.id)).length,
+    begin(options) {
+      const scopes = newScopes(c, env)
+      return async (saved, report, {index, count, row}, signal) => {
+        if (row) scopes.data = structuredClone(row)
+        const open = tabs.find(tab => tab.r.id === saved.id && !tab.dirty)
+        const step = {
+          r: open?.r ?? saved,
+          group: c.id,
+          allowScripts: options.scripts,
+          runWithout: !options.scripts,
+          controller: {signal}
+        }
+        const run = {scopes, keep: options.keep, iteration: {index, count}}
+        try {
+          await perform(step, env, false, run)
+        } finally {
+          for (const {ok, skipped, name, error} of step.report ?? [])
+            if (ok === undefined && !skipped) report.logs.push(name)
+            else report.tests.push({name, ok, skipped, error})
+          report.nextRequest = run.nextRequest
+          if (step.result) {
+            const {status, reason, ms, size, url, pretty, text} = step.result
+            Object.assign(report, {status, reason, ms, size, url, body: (pretty ?? text).slice(0, 20000)})
+          }
+        }
+        report.skipped = !!step.omitted
+        report.ok = !(report.status >= 400) && !report.tests.some(test => test.ok === false)
+      }
+    }
+  })
 }
 async function send(demo = false) {
   const tab = active
@@ -621,8 +703,8 @@ $('#file').onchange = async e => {
         )
       : t(
           c.items.length === 1
-            ? 'Colección «{name}» con {n} solicitud. Los scripts quedan desactivados hasta que los revises. Vuelve a elegir los archivos adjuntos. Se omiten los ejemplos de respuesta.'
-            : 'Colección «{name}» con {n} solicitudes. Los scripts quedan desactivados hasta que los revises. Vuelve a elegir los archivos adjuntos. Se omiten los ejemplos de respuesta.',
+            ? 'Colección «{name}» con {n} solicitud. Los scripts quedan desactivados hasta que los revises. Vuelve a elegir los archivos adjuntos.'
+            : 'Colección «{name}» con {n} solicitudes. Los scripts quedan desactivados hasta que los revises. Vuelve a elegir los archivos adjuntos.',
           {name: c.name, n: c.items.length}
         ) + (warnings.length ? ' ' + t('También se omiten estos datos — {list}.', {list: warnings.join(', ')}) : '')
     const preview = spec
@@ -653,13 +735,20 @@ $('#file').onchange = async e => {
           side = 'Colecciones'
           $('#filter').value = ''
         }
+        let done = env ? t('Entorno importado') : t('Colección importada')
         if (!persist()) {
-          ;(env ? db.envs : db.collections).pop()
-          return false
+          // Los ejemplos pueden ocupar mucho. Sin ellos la colección quizá quepa.
+          const examples = c?.items.some(r => r.examples)
+          for (const r of c?.items ?? []) delete r.examples
+          if (!examples || !persist()) {
+            ;(env ? db.envs : db.collections).pop()
+            return false
+          }
+          done = t('Colección importada sin sus ejemplos de respuesta: no caben en este navegador.')
         }
-        if (c?.items.length) openTab(c.items[0], c.id)
+        if (c?.items.length) openTab(orderedItems(c)[0], c.id)
         else render()
-        setTimeout(() => notify(env ? t('Entorno importado') : t('Colección importada')), 0)
+        setTimeout(() => notify(done), 0)
       }
     )
   } catch (err) {
@@ -818,7 +907,7 @@ const selection = new URLSearchParams(location.hash.slice(1)).get('url')
 if (editorMode && /^https?:\/\//i.test(selection)) openTab(request(t('Desde VS Code'), 'GET', selection))
 else if (!savedData && !recovered.length) send(true)
 
-async function execute(tab, r, scopes, scripts, c, env, prepared) {
+async function execute(tab, r, scopes, scripts, c, env, prepared, run) {
   const result = tab.result
   const res = await fetch('/scripts', {
     method: 'POST',
@@ -828,7 +917,7 @@ async function execute(tab, r, scopes, scripts, c, env, prepared) {
       'X-CuyMan': $('meta[name=cuyman]').content
     },
     body: JSON.stringify({
-      ...scriptInput({r, scopes, scripts, result, prepared, timeout: db.timeout}),
+      ...scriptInput({r, scopes, scripts, result, prepared, timeout: db.timeout, iteration: run?.iteration}),
       ...wireOptions(tab)
     }),
     signal: tab.controller.signal
@@ -836,7 +925,7 @@ async function execute(tab, r, scopes, scripts, c, env, prepared) {
   const out = await res.json()
   let saveChanges = false
   applyScript(out, r, scopes, prepared, (scope, key, value) => {
-    if (tab.isolated) return
+    if (tab.isolated || run?.keep === false) return
     const target =
       scope === 'environment'
         ? db.envs.find(e => e.id === env.id)?.vars
@@ -857,5 +946,6 @@ async function execute(tab, r, scopes, scripts, c, env, prepared) {
     persist()
     paintUrl()
   }
+  if (run && out.nextRequest !== undefined) run.nextRequest = out.nextRequest
   return out.skipped
 }

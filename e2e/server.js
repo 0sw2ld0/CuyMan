@@ -10,6 +10,8 @@ process.env.HOME = home
 const {createServer} = await import('../server.js')
 
 const server = createServer({
+  // En lugar de abrir el navegador, visita la dirección como haría quien inicia sesión.
+  openUrl: url => fetch(url).catch(() => {}),
   agentHome: home,
   workflowOptions: {dir: join(home, '.cuyman'), notify: () => {}},
   extensions: {install: async () => ({state: 'unavailable'}), sync: async () => ({state: 'inactive'})}

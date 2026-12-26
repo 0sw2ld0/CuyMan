@@ -15,6 +15,7 @@ import {
   storable,
   updateQuery
 } from '../public/model.js'
+import {withAuth} from '../public/auth.js'
 
 const roundTrip = obj => JSON.parse(JSON.stringify(obj))
 const example = async name => JSON.parse(await readFile(new URL('../ejemplos/' + name, import.meta.url)))
@@ -112,7 +113,7 @@ test('importa scripts y form-data sin ejecutar ni acceder a rutas locales', () =
   assert.equal(warnings.length, 0)
   assert.equal(collection.items[0].events[0].code, 'throw 1')
   assert.equal(collection.items[0].imported, true)
-  assert.throws(() => prepare(collection.items[0]), /Selecciona un archivo/)
+  assert.throws(() => prepare(withAuth(collection.items[0], collection)), /Selecciona un archivo/)
   const item = exportCollection(collection).item[0]
   assert.deepEqual(item.event[0].script.exec, ['throw 1'])
   assert.equal(item.request.body.formdata[0].src, 'datos.png')

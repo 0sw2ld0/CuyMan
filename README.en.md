@@ -11,6 +11,8 @@ This is a short guide. The [Spanish README](README.md) is the full reference, wi
 ## What you can do
 
 - Send HTTP requests with params, headers, JSON, forms, GraphQL and files, and organize them in collections and environments.
+- Authorize with API key, OAuth 2.0, JWT, AWS Signature, Digest, Bearer or Basic, and inherit it from the folder or collection.
+- Run a whole collection from the app, with CSV or JSON data and a JUnit report.
 - Follow redirects, keep cookies between requests, open compressed responses and work with your company's proxy and certificates.
 - Import Postman collections, OpenAPI or Swagger contracts and cURL commands, and export to Postman v2.1.
 - Write Postman-compatible scripts with `pm.test`, `pm.expect` and `pm.sendRequest`.
@@ -82,14 +84,31 @@ The interface is available in English and Spanish. Open **Settings** in the bott
 
 The top bar switches between **Requests** and **Flows** and opens **Agents**, **Mock**, **VS Code**, **Import** and **Export**. On the right you pick the active environment, open **Manage environments** and switch between light and dark themes.
 
-- The sidebar has **Collections** and **History**. Collection options let you rename it, edit **Collection variables**, add a **New request**, **Export to Postman** or **Delete** it.
-- The editor has **Params**, **Headers**, **Body**, **Authorization**, **Scripts** and **Options**. The body can be **None**, JSON, **Text**, form-data, x-www-form-urlencoded or GraphQL. Authorization supports **Bearer Token** and **Basic Auth**. Variables like `{{baseUrl}}` resolve from local, environment, collection and global values, in that order.
+- The sidebar has **Collections** and **History**. Collection options let you rename it, set its **Authorization**, edit **Collection variables**, add a **New request** or **New folder**, **Run**, **Export to Postman** or **Delete** it. Drag requests and folders to reorder them, or use **Move up**, **Move down** and **Move to** in their options.
+- The editor has **Params**, **Headers**, **Body**, **Authorization**, **Scripts** and **Options**. The body can be **None**, JSON, **Text**, form-data, x-www-form-urlencoded or GraphQL. Variables like `{{baseUrl}}` resolve from local, iteration data, environment, collection and global values, in that order.
 - form-data accepts several files, up to 25 MiB per request. Files are only kept in the open tab, so pick them again after reopening a request.
 - **Scripts** runs JavaScript **Before sending** and **After the response**, in a QuickJS sandbox with Chai. Imported scripts stay off until you review them and turn on **Run scripts**. Results show in **Response → Tests**.
 - Shortcuts (⌘ on Mac, Ctrl elsewhere): ⌘ + Enter sends or cancels, ⌘ + S saves, ⌘ + K searches and ⌘ + O opens a new request.
 - **Settings** also sets the **Timeout in seconds**, from 1 to 120, and turns **Follow redirects** and **Store and send cookies during the session** on or off for every request. **Options** in a request overrides both.
 
 Unsaved changes to requests and flows are kept as local drafts and restored when you reopen the same client.
+
+## Authorization
+
+Set **Authorization** in a request, a folder or a collection. **Inherit**, the default for new requests, uses the nearest folder that has one and then the collection. When you give a collection its authorization, you can also apply it to the requests that had none.
+
+- **API Key** goes in a header or a URL parameter. **Digest Auth** answers the server's challenge, so each send makes two requests. **AWS Signature** signs with Signature v4. **JWT Bearer** signs a JSON payload with a secret (HS) or a PEM private key (RS, PS, ES, EdDSA).
+- **OAuth 2.0** requests the token when you send, reuses it while it's valid and renews it. For **Browser sign-in**, register the callback URL shown in the form with your provider, for example `http://127.0.0.1:4177/oauth/callback`, and click **Get token**. It uses PKCE. Tokens stay in the local server's memory and are lost when you close CuyMan.
+- What you type in secret fields lasts only for the session. To keep it, save it in a variable and use a reference like `{{token}}`.
+- Credentials are recomputed on each hop within the same server and never sent to another origin.
+
+OAuth 1.0, NTLM, Hawk, ASAP and Akamai EdgeGrid are not supported.
+
+## Run a collection
+
+Click **Run** in the options of a collection or folder. Choose the requests, the iterations and the delay. With **CSV or JSON data**, each row is an iteration and its columns become `{{variables}}`, up to 1000 rows. Imported scripts stay off until you check them. Each result opens to show its tests, console and response, and you can download a JUnit or JSON report. A status of 400 or higher counts as a failure even if its tests pass. The run uses the saved version of each request, the active environment and the session cookies.
+
+**Save as example** keeps a text response, up to 200 KB, with the saved request. Examples are imported from and exported to Postman.
 
 ## Redirects, cookies and network
 
@@ -171,6 +190,8 @@ cuyman discover ./src --base-url http://127.0.0.1:8080 > services.postman_collec
 cuyman serve --open
 ```
 
+To repeat a collection, use `--iterations N` or `--iteration-data file.csv`. `--folder` runs a single folder, `--delay-ms` waits between requests and `--junit report.xml` saves a report for your CI. OAuth 2.0 works with client credentials or password. Browser sign-in only works in the app.
+
 Add `-L` to follow redirects and `--no-cookies` to stop sharing cookies within a `run`. `--proxy URL|system`, `--cacert`, `--cert`, `--key` and `-k` also work with `flow`, `load` and `mcp`. The certificate passphrase is read from `CUYMAN_CERT_PASSPHRASE`.
 
 Exit codes: 0 success, 1 HTTP, network or test failure, 2 invalid configuration, 130 canceled.
@@ -183,7 +204,7 @@ Exit codes: 0 success, 1 HTTP, network or test failure, 2 invalid configuration,
 codex mcp add cuyman -- "$(command -v node)" "$PWD/cli.js" mcp --dir "$PWD/ejemplos" --allow-scripts
 ```
 
-It offers ten tools, such as `cuyman_request`, `cuyman_run`, `cuyman_run_flow`, `cuyman_context` and `cuyman_impact`. Scripts need `--allow-scripts`, saved flows need `--saved-flows` and Bash needs `--allow-bash`. Pass `redirects: true` to follow redirects. Start it with `--agent name --require-policy` to block requests until you grant access in **Agents → MCP permissions**.
+It offers ten tools, such as `cuyman_request`, `cuyman_run`, `cuyman_run_flow`, `cuyman_context` and `cuyman_impact`. Scripts need `--allow-scripts`, saved flows need `--saved-flows` and Bash needs `--allow-bash`. `cuyman_run` also accepts `folder`, `iterations` and `data`. Pass `redirects: true` to follow redirects. Start it with `--agent name --require-policy` to block requests until you grant access in **Agents → MCP permissions**.
 
 ## VS Code
 

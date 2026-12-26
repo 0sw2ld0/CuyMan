@@ -1,6 +1,7 @@
 import {runPlan} from './load-session.js'
 import {runFlowLoad, validateFlowLoad} from './flow-load.js'
 export {summarize} from './load-session.js'
+import {accessToken} from './authorization.js'
 import {send, validateHttp} from './http.js'
 import {checkTarget, loadPlan} from './public/load-plan.js'
 import {t} from './public/i18n.js'
@@ -8,14 +9,26 @@ import {t} from './public/i18n.js'
 export function validateLoad(payload, input) {
   checkTarget(payload)
   validateHttp(payload)
+  if (payload.auth?.type === 'digest') throw Error(t('La carga no admite Digest, que envía cada petición dos veces.'))
   if (!Number.isInteger(payload.timeout) || payload.timeout < 1 || payload.timeout > 120)
     throw Error(t('Solicitud inválida.'))
   if (Buffer.byteLength(JSON.stringify(payload)) > 256 * 1024) throw Error(t('La petición de carga supera 256 KiB.'))
   return loadPlan(input)
 }
 
+// El token de OAuth 2.0 se pide antes de medir, para no contarlo y para avisar pronto si falla.
+async function readyToken({auth, timeout}, signal) {
+  if (auth?.type !== 'oauth2') return
+  try {
+    await accessToken(auth, {send, signal, timeout})
+  } catch (error) {
+    throw Object.assign(error, {explained: true})
+  }
+}
+
 export async function runLoad(payload, input, options) {
   const plan = validateLoad(payload, input)
+  await readyToken(payload, options?.signal ?? new AbortController().signal)
   return runPlan(
     plan,
     async signal => {
@@ -62,9 +75,9 @@ export function loadEndpoint() {
     try {
       res.writeHead(200, {'Content-Type': 'application/x-ndjson; charset=utf-8'})
       write(await run(target, plan, {signal: controller.signal, onProgress: write, allowBash}))
-    } catch {
+    } catch (error) {
       controller.abort()
-      write({error: t('No se pudo terminar la prueba de carga.')})
+      write({error: error.explained ? error.message : t('No se pudo terminar la prueba de carga.')})
     } finally {
       current = undefined
       res.end()

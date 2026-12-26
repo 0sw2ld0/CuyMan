@@ -11,6 +11,8 @@ Cliente HTTP local de código abierto para probar APIs, encadenar servicios en f
 ## Qué puedes hacer con CuyMan
 
 - Enviar solicitudes HTTP con parámetros, cabeceras, JSON, formularios, GraphQL y archivos, y organizarlas en [colecciones y entornos](#solicitudes-y-colecciones).
+- [Autorizar](#autorización) con API key, OAuth 2.0, JWT, AWS Signature, Digest, Bearer o Basic, y heredar la autorización de la carpeta o la colección.
+- [Ejecutar una colección](#ejecutar-una-colección) entera desde la app, con datos de un CSV o JSON e informe JUnit.
 - Seguir [redirecciones y conservar cookies](#redirecciones-y-cookies) entre solicitudes, abrir respuestas comprimidas y trabajar con el [proxy y los certificados](#proxy-y-certificados) de tu empresa.
 - Importar [colecciones de Postman](#importar-y-exportar-en-formato-postman), [contratos OpenAPI o Swagger](#openapi-y-swagger) y [comandos cURL](#importar-curl), y exportar en formato Postman v2.1.
 - Escribir [scripts compatibles con Postman](#scripts) con `pm.test`, `pm.expect` y `pm.sendRequest`.
@@ -30,7 +32,7 @@ Cliente HTTP local de código abierto para probar APIs, encadenar servicios en f
 - [Ejecutar desde el código fuente](#ejecutar-desde-el-código-fuente)
 - [Primeros pasos](#primeros-pasos) · [Primera solicitud](#primera-solicitud) · [Primer flujo](#primer-flujo)
 - [Idioma](#idioma)
-- [Solicitudes y colecciones](#solicitudes-y-colecciones) · [Atajos de teclado](#atajos-de-teclado) · [Preferencias](#preferencias) · [Redirecciones y cookies](#redirecciones-y-cookies) · [Proxy y certificados](#proxy-y-certificados)
+- [Solicitudes y colecciones](#solicitudes-y-colecciones) · [Atajos de teclado](#atajos-de-teclado) · [Preferencias](#preferencias) · [Autorización](#autorización) · [Carpetas y ejemplos](#carpetas-y-ejemplos-de-respuesta) · [Ejecutar una colección](#ejecutar-una-colección) · [Redirecciones y cookies](#redirecciones-y-cookies) · [Proxy y certificados](#proxy-y-certificados)
 - [Importar y exportar en formato Postman](#importar-y-exportar-en-formato-postman)
 - [Importar cURL](#importar-curl)
 - [Subir archivos](#subir-archivos)
@@ -46,7 +48,7 @@ Cliente HTTP local de código abierto para probar APIs, encadenar servicios en f
   - [Por cada elemento](#ejecutar-un-servicio-por-cada-elemento-de-una-lista) · [Reintentos y fallidos](#reintentos-y-recuperación-de-fallidos)
   - [Depurar un flujo](#depurar-un-flujo) · [Ejecutar desde un paso](#ejecutar-desde-un-paso) · [Segundo plano en macOS](#segundo-plano-en-macos) · [Historial](#historial-y-datos-de-cada-paso)
 - [Agentes y servicios](#agentes-y-servicios) · [Mapa e impacto](#mapa-e-impacto) · [Desde código](#crear-una-colección-desde-código) · [Skills](#instalar-habilidades) · [Permisos MCP](#permisos-mcp)
-- [Terminal](#terminal) · [Redirecciones y red](#redirecciones-y-red-en-la-terminal) · [Ejecutar flujos desde la terminal](#ejecutar-flujos-desde-la-terminal)
+- [Terminal](#terminal) · [Repetir una colección](#repetir-una-colección-en-la-terminal) · [Redirecciones y red](#redirecciones-y-red-en-la-terminal) · [Ejecutar flujos desde la terminal](#ejecutar-flujos-desde-la-terminal)
 - [MCP para Codex y otros clientes](#mcp-para-codex-y-otros-clientes)
 - [Visual Studio Code para Mac](#visual-studio-code-para-mac)
 - [Datos y límites](#datos-y-límites)
@@ -153,11 +155,11 @@ La interfaz está en español y en inglés. Abre **Preferencias** en la barra in
 La barra superior cambia entre **Solicitudes** y **Flujos** y da acceso a **Agentes**, **Mock**, **VS Code**, **Importar** y **Exportar**. A la derecha eliges el entorno activo, abres **Gestionar entornos** y cambias entre el tema claro y el oscuro con el icono de luna o sol.
 
 - **Panel lateral.** **Colecciones** muestra las solicitudes guardadas por colección y carpeta. **Historial** reúne las solicitudes enviadas en la sesión y **Limpiar historial** lo vacía. Usa el buscador para filtrar, **+** para abrir una solicitud nueva y **Nueva colección** para crear otra. El icono de panel oculta o muestra esta columna.
-- **Opciones de colección.** Cambia el nombre, edita las **Variables de colección**, añade una **Nueva solicitud**, pulsa **Exportar a Postman** o **Eliminar**. Las opciones de una solicitud permiten **Duplicar** o **Eliminar solicitud**.
+- **Opciones de colección.** Cambia el nombre, elige su [autorización](#autorización), edita las **Variables de colección**, añade una **Nueva solicitud** o **Nueva carpeta**, pulsa **Ejecutar**, **Exportar a Postman** o **Eliminar**. Las opciones de una solicitud permiten **Duplicar**, **Subir**, **Bajar**, **Mover a** otra carpeta o **Eliminar solicitud**.
 - **Pestañas.** Cada solicitud abierta tiene su pestaña. Un punto indica cambios sin guardar.
-- **Editor.** Elige el método, escribe la URL y completa **Parámetros**, **Cabeceras**, **Cuerpo**, **Autorización**, **Scripts** y **Ajustes**. Las variables `{{nombre}}` de la URL se resaltan y se marcan aparte si no existen en el entorno, la colección ni las globales. El cuerpo admite **Ninguno**, JSON, **Texto**, form-data, x-www-form-urlencoded y GraphQL. **Formatear JSON** ordena el cuerpo. **Autorización** admite **Bearer Token** y **Basic Auth**.
+- **Editor.** Elige el método, escribe la URL y completa **Parámetros**, **Cabeceras**, **Cuerpo**, **Autorización**, **Scripts** y **Ajustes**. Las variables `{{nombre}}` de la URL se resaltan y se marcan aparte si no existen en el entorno, la colección ni las globales. El cuerpo admite **Ninguno**, JSON, **Texto**, form-data, x-www-form-urlencoded y GraphQL. **Formatear JSON** ordena el cuerpo. **Autorización** reúne los [tipos admitidos](#autorización).
 - **Barra de la solicitud.** **Pruebas** abre [Generar pruebas](#generar-pruebas) y la [prueba de carga](#pruebas-de-carga). **Comparar** abre el [comparador de entornos](#comparar-entornos). **Importar cURL** convierte un comando y **cURL** muestra el comando equivalente para copiarlo. **Guardar** pide el nombre y la colección, o crea una con **+ Nueva colección**.
-- **Respuesta.** Muestra el estado, el tiempo y el tamaño, con las pestañas **Cuerpo**, **Cabeceras** y, si se ejecutaron scripts, **Pruebas**. En JSON puedes elegir la vista formateada u **Original** y **Ajustar líneas**. Los botones permiten **Copiar respuesta**, **Descargar respuesta** y **Ampliar respuesta**. Arrastra la barra entre el editor y la respuesta para cambiar su tamaño.
+- **Respuesta.** Muestra el estado, el tiempo y el tamaño, con las pestañas **Cuerpo**, **Cabeceras** y, si se ejecutaron scripts, **Pruebas**. En JSON puedes elegir la vista formateada u **Original** y **Ajustar líneas**. Los botones permiten **Guardar como ejemplo**, **Copiar respuesta**, **Descargar respuesta** y **Ampliar respuesta**. Arrastra la barra entre el editor y la respuesta para cambiar su tamaño.
 
 Para crear o editar entornos pulsa **Gestionar entornos**. Puedes añadir un **Nuevo entorno**, cambiar sus variables o eliminarlo y pulsar **Guardar y activar**. El entorno activo tiene prioridad sobre las variables de la colección.
 
@@ -177,6 +179,42 @@ Los atajos del canvas de flujos están en [Ampliar y navegar por el canvas](#amp
 ### Preferencias
 
 Abre **Preferencias** en la barra inferior. Puedes elegir el [idioma](#idioma) y el **Tiempo de espera en segundos** de cada solicitud, de 1 a 120. El valor inicial es 30. **Seguir redirecciones** y **Guardar y enviar cookies durante la sesión** están activadas y valen para todas las solicitudes, salvo que una indique otra cosa en **Ajustes**. En la app de Mac también puedes activar **Buscar actualizaciones al abrir CuyMan**. **Buscar actualizaciones** consulta la última versión. Pulsa **Guardar** para aplicar los cambios.
+
+### Autorización
+
+Abre **Autorización** en la solicitud, en las opciones de una carpeta o en las de la colección. **Heredar** usa la de la carpeta más cercana que tenga una y, si no hay ninguna, la de la colección. Es el valor inicial de las solicitudes nuevas. **Sin autorización** no envía nada, aunque la colección tenga credenciales. Al dar autorización a una colección puedes aplicarla también a las solicitudes que no tenían.
+
+| Tipo | Qué hace |
+| --- | --- |
+| **API Key** | Envía una clave en la cabecera o en el parámetro de la URL que indiques |
+| **Bearer Token**, **Basic Auth** | Envía el token, o el usuario y la contraseña |
+| **Digest Auth** | Responde al reto del servidor con SHA-512/256, SHA-256 o MD5. Cada envío hace dos peticiones |
+| **OAuth 2.0** | Pide el token, lo reutiliza mientras vale y lo renueva |
+| **JWT Bearer** | Firma el contenido con un secreto (HS) o una clave privada PEM (RS, PS, ES y EdDSA) |
+| **AWS Signature** | Firma la solicitud con Signature v4 para la región y el servicio indicados |
+
+- **OAuth 2.0.** Con **Credenciales de cliente** o **Usuario y contraseña**, el token se pide solo al enviar. Con **Inicio de sesión en el navegador**, pulsa **Obtener token**, entra en la página del proveedor y vuelve a CuyMan. Se usa PKCE. Antes registra en tu proveedor la dirección de retorno que muestra el formulario, como `http://127.0.0.1:4177/oauth/callback`. En VS Code el puerto es 4178. **Más opciones** permite usar `localhost`, indicar una audience o enviar el Client ID en el cuerpo. **Olvidar token** borra el guardado.
+- **JWT.** El contenido admite variables, por ejemplo `{"sub": "ana", "iat": {{$timestamp}}}`. Una clave PEM guardada en una variable puede ir en una sola línea.
+- **Qué se guarda.** Lo que escribas en un campo secreto dura solo esta sesión. Para conservarlo usa una variable como `{{token}}`. Los tokens de OAuth 2.0 viven en la memoria del servidor local, no llegan a la interfaz y se pierden al cerrar CuyMan.
+- **Redirecciones.** Las credenciales se calculan de nuevo en cada salto del mismo servidor y no se envían a otro origen.
+
+No se admiten OAuth 1.0, NTLM, Hawk, ASAP ni Akamai EdgeGrid. Al importar una colección que los use, CuyMan lo avisa y deja la solicitud sin autorización.
+
+### Carpetas y ejemplos de respuesta
+
+Pulsa **Nueva carpeta** en las opciones de una colección o de otra carpeta. Arrastra solicitudes y carpetas para ordenarlas, o usa **Subir**, **Bajar** y **Mover a** en sus opciones. El orden del panel es el de la ejecución. Al pulsar **Guardar** también puedes elegir la carpeta. **Eliminar** borra la carpeta con lo que contiene.
+
+Con una respuesta de texto a la vista, **Guardar como ejemplo** la añade a la solicitud guardada, hasta 200 KB. **Ejemplos** los muestra en el panel de respuesta y permite eliminarlos. Se conservan al importar y exportar en formato Postman. Se guardan en texto plano y sin la cabecera `Set-Cookie`. Revisa que no tengan datos sensibles.
+
+### Ejecutar una colección
+
+Pulsa **Ejecutar** en las opciones de una colección o carpeta y elige las solicitudes, las iteraciones y la pausa entre envíos.
+
+- **Datos.** Con **Datos en CSV o JSON** cada fila es una iteración. Las columnas se usan como `{{variables}}` y tienen prioridad sobre el entorno y la colección. El CSV necesita una cabecera y puede separar con coma, punto y coma o tabulador. El JSON debe ser una lista de objetos. El máximo es de 1000 filas y 5 MiB.
+- **Scripts.** En una colección importada están desactivados hasta que los marques. Con **Conservar las variables que cambien**, el entorno y la colección guardan los cambios, como al enviar a mano. `pm.execution.setNextRequest` cambia el orden, y `pm.iterationData` y `pm.info.iteration` dan los datos de la vuelta.
+- **Resultado.** Cada fila se abre para ver sus pruebas, la consola y la respuesta. **Solo fallos** filtra la lista. Un estado 400 o superior cuenta como fallo aunque sus pruebas pasen. **Descargar JUnit** genera un XML para tu CI y **Descargar JSON**, el informe completo, que puede tener datos sensibles.
+
+Se ejecuta la versión guardada de cada solicitud, con el entorno activo y las cookies de la sesión. **Detener** o cerrar la ventana cancela lo pendiente.
 
 ### Redirecciones y cookies
 
@@ -213,7 +251,7 @@ La configuración se guarda en `~/.cuyman/network.json` y la comparten la app, e
 | [UUID y eco local](ejemplos/UUID.cuyman.flow.json) | Flujo HTTP de dos pasos para la app, la CLI y MCP |
 | [Entorno Local](ejemplos/Local.postman_environment.json) | `baseUrl` del servicio local de CuyMan |
 
-Los archivos de colección siguen el [esquema Postman v2.1](https://schema.postman.com/collection/json/v2.1.0/draft-07/collection.json). El importador y el exportador usan código propio, sin paquetes de Postman. Conservan carpetas con solicitudes aunque compartan nombre, eventos de scripts, descripciones de colección, carpeta y solicitud, identificadores de solicitud, variables, parámetros, cabeceras y referencias Basic y Bearer. La autorización heredada se aplica a cada solicitud importada. Conserva el original para los ejemplos de respuesta, carpetas vacías, cuerpos desactivados y tipos de autenticación o cuerpo no admitidos.
+Los archivos de colección siguen el [esquema Postman v2.1](https://schema.postman.com/collection/json/v2.1.0/draft-07/collection.json). El importador y el exportador usan código propio, sin paquetes de Postman. Conservan las carpetas y su orden aunque estén vacías o compartan nombre, eventos de scripts, descripciones de colección, carpeta y solicitud, identificadores de solicitud, variables, parámetros, cabeceras, ejemplos de respuesta y la [autorización](#autorización) de cada nivel, con sus credenciales como referencias. Conserva el original para los cuerpos desactivados y los tipos de autenticación o cuerpo no admitidos.
 
 En **Parámetros** puedes completar `:id` en `/usuarios/:id` con una clave `id` y un valor como `{{usuario}}`. El valor se codifica como un solo segmento. En **Cuerpo** puedes editar texto, JSON, form-data, x-www-form-urlencoded y GraphQL. Para GraphQL escribe la consulta, las variables como objeto JSON y, si corresponde, el nombre de la operación. El canvas admite la copia de solicitudes simples con texto o JSON y sin variables de ruta.
 
@@ -227,7 +265,7 @@ curl 'https://api.ejemplo.com/usuarios' \
   --json '{"nombre":"Ada"}'
 ```
 
-El importador interpreta un solo comando localmente, sin invocar la shell ni leer archivos. Admite métodos, cabeceras, autenticación básica y Bearer, datos de texto, JSON y formularios. Para `-F archivo=@foto.png` tendrás que elegir el archivo en **Solicitudes**. `-L` activa las redirecciones en los **Ajustes** de la solicitud. `-k` se omite: si el certificado falla, podrás permitir ese servidor. Revisa los avisos por opciones omitidas o no compatibles.
+El importador interpreta un solo comando localmente, sin invocar la shell ni leer archivos. Admite métodos, cabeceras, autenticación Basic, Bearer, Digest (`--digest`) y AWS (`--aws-sigv4`), datos de texto, JSON y formularios. Para `-F archivo=@foto.png` tendrás que elegir el archivo en **Solicitudes**. `-L` activa las redirecciones en los **Ajustes** de la solicitud. `-k` se omite: si el certificado falla, podrás permitir ese servidor. Revisa los avisos por opciones omitidas o no compatibles.
 
 En un paso HTTP del canvas pulsa **cURL** o pega el comando en el campo URL. **Aplicar al paso** sustituye método, URL, cabeceras y cuerpo. Usa variables como `{{token}}` para credenciales y configura su origen en el paso. Los formularios con archivos se importan desde **Solicitudes**.
 
@@ -273,7 +311,7 @@ cuyman run ejemplos/Compatibilidad.postman_collection.json -r "Omitir antes de e
 
 El primer comando hace tres envíos. El formulario salta directamente a la consulta GraphQL. El segundo marca la solicitud como omitida sin hacer ninguna llamada HTTP.
 
-- En una colección completa desde CLI o MCP, `pm.execution.setNextRequest("Nombre o ID")` elige el siguiente paso y `pm.execution.setNextRequest(null)` termina la ejecución. El último destino indicado prevalece. Usa un ID si hay nombres repetidos. La ejecución se detiene ante destinos ambiguos o inexistentes, más de 10 visitas por solicitud o más de 100 pasos adicionales.
+- Al [ejecutar una colección](#ejecutar-una-colección) en la app, la CLI o MCP, `pm.execution.setNextRequest("Nombre o ID")` elige el siguiente paso y `pm.execution.setNextRequest(null)` termina la ejecución. El último destino indicado prevalece. Usa un ID si hay nombres repetidos. La ejecución se detiene ante destinos ambiguos o inexistentes, más de 10 visitas por solicitud o más de 100 pasos adicionales en cada iteración.
 - En **Enviar** o al elegir una sola solicitud, los saltos se ignoran. En cualquier modo, `pm.execution.skipRequest()` en el script previo omite el envío y la fase posterior.
 - Antes de enviar puedes editar `pm.request.url.query`, `pm.request.url.variables`, `pm.request.body.urlencoded` y `pm.request.body.graphql`. Por ejemplo, `pm.request.url.query.upsert({key:"modo",value:"demo"})`.
 - Para generar datos de prueba se admiten `{{$guid}}`, `{{$randomUUID}}`, `{{$timestamp}}`, `{{$isoTimestamp}}`, `{{$randomInt}}` y `{{$randomBoolean}}`. Para reutilizar el mismo valor, guárdalo una vez con `pm.variables.set("traza", pm.variables.replaceIn("{{$guid}}"))`. Evita usarlos para contraseñas o claves.
@@ -382,10 +420,10 @@ También acepta el nombre o ID de un flujo guardado, `--port`, `-e entorno.json`
 
 ### Llavero de macOS
 
-En la app de Mac abre **Autorización**, elige **Bearer Token** o **Basic Auth** y pulsa **Llavero**. Indica un nombre, el origen permitido y el token o contraseña. En Basic escribe también el usuario en la solicitud. La bóveda acepta orígenes HTTPS y servidores HTTP locales. El esquema, el host y el puerto deben coincidir.
+En la app de Mac abre **Autorización** en la solicitud, elige un tipo y pulsa **Llavero**. Funciona con todos salvo OAuth 2.0 y las claves en la URL. Indica un nombre, el origen permitido y el token o contraseña. En Basic escribe también el usuario en la solicitud. La bóveda acepta orígenes HTTPS y servidores HTTP locales. El esquema, el host y el puerto deben coincidir.
 
 - **Guardar y usar** vincula el secreto a la solicitud. Para renovar el valor, usa el mismo nombre y origen y confirma el reemplazo. Para eliminarlo, pulsa **Eliminar** y confirma.
-- La colección conserva una referencia como `{{vault:token-qa}}`. El Llavero entrega el valor al servidor de la app con un permiso de un solo uso. Los scripts previos y el cURL generado no reciben la credencial. El servidor de destino sí la recibe. Revisa siempre la URL, las respuestas y los scripts de servicios ajenos.
+- La colección conserva una referencia como `{{vault:token-qa}}`, que también puedes escribir en la autorización de una carpeta o colección. El Llavero entrega el valor al servidor de la app con un permiso de un solo uso. Los scripts previos y el cURL generado no reciben la credencial. El servidor de destino sí la recibe. Revisa siempre la URL, las respuestas y los scripts de servicios ajenos.
 - Las referencias se resuelven al enviar solicitudes en la app de Mac, también desde el comparador. El navegador, VS Code, los flujos, la CLI y MCP no tienen acceso a esta bóveda. Una credencial escrita directamente en un campo diferente puede quedar en texto plano.
 
 ### Comparar entornos
@@ -398,7 +436,7 @@ Cada envío es real. Si la solicitud puede modificar datos o usa scripts activos
 
 Abre **Importar → OpenAPI / Swagger**, selecciona un archivo local JSON o YAML de hasta 5 MiB y revisa los servidores y las operaciones. Antes de importar puedes corregir la dirección de cada servidor. Para probarlo, descarga [este ejemplo YAML](ejemplos/Tienda.openapi.yaml). El ejemplo necesita el servidor simulado del apartado siguiente.
 
-CuyMan convierte Swagger 2.0 y OpenAPI 3.x en colecciones de hasta 1000 solicitudes. Incluye métodos compatibles, rutas, etiquetas, parámetros, cabeceras y ejemplos de cuerpos o formularios. Resuelve referencias internas y omite las remotas. La conversión es parcial. Revisa las variantes de esquema, la autorización, los campos opcionales y los archivos antes de enviar. Las variables `openapiBaseUrl` y siguientes almacenan los servidores de la colección.
+CuyMan convierte Swagger 2.0 y OpenAPI 3.x en colecciones de hasta 1000 solicitudes. Incluye métodos compatibles, rutas, etiquetas, parámetros, cabeceras y ejemplos de cuerpos o formularios. Resuelve referencias internas y omite las remotas. La conversión es parcial. Una API key, Digest u OAuth 2.0 se convierten en la autorización de cada solicitud, con las credenciales como variables por completar. Revisa las variantes de esquema, la autorización, los campos opcionales y los archivos antes de enviar. Las variables `openapiBaseUrl` y siguientes almacenan los servidores de la colección.
 
 ### Servidor simulado
 
@@ -720,9 +758,26 @@ cuyman run ejemplos/Pruebas.postman_collection.json \
 cuyman export GET '{{baseUrl}}/uuid' > mi-api.postman_collection.json
 ```
 
-`run` ejecuta la colección en orden. Selecciona una solicitud con `-r`. Usa `--scripts` para código revisado o `--skip-scripts` para omitirlo. En una petición individual puedes pasar archivos JavaScript con `--pre` y `--test`. Las variables de `--var clave=valor` prevalecen sobre el entorno. Los cambios de variables duran esa ejecución.
+`run` ejecuta la colección en orden. Selecciona una solicitud con `-r` o una carpeta con `--folder`. Usa `--scripts` para código revisado o `--skip-scripts` para omitirlo. En una petición individual puedes pasar archivos JavaScript con `--pre` y `--test`. Las variables de `--var clave=valor` prevalecen sobre el entorno. Los cambios de variables duran esa ejecución.
 
 `--json` produce un informe apto para automatización. Sin esa opción, redirige la salida de una petición individual para guardar los bytes de respuesta. Un estado HTTP de 400 o superior, una prueba fallida o un error de ejecución producen el código de salida 1. Los errores de argumentos o configuración devuelven 2 y la cancelación devuelve 130. Usa `--fail-fast` para detener la colección al primer fallo.
+
+### Repetir una colección en la terminal
+
+```sh
+cuyman run mi-api.postman_collection.json --folder Pedidos --iteration-data pedidos.csv --scripts --junit informe.xml
+cuyman run mi-api.postman_collection.json --iterations 5 --delay-ms 200 --skip-scripts
+```
+
+| Opción | Función |
+| --- | --- |
+| `--folder carpeta` | Ejecuta solo esa carpeta, por nombre o con su ruta, como `"Pedidos / Envíos"` |
+| `--iterations N` | Repite la colección, de 1 a 1000 veces |
+| `--iteration-data archivo` | Usa un CSV o JSON. Cada fila es una iteración y sus columnas son variables |
+| `--delay-ms N` | Espera entre solicitudes, hasta 60000 ms |
+| `--junit archivo.xml` | Guarda un informe JUnit para GitHub Actions, GitLab, Jenkins u otro CI |
+
+La CLI usa la [autorización](#autorización) de la colección. En OAuth 2.0 admite credenciales de cliente y contraseña. El inicio de sesión en el navegador solo funciona en la app. Las credenciales literales del archivo se omiten: usa variables y pásalas con `--var` o con el entorno.
 
 ### Redirecciones y red en la terminal
 
@@ -779,7 +834,7 @@ Para otros clientes usa el ejecutable `node` y los argumentos `["/ruta/CuyMan/cl
 | `cuyman_impact` | Recibe las mismas fuentes, un ID `source` del mapa y muestras de texto JSON `before` y `after` |
 | `cuyman_describe` | Muestra nombres, métodos y número de scripts |
 | `cuyman_request` | Envía una petición con cabeceras, variables y cuerpo o formulario |
-| `cuyman_run` | Ejecuta una solicitud por nombre o la colección en orden |
+| `cuyman_run` | Ejecuta una solicitud, una carpeta (`folder`) o la colección en orden, con `iterations` o una fila de `data` por vuelta |
 | `cuyman_export_postman` | Devuelve JSON v2.1 sin enviar la solicitud |
 | `cuyman_list_flows` | Lista los archivos compartidos y, con permiso, los flujos guardados |
 | `cuyman_describe_flow` | Muestra pasos, conexiones y variables pendientes sin ejecutar |
@@ -806,8 +861,8 @@ El [plugin](vscode/README.md) incluye su propio servidor en el puerto local 4178
 ## Datos y límites
 
 - El navegador guarda las colecciones, entornos, variables globales y preferencias en texto plano. El historial dura la sesión de la página y conserva hasta 60 solicitudes.
-- Las variables con `{{nombre}}` se resuelven por prioridad local, entorno activo, colección y globales. Las variables locales duran un envío individual o una ejecución de colección en CLI y MCP. Los scripts pueden leer y cambiar variables e incorporarlas a la solicitud. Ejecuta solo código de confianza.
-- Las contraseñas y tokens literales del panel **Autorización** se excluyen al guardar y exportar. Las cabeceras, los cuerpos, los scripts y las variables de entorno pueden contener secretos. Revisa los archivos antes de compartirlos. El cURL contiene valores resueltos y credenciales activas, y representa la configuración anterior a los scripts.
+- Las variables con `{{nombre}}` se resuelven por prioridad local, datos de la iteración, entorno activo, colección y globales. Las variables locales duran un envío individual o una ejecución de colección. Los scripts pueden leer y cambiar variables e incorporarlas a la solicitud. Ejecuta solo código de confianza.
+- Las contraseñas y tokens literales de **Autorización** se excluyen al guardar y exportar, también en carpetas y colecciones. Las cabeceras, los cuerpos, los scripts y las variables de entorno pueden contener secretos. Revisa los archivos antes de compartirlos. El cURL contiene valores resueltos y credenciales activas, y representa la configuración anterior a los scripts.
 - El servidor escucha en `127.0.0.1` y comprueba origen y token de sesión para el envío, los scripts y la instalación. Puede acceder a tu red local. Verifica el destino de las solicitudes importadas.
 - Se admiten GET, POST, PUT, PATCH, DELETE, HEAD y OPTIONS por HTTP o HTTPS. Las redirecciones se siguen en la app, hasta 10, y se pueden desactivar. Hay cancelación y un tiempo de espera ajustable de 1 a 120 segundos en **Preferencias**.
 - El límite de configuración o envío JSON es 2 MiB, el de respuesta es 8 MiB ya descomprimida y el de archivo de importación es 5 MiB, sujeto a la cuota del navegador. El visor formatea JSON de hasta 512 KiB. Para números de alta precisión revisa la vista original.
@@ -852,6 +907,10 @@ La interfaz escribe todo el HTML con la plantilla `` html`…` `` de [public/htm
 | --- | --- |
 | `server.js`, `http.js`, `demo.js` | Cliente HTTP y API de prueba |
 | `cookies.js`, `network.js`, `public/network.js` | Cookies, proxy y certificados, y sus diálogos |
+| `authorization.js`, `public/auth.js`, `public/auth-editor.js` | Firmas y tokens, tipos y herencia de la autorización, y su formulario |
+| `public/tree.js`, `public/app-tree.js` | Carpetas de una colección y panel lateral |
+| `public/run-steps.js`, `public/run-data.js`, `public/run-report.js` | Orden de una ejecución, datos CSV o JSON e informe JUnit |
+| `public/collection-runner.js` | Ventana para ejecutar una colección |
 | `cli.js`, `mcp.js`, `client.js`, `flow-client.js` | Terminal, servidor MCP y ejecución compartida |
 | `workflows.js` | Programador, historial y avisos |
 | `public/flows.js` | Vista de flujos: estado, borradores, guardar y ejecutar |

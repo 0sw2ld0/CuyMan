@@ -1,4 +1,5 @@
 import {agentSend} from './agent-access.js'
+import {answerDigest, authorize} from './authorization.js'
 import http from 'node:http'
 import {promisify} from 'node:util'
 import zlib from 'node:zlib'
@@ -71,10 +72,18 @@ async function decode(bytes, header, limit) {
 }
 
 export const maxRedirects = 10
-const credentials = name => sensitive.test(name) || name.toLowerCase() === 'proxy-authorization'
+const isCredential = name => sensitive.test(name) || name.toLowerCase() === 'proxy-authorization'
 
-// Siguiente petición de una redirección, o undefined si la respuesta es la definitiva.
-export function redirected({method, url, headers, body, ...rest}, {status, headers: received}) {
+// Mismo origen, o el paso de HTTP a HTTPS del mismo servidor. Fuera de él no se reenvían credenciales.
+function sameService(a, b) {
+  const [from, to] = [new URL(a), new URL(b)]
+  const upgrade = from.protocol === 'http:' && to.protocol === 'https:' && !from.port && !to.port
+  return from.origin === to.origin || (upgrade && from.hostname === to.hostname)
+}
+
+// Siguiente petición de una redirección, o undefined si la respuesta es la definitiva. `credentials` son
+// los nombres de cabecera que la solicitud usa como clave.
+export function redirected({method, url, headers, body, credentials = [], ...rest}, {status, headers: received}) {
   if (![301, 302, 303, 307, 308].includes(status)) return
   const location = received.find(([k]) => k.toLowerCase() === 'location')?.[1]
   const from = new URL(url)
@@ -91,28 +100,36 @@ export function redirected({method, url, headers, body, ...rest}, {status, heade
     body = ''
     headers = headers.filter(([k]) => !/^content-/i.test(k))
   }
-  const upgrade = from.protocol === 'http:' && to.protocol === 'https:' && !from.port && !to.port
-  if (from.origin !== to.origin && !(upgrade && from.hostname === to.hostname))
-    headers = headers.filter(([k]) => !credentials(k))
-  return {...rest, method, url: to.href, headers, body}
+  if (!sameService(from, to))
+    headers = headers.filter(([k]) => !isCredential(k) && !credentials.some(c => c.toLowerCase() === k.toLowerCase()))
+  return {...rest, credentials, method, url: to.href, headers, body}
 }
 
 // Punto de envío de la app, los flujos, la CLI y MCP. Por defecto hace una sola petición. Con
 // `redirects` sigue las respuestas 3xx, y con `jar` envía y guarda cookies. El plazo es para todos los saltos.
+// `auth` es una autorización que se calcula aquí. Se repite en cada salto del mismo servicio.
 export async function send(payload, signal, limit, {jar, discard} = {}) {
-  const {redirects, ...first} = payload
+  const {redirects, auth, ...first} = payload
   const {timeout} = payload
   const seconds = Number.isInteger(timeout) && timeout >= 1 && timeout <= 120 ? timeout : 30
   const deadline = AbortSignal.timeout(seconds * 1000)
   const start = performance.now()
   const hops = []
-  for (let request = first; ;) {
-    const {url} = request
-    // Cada salto pasa por la política de agentes, que decide si admite cookies guardadas.
-    const response = await agentSend(request, (p, open) =>
+  // Cada envío pasa por la política de agentes, que decide si admite cookies guardadas.
+  const deliver = request =>
+    agentSend(request, (p, open) =>
       sendHttp(p, {jar: open ? jar : undefined, signal, limit, discard, deadline, seconds})
     )
+  let access = auth
+  for (let request = first; ;) {
+    const {url} = request
+    let response = await deliver(access ? await authorize(request, access, {send, signal, timeout: seconds}) : request)
+    if (access?.type === 'digest' && response.status === 401 && response.headers) {
+      const answer = answerDigest(request, access, response.headers)
+      if (answer) response = await deliver(answer)
+    }
     const next = redirects && !discard ? redirected(request, response) : undefined
+    if (next && !sameService(url, next.url)) access = undefined
     if (!next) return hops.length ? {...response, ms: elapsed(start), url, redirects: hops} : response
     if (hops.length >= maxRedirects)
       throw new Error(t('La respuesta redirige más de {n} veces. Revisa si hay un bucle.', {n: maxRedirects}))

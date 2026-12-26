@@ -1,3 +1,4 @@
+import {withAuth} from './auth.js'
 import {activeScripts} from './runner.js'
 import {requirements, routes} from './flow-vars.js'
 import {t} from './i18n.js'
@@ -50,7 +51,7 @@ export function contextGraph(collections, flows) {
       const key = endpoint(r)
       if (!services.has(key)) services.set(key, [])
       services.get(key).push(id)
-      const values = [r.url, r.body, r.graphVars, r.operationName, r.auth?.user, r.auth?.secret]
+      const values = [r.url, r.body, r.graphVars, r.operationName, ...Object.values(withAuth(r, c).auth ?? {})]
       for (const p of [...r.headers, ...r.parts, ...(r.encoded ?? []), ...(r.pathVars ?? [])])
         if (p.enabled) values.push(p.key, p.value)
       for (const v of values)

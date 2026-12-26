@@ -11,6 +11,8 @@ import {join} from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {asJSON, attach, describe, runCollection, select, single} from './client.js'
 import {exportCollection, methods} from './public/model.js'
+import {readData} from './public/run-data.js'
+import {maxIterations} from './public/run-steps.js'
 import pkg from './package.json' with {type: 'json'}
 
 const defaultDir = fileURLToPath(new URL('./ejemplos', import.meta.url))
@@ -106,7 +108,9 @@ export async function startMcp(
           scripts,
           timeout: options.timeout,
           failFast: options.failFast,
-          redirects: options.redirects
+          redirects: options.redirects,
+          iterations: options.iterations,
+          rows: options.data && readData(options.data).rows
         },
         report => {
           const item = asJSON(report)
@@ -258,10 +262,18 @@ export async function startMcp(
     'cuyman_run',
     {
       description:
-        'Ejecuta una solicitud por nombre o una colección completa de Postman. Los scripts pueden omitir o repetir solicitudes. Revisa el destino y los efectos de cada método. Usa scripts=true solo para código de confianza y scripts=false para omitirlo.',
+        'Ejecuta una solicitud por nombre, una carpeta o una colección completa de Postman, una o varias veces. Los scripts pueden omitir o repetir solicitudes. Revisa el destino y los efectos de cada método. Usa scripts=true solo para código de confianza y scripts=false para omitirlo.',
       inputSchema: {
         collection: collectionName,
         request: z.string().min(1).optional(),
+        folder: z.string().min(1).optional().describe('Nombre o ruta «Grupo / Subgrupo» de una carpeta.'),
+        iterations: z.number().int().min(1).max(maxIterations).optional(),
+        data: z
+          .array(z.record(z.string(), z.union([z.string(), z.number(), z.boolean(), z.null()])))
+          .min(1)
+          .max(maxIterations)
+          .optional()
+          .describe('Una iteración por objeto. Sus claves se usan como {{variables}}.'),
         scripts: z.boolean().optional(),
         failFast: z.boolean().optional(),
         redirects,
@@ -273,7 +285,9 @@ export async function startMcp(
     async (options, {signal}) => {
       if (options.scripts && !allowScripts)
         throw new Error('El servidor debe iniciarse con --allow-scripts para ejecutar scripts.')
-      const {collection, warnings} = select(await loadFile(dir, options.collection), options.request)
+      if (options.request && options.folder) throw new Error('Elige request o folder.')
+      if (options.iterations && options.data) throw new Error('Con data cada objeto es una iteración.')
+      const {collection, warnings} = select(await loadFile(dir, options.collection), options.request, options.folder)
       if (warnings.length)
         throw new Error('Revisa los elementos incompatibles antes de ejecutar: ' + warnings.join(', '))
       if (options.scripts === undefined && collection.items.some(r => activeScripts(r, collection).length))

@@ -1,11 +1,14 @@
 #!/usr/bin/env node
 import {parseArgs, stripVTControlCharacters} from 'node:util'
 import {basename, resolve} from 'node:path'
-import {readFile, stat} from 'node:fs/promises'
+import {readFile, stat, writeFile} from 'node:fs/promises'
 import {startServer} from './server.js'
 import {exportCollection} from './public/model.js'
 import {single, select, describe, runCollection, asJSON, attach} from './client.js'
 import {networkFlags, useFlags} from './network.js'
+import {readData} from './public/run-data.js'
+import {junit} from './public/run-report.js'
+import {checkPlan} from './public/run-steps.js'
 
 import {describeFlow, flowPort, flowSuffix, getFlow, listFlows, prepareFlow, runFlow} from './flow-client.js'
 
@@ -13,7 +16,8 @@ const usage = `CuyMan · Cliente HTTP, flujos y colecciones Postman
 
   cuyman [request] [MÉTODO] URL [opciones]
   cuyman list colección.json
-  cuyman run colección.json [-r nombre] [-e entorno.json] [--scripts]
+  cuyman run colección.json [-r nombre | --folder carpeta] [-e entorno.json] [--scripts]
+             [--iterations 3 | --iteration-data datos.csv] [--delay-ms 0] [--junit informe.xml]
   cuyman flow list [--dir directorio] [--port 4177] [--json]
   cuyman flow describe ID|NOMBRE|archivo.cuyman.flow.json
   cuyman flow run ID|NOMBRE|archivo.cuyman.flow.json [--var K=V] [--json]
@@ -34,7 +38,12 @@ const usage = `CuyMan · Cliente HTTP, flujos y colecciones Postman
   -F, --form K=V           Campo multipart, usa K=@ruta para archivos
   -e, --env ARCHIVO        Entorno de Postman
       --var K=V            Variable, tiene prioridad sobre el entorno
-  -r, --request NOMBRE     Ejecutar solo esta solicitud o ruta de carpeta
+  -r, --request NOMBRE     Ejecutar solo esta solicitud, por nombre o con su ruta
+      --folder CARPETA     Ejecutar solo esta carpeta, por nombre o con su ruta
+      --iterations N       Repetir la colección, de 1 a 1000 veces
+      --iteration-data F   CSV o JSON: cada fila es una iteración y sus columnas, variables
+      --delay-ms N         Pausa entre solicitudes de la colección
+      --junit ARCHIVO      Guardar el resultado como informe JUnit para CI
       --pre ARCHIVO.js     Script previo de una solicitud individual
       --test ARCHIVO.js    Script posterior de una solicitud individual
       --scripts            Ejecutar scripts de confianza (pueden repetir solicitudes)
@@ -70,6 +79,11 @@ const options = {
   env: {...str, short: 'e'},
   var: many,
   request: {...str, short: 'r'},
+  folder: str,
+  iterations: str,
+  'iteration-data': str,
+  'delay-ms': str,
+  junit: str,
   pre: str,
   test: str,
   scripts: bool,
@@ -94,6 +108,7 @@ const options = {
   'saved-flows': bool,
   outputs: bool
 }
+const runFlags = ['folder', 'iterations', 'iteration-data', 'delay-ms', 'junit']
 // eslint-disable-next-line no-control-regex -- Sustituye a propósito los caracteres de control de la terminal.
 const clean = value => stripVTControlCharacters(String(value)).replace(/[\x00-\x1f\x7f]/g, ' ')
 const json = value => console.log(JSON.stringify(value, null, 2))
@@ -131,6 +146,7 @@ function printReport(report, v) {
     console.error(
       clean(
         [
+          report.iteration && '[' + report.iteration + ']',
           report.skipped && report.ok ? '– Omitida' : report.ok ? '✓' : '✕',
           report.method,
           report.name,
@@ -315,6 +331,8 @@ async function main() {
     return startServer(v.port === undefined ? undefined : Number(v.port), v.open)
   }
   if (v.port || v.open) throw new Error('Usa --port y --open con cuyman serve.')
+  if (command !== 'run' && runFlags.some(name => v[name] !== undefined))
+    throw new Error('--' + runFlags.join(', --') + ' son para cuyman run.')
   if (v.scripts && v['skip-scripts']) throw new Error('Elige --scripts o --skip-scripts.')
   const exporting = command === 'export'
   v.collection = command === 'run' || command === 'list'
@@ -336,7 +354,8 @@ async function main() {
       for (const row of list.items) console.log(clean(row.method + '  ' + row.name + '  (' + row.scripts + ' scripts)'))
       return
     }
-    const {collection, warnings} = select(doc, v.request)
+    if (v.request && v.folder) throw new Error('Elige -r o --folder.')
+    const {collection, warnings} = select(doc, v.request, v.folder)
     c = collection
     for (const warning of warnings) console.error('Se omite ' + clean(warning))
     if (c.items.length > 1 && (v.form.length || v.header.length))
@@ -362,6 +381,10 @@ async function main() {
   }
   if (v.form.length) await setForm(c.items[0], v.form, exporting)
   if (exporting) return json(exportCollection(c))
+  if (v.iterations && v['iteration-data']) throw new Error('Con --iteration-data cada fila es una iteración.')
+  const {rows} = v['iteration-data'] ? readData(await readFile(v['iteration-data'], 'utf8')) : {}
+  const repeat = {rows, iterations: rows?.length ?? Number(v.iterations ?? 1), delay: Number(v['delay-ms'] ?? 0)}
+  checkPlan(repeat)
   const env = v.env ? await load(v.env) : undefined
   const vars = Object.fromEntries(v.var.map(s => split(s, '=')))
   const scripts = v['skip-scripts'] ? false : v.collection ? v.scripts : true
@@ -380,13 +403,15 @@ async function main() {
         signal: controller.signal,
         failFast: v['fail-fast'],
         redirects: v.location,
-        cookies: !v['no-cookies']
+        cookies: !v['no-cookies'],
+        ...repeat
       },
       report => {
-        if (v.json) reports.push(asJSON(report))
-        else printReport(report, v)
+        if (v.json || v.junit) reports.push(asJSON(report))
+        if (!v.json) printReport(report, v)
       }
     )
+    if (v.junit) await writeFile(v.junit, junit(c.name, reports))
     if (v.json) json(v.collection ? {ok, results: reports} : reports[0])
     process.exitCode = ok ? 0 : 1
   } finally {

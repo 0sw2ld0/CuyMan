@@ -14,6 +14,7 @@ import {
   maxRetryDelay,
   setRoute
 } from './flow-vars.js'
+import {withAuth} from './auth.js'
 import {methods} from './model.js'
 import {createsCycle} from './flow-view.js'
 import {html, joinHtml} from './html.js'
@@ -580,7 +581,7 @@ export function flowInspector(ctx) {
             throw new Error(t('Para copiar al canvas usa una URL sin variables de ruta y un cuerpo de texto o JSON.'))
           }
           if (
-            r.auth.type !== 'none' ||
+            withAuth(r, c).auth.type !== 'none' ||
             r.events?.length ||
             c.events?.length ||
             (r.folders?.length && Object.values(c.folderEvents ?? {}).some(v => v.length))
