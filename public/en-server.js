@@ -337,5 +337,6 @@ export const en = {
   'Ya puedes cerrar esta pestaña y volver a CuyMan.': 'You can close this tab and go back to CuyMan.',
   'No se pudo iniciar sesión': "Couldn't sign in",
   'La carga no admite Digest, que envía cada petición dos veces.':
-    "Load tests don't support Digest, which sends every request twice."
+    "Load tests don't support Digest, which sends every request twice.",
+  'Esta respuesta no tiene vista previa.': 'This response has no preview.'
 }

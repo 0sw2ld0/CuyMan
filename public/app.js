@@ -15,7 +15,6 @@ import {
   request,
   initial,
   methods,
-  dynamicNames,
   prepare,
   sendDefaults,
   sendOptions,
@@ -24,12 +23,16 @@ import {
   importCollection,
   importEnv
 } from './model.js'
+import {variableSuggestions} from './autocomplete.js'
+import {dynamicNames, dynamicValue} from './dynamic.js'
+import {graphqlExplorer} from './graphql-explorer.js'
 import {encodeRequest} from './transport.js'
 import {orderedItems} from './tree.js'
 import {icon} from './icons.js'
 import {requestEditor} from './app-editor.js'
 import {responsePanel} from './app-response.js'
 import {requestLibrary} from './app-library.js'
+import {responseKind} from './response-view.js'
 import {appUpdates} from './app-updates.js'
 import {appActions} from './app-actions.js'
 import {html, joinHtml} from './html.js'
@@ -109,6 +112,9 @@ const ctx = {
   },
   get examplesDialog() {
     return examplesDialog
+  },
+  get exploreSchema() {
+    return exploreSchema
   },
   get exporter() {
     return exporter
@@ -209,11 +215,17 @@ const ctx = {
   get runCollection() {
     return runCollection
   },
-  get responseMode() {
-    return responseMode
+  get embedded() {
+    return editorMode
   },
-  set responseMode(value) {
-    responseMode = value
+  get openSearch() {
+    return openSearch
+  },
+  get closeSearch() {
+    return closeSearch
+  },
+  get showMatch() {
+    return showMatch
   },
   get responseView() {
     return responseView
@@ -271,7 +283,7 @@ const ctx = {
   }
 }
 const {renderFields, renderInputs, grid} = requestEditor(ctx)
-const {renderResponse} = responsePanel(ctx)
+const {renderResponse, openSearch, closeSearch, showMatch} = responsePanel(ctx)
 const {editEnv, save, saveExample, examplesDialog, savedItem, exporter, groupDialog, detach} = requestLibrary(ctx)
 const {renderTree, itemMenu, folderMenu, newFolder, groupAuth, inheritedText} = collectionTree(ctx)
 const {vscodeDialog, checkUpdates, loadUpdatePreference, extensionRequest, extensionMessage} = appUpdates(ctx)
@@ -303,6 +315,7 @@ window.addEventListener('cuyman-updates', () => {
   if (!modal.open) actions.settings()
   checkUpdates()
 })
+const editorMode = new URLSearchParams(location.search).has('editor')
 const history = []
 const folded = new Set(db.collections.slice(1).map(c => c.id))
 let active,
@@ -311,7 +324,6 @@ let active,
   wrap = true
 let field = 'Parámetros'
 let responseView = 'Cuerpo'
-let responseMode = 'Formato'
 
 function notify(message) {
   if (modal.open && $('.dialogError')) {
@@ -451,7 +463,7 @@ function render() {
     <button data-act="testing" title="${t('Generar pruebas y medir carga')}" aria-label="${t('Pruebas')}">${icon('sliders')}<span>${t('Pruebas')}</span></button>
     <button data-act="compare" title="${t('Comparar entornos')}" aria-label="${t('Comparar entornos')}">${icon('layers')}<span>${t('Comparar')}</span></button>
     <button data-act="pasteCurl" title="${t('Importar cURL')}">${icon('download')}<span>${t('Importar cURL')}</span></button>
-    <button data-act="code" title="${t('Generar cURL')}">${icon('code')}<span>cURL</span></button>
+    <button data-act="code" title="${t('Generar código')}">${icon('code')}<span>${t('Código')}</span></button>
     <button class="outline" data-act="save" title="${t('Guardar solicitud')}">${icon('save')}${t('Guardar')}</button>`
   $('#method').value = r.method
   $('#method').className = r.method
@@ -466,6 +478,23 @@ function render() {
 const scopeVars = c => [...(db.globals ?? []), ...(c?.vars ?? []), ...(environment()?.vars ?? [])]
 function variables() {
   return {vars: scopeVars(collection(active.group))}
+}
+// Variables que se pueden usar en un campo, de mayor a menor prioridad y sin repetir.
+function suggestedVariables(field) {
+  const host = field.closest('#groupAuth')
+  if (!host && !field.closest('#editor')) return
+  const c = host ? host.collection : collection(active.group)
+  const scopes = [
+    [environment()?.vars, environment()?.name],
+    [c?.vars, t('Colección')],
+    [db.globals, t('Globales')]
+  ]
+  const rows = new Map()
+  for (const [vars, scope] of scopes)
+    for (const {key, value, type, enabled} of vars ?? [])
+      if (enabled && key && !rows.has(key))
+        rows.set(key, {key, value, scope, secret: type === 'secret' || sensitive.test(key)})
+  return [...rows.values(), ...dynamicNames.map(key => ({key, value: dynamicValue(key), scope: t('Dinámica')}))]
 }
 function paintUrl() {
   const input = $('#url')
@@ -505,8 +534,8 @@ function readBytes(result, bytes) {
       pretty = JSON.stringify(JSON.parse(text), null, 2)
     } catch {}
   }
-  const mime = result.headers.find(([k]) => k.toLowerCase() === 'content-type')?.[1] || ''
-  return {...result, bytes, text, isText, pretty, json: !!pretty || /json/i.test(mime)}
+  const type = result.headers.find(([k]) => k.toLowerCase() === 'content-type')?.[1] || ''
+  return {...result, bytes, text, isText, pretty, json: !!pretty || /json/i.test(type), ...responseKind(type, bytes)}
 }
 function unpack({data, ...result}) {
   return readBytes(
@@ -566,6 +595,41 @@ function wireOptions(tab) {
   const {redirects, cookies} = sendOptions(tab.r, sendDefaults(db))
   return {redirects, cookies: cookies && tab.isolated ? 'copy' : cookies}
 }
+async function deliver(payload, options, signal, onStart) {
+  await authorize(payload)
+  const wire = await encodeRequest({...payload, ...options})
+  onStart?.()
+  const response = await fetch('/send', {
+    method: 'POST',
+    headers: {...wire.headers, 'X-CuyMan-Language': language(), 'X-CuyMan': $('meta[name=cuyman]').content},
+    body: wire.body,
+    signal
+  })
+  const result = await response.json()
+  if (!response.ok) throw Object.assign(new Error(result.error), {certificate: result.certificate})
+  return {url: payload.url, ...unpack(result)}
+}
+// Consulta el esquema con la dirección y las credenciales de la solicitud, sin ejecutar sus scripts.
+function exploreSchema() {
+  const tab = active
+  const c = collection(tab.group)
+  const source = body => ({...tab.r, format: 'graphql', body, graphVars: '', operationName: 'IntrospectionQuery'})
+  const ready = body => prepare(withAuth(source(body), c), variables(), db.timeout)
+  graphqlExplorer({
+    dialog,
+    url: ready('{__typename}').url,
+    send: query => deliver(ready(query), wireOptions(tab)),
+    current: !!tab.r.body.trim(),
+    scripts: !tab.runWithout && activeScripts(tab.r, c).some(e => e.listen === 'prerequest'),
+    apply({query, variables, operationName}) {
+      Object.assign(tab.r, {body: query, graphVars: variables, operationName})
+      if (tab !== active) return
+      changed()
+      renderFields()
+      renderInputs()
+    }
+  })
+}
 // `run` lleva lo que comparten los pasos de una ejecución de colección: variables e iteración.
 async function perform(tab, env, demo, run) {
   const r = structuredClone(tab.r)
@@ -585,22 +649,12 @@ async function perform(tab, env, demo, run) {
   }
   const payload = prepare(withAuth(r, c), {vars: Object.values(scopes).flat()}, db.timeout)
   if (demo && payload.url !== location.origin + '/api/usuarios?pagina=1&limite=3') return
-  await authorize(payload)
-  const wire = await encodeRequest({...payload, ...wireOptions(tab)})
-  if (!demo && !tab.isolated && !run) {
+  tab.result = await deliver(payload, wireOptions(tab), tab.controller.signal, () => {
+    if (demo || tab.isolated || run) return
     history.unshift({...storable(withAuth(tab.r, c)), id: uid()})
     history.splice(60)
     renderTree()
-  }
-  const response = await fetch('/send', {
-    method: 'POST',
-    headers: {...wire.headers, 'X-CuyMan-Language': language(), 'X-CuyMan': $('meta[name=cuyman]').content},
-    body: wire.body,
-    signal: tab.controller.signal
   })
-  const result = await response.json()
-  if (!response.ok) throw Object.assign(new Error(result.error), {certificate: result.certificate})
-  tab.result = unpack(result)
   if (after.length) await execute(tab, r, scopes, after, c, env, payload, run)
 }
 
@@ -802,6 +856,7 @@ document.addEventListener('click', event => {
     notify(e.message)
   }
 })
+variableSuggestions(suggestedVariables)
 $('#filter').oninput = renderTree
 $('#address').onsubmit = event => {
   event.preventDefault()
@@ -836,6 +891,8 @@ document.addEventListener('keydown', e => {
   if (e.key === 'Escape' && $('main').classList.contains('expanded')) actions.expand()
   if (!(e.metaKey || e.ctrlKey)) return
   const k = e.key.toLowerCase()
+  // Sin una respuesta de texto a la vista, ⌘F queda para el navegador.
+  if (k === 'f' && !e.shiftKey && !e.altKey && openSearch()) e.preventDefault()
   if (!['enter', 's', 'o', 'k'].includes(k)) return
   e.preventDefault()
   if (k === 'enter') send()
@@ -880,13 +937,12 @@ window.cuymanRestartWarning = () => {
   const warnings = [flows.restartWarning()]
   if (tabs.some(tab => tab.controller)) warnings.push(t('Se interrumpirán las solicitudes en curso.'))
   if (tabs.some(tab => tab.dirty && tab.draftFailed)) warnings.push(t('Hay solicitudes sin guardar.'))
-  if (tabs.some(tab => tab.r.parts?.some(p => p.files?.length)))
+  if (tabs.some(tab => tab.r.file?.files.length || tab.r.parts?.some(p => p.files?.length)))
     warnings.push(t('Tendrás que volver a seleccionar los archivos.'))
   if (modal.open && !$('#updateResult'))
     warnings.push(t('Se cerrará el diálogo abierto y se perderán sus cambios pendientes.'))
   return warnings.filter(Boolean).join(' ')
 }
-const editorMode = new URLSearchParams(location.search).has('editor')
 if (editorMode) $('[data-act=vscode]').hidden = true
 else if (nativeUpdates) {
   extensionRequest('/vscode-status')

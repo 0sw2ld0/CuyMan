@@ -79,7 +79,8 @@ export function flowSteps(ctx) {
       initial,
       flow: true,
       accept(r) {
-        if (r.parts.length) throw new Error(t('Importa los formularios en Solicitudes para elegir los archivos.'))
+        if (r.parts.length || r.file)
+          throw new Error(t('Importa los formularios en Solicitudes para elegir los archivos.'))
         if (r.auth.type === 'bearer' && /^{{[^{}]+}}$/.test(r.auth.secret)) {
           r.headers.push({key: 'Authorization', value: 'Bearer ' + r.auth.secret})
           r.auth.type = 'none'

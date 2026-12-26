@@ -20,18 +20,23 @@ export function multipart(parts) {
   return new Response(form)
 }
 
-export async function encodeRequest(payload) {
-  const {parts, ...config} = payload
-  if (!parts) return {headers: {'Content-Type': 'application/json'}, body: JSON.stringify(config)}
-  const response = multipart(parts)
-  const metadata = new TextEncoder().encode(
-    JSON.stringify({
-      ...config,
-      headers: [...config.headers, ['Content-Type', response.headers.get('content-type')]]
-    })
-  )
+const prefixed = (config, body) => {
+  const metadata = new TextEncoder().encode(JSON.stringify(config))
   return {
     headers: {'Content-Type': 'application/octet-stream', 'X-CuyMan-Metadata': String(metadata.length)},
-    body: new Blob([metadata, await response.blob()])
+    body: new Blob([metadata, body])
   }
+}
+export async function encodeRequest(payload) {
+  const {parts, file, ...config} = payload
+  if (file?.size) {
+    if (file.size > 25 * MiB) throw new Error(t('El archivo supera 25 MiB.'))
+    return prefixed(config, file)
+  }
+  if (!parts) return {headers: {'Content-Type': 'application/json'}, body: JSON.stringify(config)}
+  const response = multipart(parts)
+  return prefixed(
+    {...config, headers: [...config.headers, ['Content-Type', response.headers.get('content-type')]]},
+    await response.blob()
+  )
 }

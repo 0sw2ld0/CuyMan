@@ -56,8 +56,8 @@ export function loadPlan(input = {}) {
 }
 
 export function checkTarget(payload) {
-  if (payload.vault || payload.parts)
-    throw Error(t('La carga no admite multipart ni permisos de un solo uso del Llavero.'))
+  if (payload.vault || payload.parts || payload.file)
+    throw Error(t('La carga no admite archivos, multipart ni permisos de un solo uso del Llavero.'))
   const url = new URL(payload.url)
   if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password)
     throw Error(t('Revisa la URL HTTP o HTTPS.'))

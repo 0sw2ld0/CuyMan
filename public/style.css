@@ -1474,6 +1474,7 @@ details summary {
 .graphEditor {
   display: grid;
   gap: 12px;
+  margin-top: 12px;
 }
 .graphEditor label {
   display: grid;
@@ -1720,5 +1721,312 @@ details summary {
   }
   .runRow summary > :nth-child(n + 5) {
     display: none;
+  }
+}
+
+/* Sugerencias de variables */
+#variableList {
+  position: fixed;
+  z-index: 50;
+  width: min(430px, calc(100vw - 16px));
+  max-height: 246px;
+  overflow: auto;
+  padding: 5px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  box-shadow: 0 10px 34px var(--shadow-strong);
+  font-size: 13px;
+}
+#variableList[hidden] {
+  display: none;
+}
+#variableList [role='option'] {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 10px;
+  padding: 6px 9px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+#variableList [aria-selected='true'] {
+  background: var(--tint);
+}
+#variableList :is(strong, span) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 12px/1.6 var(--mono);
+}
+#variableList strong {
+  color: var(--accent-ink);
+}
+#variableList span {
+  color: var(--mid);
+}
+#variableList small {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+/* Búsqueda y vista previa de la respuesta */
+#responseSearch {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  margin: 8px var(--pad) 0;
+  padding: 0 4px 0 11px;
+  height: 36px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--muted);
+}
+#responseSearch:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--tint);
+}
+#responseSearch input {
+  flex: 1;
+  min-width: 0;
+  color: var(--ink);
+  font-size: 13px;
+}
+#responseSearch input::-webkit-search-cancel-button {
+  display: none;
+}
+#responseSearch [role='status'] {
+  font-size: 12px;
+  color: var(--mid);
+  white-space: nowrap;
+}
+#responseSearch .square {
+  width: 27px;
+  height: 27px;
+}
+#result mark {
+  padding: 0;
+  border-radius: 2px;
+  color: inherit;
+  background: color-mix(in srgb, var(--gold) 28%, transparent);
+}
+#result mark.current {
+  color: var(--on-accent);
+  background: var(--accent);
+}
+#result:has(.preview) {
+  display: flex;
+  padding-top: 0;
+}
+.preview {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  font-family: inherit;
+}
+.preview .notice {
+  font:
+    13px/1.5 -apple-system,
+    BlinkMacSystemFont,
+    'Segoe UI',
+    Arial,
+    sans-serif;
+}
+.preview iframe {
+  flex: 1;
+  width: 100%;
+  min-height: 160px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fff;
+}
+.preview.pdf iframe {
+  margin-top: 14px;
+}
+/* La imagen entera cabe en el panel; al ampliarlo crece hasta su tamaño real. */
+.preview.image {
+  min-height: 0;
+}
+.preview figure {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding-top: 14px;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  place-items: center;
+  gap: 8px;
+}
+.preview img {
+  max-width: 100%;
+  max-height: 100%;
+  border-radius: 4px;
+  /* Cuadrícula para distinguir las zonas transparentes. */
+  background: repeating-conic-gradient(#e4e0dd 0 25%, #fff 0 50%) 0 0 / 16px 16px;
+}
+.preview figcaption {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+#binary {
+  margin-top: 12px;
+}
+
+/* Código de la solicitud */
+#preview {
+  white-space: pre;
+  min-height: 300px;
+}
+
+/* Esquema de GraphQL */
+dialog:has(#graphExplorer) {
+  width: min(980px, 95vw);
+}
+#graphExplorer {
+  display: grid;
+  grid-template-columns: minmax(230px, 0.8fr) minmax(0, 1.4fr);
+  gap: 20px;
+  height: min(560px, 64dvh);
+  font-size: 13px;
+}
+#graphExplorer > :only-child {
+  grid-column: 1 / -1;
+  margin: auto;
+}
+.graphOperations {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  gap: 8px;
+}
+.graphSearch {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.graphSearch input {
+  flex: 1;
+  min-width: 0;
+}
+#graphList,
+#graphDetail {
+  overflow: auto;
+  min-height: 0;
+}
+#graphDetail {
+  display: grid;
+  align-content: start;
+  grid-auto-rows: max-content;
+  gap: 10px;
+  padding-left: 20px;
+  border-left: 1px solid var(--line);
+}
+#graphExplorer h3 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+#graphList h3 {
+  position: sticky;
+  top: 0;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 7px 8px;
+  background: var(--bg);
+  font-size: 12px;
+  color: var(--mid);
+}
+#graphList button {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 10px;
+  width: 100%;
+  padding: 7px 8px;
+  border-radius: 6px;
+  text-align: left;
+}
+#graphList button:hover {
+  background: var(--hover);
+}
+#graphList button.selected {
+  background: var(--tint);
+  color: var(--accent-ink);
+}
+#graphList button span,
+#graphExplorer .toolCheck span,
+#graphExplorer summary span {
+  font: 12px/1.6 var(--mono);
+  overflow-wrap: anywhere;
+}
+#graphExplorer small {
+  padding: 0;
+  background: none;
+  color: var(--muted);
+  font: 11px/1.6 var(--mono);
+  overflow-wrap: anywhere;
+}
+#graphExplorer small.danger {
+  color: var(--red);
+}
+#graphExplorer .toolCheck,
+#graphExplorer summary {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 3px 4px;
+  font-weight: 400;
+  cursor: pointer;
+}
+#graphExplorer .toolCheck input {
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  flex: none;
+  align-self: center;
+  accent-color: var(--accent);
+}
+#graphExplorer summary {
+  list-style: none;
+}
+#graphExplorer summary::-webkit-details-marker {
+  display: none;
+}
+#graphExplorer summary svg {
+  flex: none;
+  align-self: center;
+  color: var(--muted);
+}
+#graphExplorer details[open] > summary svg {
+  transform: rotate(90deg);
+}
+#graphExplorer details > div {
+  margin-left: 10px;
+  padding-left: 11px;
+  border-left: 1px solid var(--line);
+}
+#graphPreview {
+  margin: 0;
+  padding: 11px 13px;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--side);
+  font: 12px/1.6 var(--mono);
+}
+@media (max-width: 700px) {
+  #graphExplorer {
+    grid-template-columns: 100%;
+    grid-template-rows: 38% minmax(0, 1fr);
+  }
+  #graphDetail {
+    padding: 12px 0 0;
+    border: 0;
+    border-top: 1px solid var(--line);
   }
 }

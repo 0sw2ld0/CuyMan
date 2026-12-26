@@ -577,7 +577,7 @@ export function flowInspector(ctx) {
         if (!service) return
         const {r, c} = service
         try {
-          if (['form-data', 'urlencoded', 'graphql'].includes(r.format) || r.pathVars?.some(v => v.enabled)) {
+          if (['form-data', 'urlencoded', 'graphql', 'binary'].includes(r.format) || r.pathVars?.some(v => v.enabled)) {
             throw new Error(t('Para copiar al canvas usa una URL sin variables de ruta y un cuerpo de texto o JSON.'))
           }
           if (

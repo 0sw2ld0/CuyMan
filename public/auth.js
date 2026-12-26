@@ -140,7 +140,7 @@ export function authSource(r, c) {
 }
 export const withAuth = (r, c) => (r.auth?.type === 'inherit' ? {...r, auth: authSource(r, c).auth} : r)
 
-function appendQuery(url, key, value) {
+export function appendQuery(url, key, value) {
   const [base, ...hash] = url.split('#')
   const pair = encodeURIComponent(key) + '=' + encodeURIComponent(value)
   return base + (base.includes('?') ? '&' : '?') + pair + (hash.length ? '#' + hash.join('#') : '')

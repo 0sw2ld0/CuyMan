@@ -8,6 +8,7 @@ import {setTimeout as wait} from 'node:timers/promises'
 import {retryQueue, redact} from './retry-queue.js'
 import {recovery, validateControls, matches, field, runBranches, joinResult} from './flow-control.js'
 import {send} from './http.js'
+import {fillDynamic} from './public/dynamic.js'
 import {methods, prepare} from './public/model.js'
 import {
   routes,
@@ -328,17 +329,27 @@ export async function executeFlow(
     try {
       const vars = (row.vars ??= resolveInputs(plan.get(n.id).needs, results, previous, batch, index))
       if (n.type === 'http') {
+        // Los datos de prueba se generan una vez, para que el historial muestre lo que se envió.
+        const {url, headers = '{}', body = ''} = n
+        const sent = {
+          ...n,
+          url: fillDynamic(url),
+          headers: fillDynamic(headers, true),
+          body: fillDynamic(body, /^\s*[[{]/.test(body))
+        }
         const replace = v => v.replace(/{{\s*([^{}]+?)\s*}}/g, (_, key) => (sensitive.test(key) ? '***' : vars[key]))
         request = {
           method: n.method,
-          url: publicUrl(replace(n.url)),
+          url: publicUrl(replace(sent.url)),
           headers: redact(
-            Object.fromEntries(Object.entries(JSON.parse(n.headers || '{}')).map(([k, v]) => [replace(k), replace(v)]))
+            Object.fromEntries(
+              Object.entries(JSON.parse(sent.headers || '{}')).map(([k, v]) => [replace(k), replace(v)])
+            )
           ),
-          body: n.recordBody === false || ['GET', 'HEAD'].includes(n.method) ? undefined : bodyLog(replace(n.body))
+          body: n.recordBody === false || ['GET', 'HEAD'].includes(n.method) ? undefined : bodyLog(replace(sent.body))
         }
         if (bearer) request.headers.Authorization = '***'
-        result = await httpStep(n, vars, flow.timeout, step, bearer, responseLimit)
+        result = await httpStep(sent, vars, flow.timeout, step, bearer, responseLimit)
       } else result = await bash(n, previous, step, vars)
     } catch (e) {
       result = {

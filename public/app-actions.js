@@ -3,7 +3,9 @@ import {agentsDialog} from './agents.js'
 import {mockDialog, vaultDialog} from './tools.js'
 import {allowCertificate, cookiesDialog, networkDialog} from './network.js'
 import {newAuth} from './auth.js'
-import {prepare, curl, sendDefaults, sendOptions} from './model.js'
+import {codeLanguages, generateCode} from './codegen.js'
+import {prepare, sendDefaults, sendOptions} from './model.js'
+import {fileExtension} from './response-view.js'
 import {icon} from './icons.js'
 import {html} from './html.js'
 import {languageChoice, saveLanguageChoice, t} from './i18n.js'
@@ -203,21 +205,40 @@ export function appActions(ctx) {
       ),
     code: () => {
       const {redirects} = sendOptions(ctx.active.r, sendDefaults(db))
-      const command = curl({...input(), redirects})
+      const source = {...input(), redirects}
       dialog(
-        t('Código cURL'),
-        html`<textarea id="preview" readonly>${command}</textarea><p>${t('El comando incluye los valores resueltos y las credenciales de la solicitud.')} ${command.includes('$TOKEN') ? t('Define TOKEN en la terminal: CuyMan calcula ese token al enviar.') : ''}</p>`,
+        t('Código de la solicitud'),
+        html`<label>${t('Lenguaje')}<select id="codeLanguage">${codeLanguages.map(
+          ({id, name}) => html`<option value="${id}" ${db.codeLanguage === id ? 'selected' : ''}>${name}</option>`
+        )}</select></label>
+        <textarea id="preview" readonly spellcheck="false" wrap="off" aria-label="${t('Código de la solicitud')}"></textarea>
+        <p>${t('El código incluye los valores resueltos y las credenciales de la solicitud.')} <span id="codeNote"></span></p>`,
         t('Copiar'),
         () => {
-          copy(command)
+          copy(ctx.$('#preview').value)
         }
       )
+      const show = () => {
+        const {value} = ctx.$('#codeLanguage')
+        const code = generateCode(value, source)
+        ctx.$('#preview').value = code
+        ctx.$('#codeNote').textContent = code.includes('$TOKEN')
+          ? t('Define TOKEN en la terminal: CuyMan calcula ese token al enviar.')
+          : ''
+      }
+      show()
+      ctx.$('#codeLanguage').onchange = () => {
+        db.codeLanguage = ctx.$('#codeLanguage').value
+        persist()
+        show()
+      }
     },
     field: id => {
       ctx.active.field = ctx.field = id
       ctx.renderFields()
       ctx.renderInputs()
     },
+    graphSchema: ctx.exploreSchema,
     pretty: () => {
       ctx.active.r.body = JSON.stringify(JSON.parse(ctx.active.r.body), null, 2)
       changed()
@@ -234,10 +255,14 @@ export function appActions(ctx) {
     copy: () => copy(ctx.active.result.text),
     download: () =>
       download(
-        t('respuesta') + '.' + (ctx.active.result.json ? 'json' : 'txt'),
+        t('respuesta') + '.' + fileExtension(ctx.active.result),
         ctx.active.result.bytes,
         'application/octet-stream'
       ),
+    findResponse: ctx.openSearch,
+    closeSearch: ctx.closeSearch,
+    nextMatch: () => ctx.showMatch(1),
+    previousMatch: () => ctx.showMatch(-1),
     responseTab: id => {
       ctx.responseView = id
       ctx.renderResponse()
@@ -249,6 +274,7 @@ export function appActions(ctx) {
           [t('Enviar o cancelar'), 'Enter'],
           [t('Guardar solicitud'), 'S'],
           [t('Buscar solicitudes'), 'K'],
+          [t('Buscar en la respuesta'), 'F'],
           [t('Nueva solicitud'), 'O']
         ].map(([name, k]) => html`<div class="shortcut">${name}<kbd>⌘ + ${k}</kbd></div>`)}`
       ),

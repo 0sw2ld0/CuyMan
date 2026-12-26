@@ -294,8 +294,8 @@ export const en = {
   '{label} debe ser un entero de {min} a {max}.': '{label} must be a whole number from {min} to {max}.',
   'Máximo {n} peticiones por prueba.': 'Maximum {n} requests per test.',
   'Las pausas ya superan el límite de dos minutos.': 'The pauses alone exceed the two-minute limit.',
-  'La carga no admite multipart ni permisos de un solo uso del Llavero.':
-    'Load tests don’t support multipart or one-time Keychain permissions.',
+  'La carga no admite archivos, multipart ni permisos de un solo uso del Llavero.':
+    "Load tests don't support files, multipart or single-use Keychain permissions.",
   'Revisa la URL HTTP o HTTPS.': 'Check the HTTP or HTTPS URL.',
 
   // Pruebas y prueba de carga (testing.js)

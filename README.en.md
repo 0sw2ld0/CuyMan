@@ -15,6 +15,8 @@ This is a short guide. The [Spanish README](README.md) is the full reference, wi
 - Run a whole collection from the app, with CSV or JSON data and a JUnit report.
 - Follow redirects, keep cookies between requests, open compressed responses and work with your company's proxy and certificates.
 - Import Postman collections, OpenAPI or Swagger contracts and cURL commands, and export to Postman v2.1.
+- View responses as JSON, HTML, images or PDF, and search inside them.
+- Generate a request's code in cURL, JavaScript, Python or Java, and explore a GraphQL API's schema.
 - Write Postman-compatible scripts with `pm.test`, `pm.expect` and `pm.sendRequest`.
 - Generate tests from a response or a contract.
 - Load test a single request or a whole flow, with each service's p95 and errors shown live on the canvas.
@@ -85,10 +87,14 @@ The interface is available in English and Spanish. Open **Settings** in the bott
 The top bar switches between **Requests** and **Flows** and opens **Agents**, **Mock**, **VS Code**, **Import** and **Export**. On the right you pick the active environment, open **Manage environments** and switch between light and dark themes.
 
 - The sidebar has **Collections** and **History**. Collection options let you rename it, set its **Authorization**, edit **Collection variables**, add a **New request** or **New folder**, **Run**, **Export to Postman** or **Delete** it. Drag requests and folders to reorder them, or use **Move up**, **Move down** and **Move to** in their options.
-- The editor has **Params**, **Headers**, **Body**, **Authorization**, **Scripts** and **Options**. The body can be **None**, JSON, **Text**, form-data, x-www-form-urlencoded or GraphQL. Variables like `{{baseUrl}}` resolve from local, iteration data, environment, collection and global values, in that order.
+- The editor has **Params**, **Headers**, **Body**, **Authorization**, **Scripts** and **Options**. The body can be **None**, JSON, **Text**, form-data, x-www-form-urlencoded, **Binary file** or GraphQL. Variables like `{{baseUrl}}` resolve from local, iteration data, environment, collection and global values, in that order.
+- Type `{{` in any field to pick a variable. More than 80 dynamic variables with Postman's names, such as `{{$guid}}`, `{{$randomEmail}}` or `{{$randomPrice}}`, generate a different test value each time. They also work in scripts and in the HTTP steps of flows.
+- **Response** shows JSON, HTML, images and PDF. The HTML preview runs no scripts and loads nothing from the internet until you click **Load external images and styles**. ⌘ + F searches the response.
+- **Code** writes the request in cURL, JavaScript (fetch), Python (requests) or Java (HttpClient), with resolved values and credentials. OAuth 2.0 and JWT read the token from the `TOKEN` environment variable. AWS Signature is only exported to cURL, and Digest to cURL and Python.
+- With a GraphQL body, **Explore schema** lists the server's operations and builds the query from the arguments and fields you check.
 - form-data accepts several files, up to 25 MiB per request. Files are only kept in the open tab, so pick them again after reopening a request.
 - **Scripts** runs JavaScript **Before sending** and **After the response**, in a QuickJS sandbox with Chai. Imported scripts stay off until you review them and turn on **Run scripts**. Results show in **Response → Tests**.
-- Shortcuts (⌘ on Mac, Ctrl elsewhere): ⌘ + Enter sends or cancels, ⌘ + S saves, ⌘ + K searches and ⌘ + O opens a new request.
+- Shortcuts (⌘ on Mac, Ctrl elsewhere): ⌘ + Enter sends or cancels, ⌘ + S saves, ⌘ + K searches requests, ⌘ + F searches the response and ⌘ + O opens a new request.
 - **Settings** also sets the **Timeout in seconds**, from 1 to 120, and turns **Follow redirects** and **Store and send cookies during the session** on or off for every request. **Options** in a request overrides both.
 
 Unsaved changes to requests and flows are kept as local drafts and restored when you reopen the same client.
@@ -190,7 +196,7 @@ cuyman discover ./src --base-url http://127.0.0.1:8080 > services.postman_collec
 cuyman serve --open
 ```
 
-To repeat a collection, use `--iterations N` or `--iteration-data file.csv`. `--folder` runs a single folder, `--delay-ms` waits between requests and `--junit report.xml` saves a report for your CI. OAuth 2.0 works with client credentials or password. Browser sign-in only works in the app.
+Use `--body-file photo.png` to send a file as the body. To repeat a collection, use `--iterations N` or `--iteration-data file.csv`. `--folder` runs a single folder, `--delay-ms` waits between requests and `--junit report.xml` saves a report for your CI. OAuth 2.0 works with client credentials or password. Browser sign-in only works in the app.
 
 Add `-L` to follow redirects and `--no-cookies` to stop sharing cookies within a `run`. `--proxy URL|system`, `--cacert`, `--cert`, `--key` and `-k` also work with `flow`, `load` and `mcp`. The certificate passphrase is read from `CUYMAN_CERT_PASSPHRASE`.
 
@@ -204,7 +210,7 @@ Exit codes: 0 success, 1 HTTP, network or test failure, 2 invalid configuration,
 codex mcp add cuyman -- "$(command -v node)" "$PWD/cli.js" mcp --dir "$PWD/ejemplos" --allow-scripts
 ```
 
-It offers ten tools, such as `cuyman_request`, `cuyman_run`, `cuyman_run_flow`, `cuyman_context` and `cuyman_impact`. Scripts need `--allow-scripts`, saved flows need `--saved-flows` and Bash needs `--allow-bash`. `cuyman_run` also accepts `folder`, `iterations` and `data`. Pass `redirects: true` to follow redirects. Start it with `--agent name --require-policy` to block requests until you grant access in **Agents → MCP permissions**.
+It offers ten tools, such as `cuyman_request`, `cuyman_run`, `cuyman_run_flow`, `cuyman_context` and `cuyman_impact`. Scripts need `--allow-scripts`, saved flows need `--saved-flows` and Bash needs `--allow-bash`. `cuyman_run` also accepts `folder`, `iterations` and `data`, and `file` sends a base64 file as the body. Pass `redirects: true` to follow redirects. Start it with `--agent name --require-policy` to block requests until you grant access in **Agents → MCP permissions**.
 
 ## VS Code
 

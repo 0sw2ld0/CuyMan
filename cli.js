@@ -4,7 +4,7 @@ import {basename, resolve} from 'node:path'
 import {readFile, stat, writeFile} from 'node:fs/promises'
 import {startServer} from './server.js'
 import {exportCollection} from './public/model.js'
-import {single, select, describe, runCollection, asJSON, attach} from './client.js'
+import {single, select, describe, runCollection, asJSON, attach, attachBody} from './client.js'
 import {networkFlags, useFlags} from './network.js'
 import {readData} from './public/run-data.js'
 import {junit} from './public/run-report.js'
@@ -36,6 +36,7 @@ const usage = `CuyMan · Cliente HTTP, flujos y colecciones Postman
   -H, --header "K: V"      Cabecera, se puede repetir
   -d, --data TEXTO         Cuerpo JSON o de texto
   -F, --form K=V           Campo multipart, usa K=@ruta para archivos
+      --body-file ARCHIVO  Enviar el archivo sin cambios como cuerpo
   -e, --env ARCHIVO        Entorno de Postman
       --var K=V            Variable, tiene prioridad sobre el entorno
   -r, --request NOMBRE     Ejecutar solo esta solicitud, por nombre o con su ruta
@@ -76,6 +77,7 @@ const options = {
   header: {...many, short: 'H'},
   data: {...str, short: 'd'},
   form: {...many, short: 'F'},
+  'body-file': str,
   env: {...str, short: 'e'},
   var: many,
   request: {...str, short: 'r'},
@@ -120,6 +122,16 @@ function split(text, sep) {
   return [text.slice(0, i).trim(), text.slice(i + 1)]
 }
 
+const maxFiles = 25 * 1024 * 1024
+async function regularFile(path) {
+  const info = await stat(path)
+  if (!info.isFile()) throw new Error('Selecciona un archivo regular.')
+  return info.size
+}
+async function setBody(r, path, exporting) {
+  if (!exporting && (await regularFile(path)) > maxFiles) throw new Error('El archivo supera 25 MiB.')
+  attachBody(r, new File(exporting ? [] : [await readFile(path)], basename(path), {type: 'application/octet-stream'}))
+}
 async function setForm(r, forms, exporting) {
   let total = 0
   for (const field of forms) {
@@ -131,10 +143,8 @@ async function setForm(r, forms, exporting) {
     const path = value.slice(1)
     if (!path) throw new Error('Falta la ruta del archivo.')
     if (!exporting) {
-      const info = await stat(path)
-      if (!info.isFile()) throw new Error('Selecciona un archivo regular.')
-      total += info.size
-      if (total > 25 * 1024 * 1024) throw new Error('Los archivos superan 25 MiB.')
+      total += await regularFile(path)
+      if (total > maxFiles) throw new Error('Los archivos superan 25 MiB.')
     }
     const file = new File(exporting ? [] : [await readFile(path)], basename(path), {type: 'application/octet-stream'})
     attach(r, key, null, file)
@@ -179,6 +189,7 @@ async function flowCommand(args, v) {
     v.method ||
     v.header.length ||
     v.form.length ||
+    v['body-file'] ||
     v.data !== undefined ||
     v.scripts ||
     v['skip-scripts'] ||
@@ -358,8 +369,8 @@ async function main() {
     const {collection, warnings} = select(doc, v.request, v.folder)
     c = collection
     for (const warning of warnings) console.error('Se omite ' + clean(warning))
-    if (c.items.length > 1 && (v.form.length || v.header.length))
-      throw new Error('Para aplicar -F o -H selecciona una solicitud con -r.')
+    if (c.items.length > 1 && (v.form.length || v['body-file'] || v.header.length))
+      throw new Error('Para aplicar -F, --body-file o -H selecciona una solicitud con -r.')
     for (const [key, value] of Object.entries(headers)) {
       const r = c.items[0]
       r.headers = r.headers.filter(row => row.key.toLowerCase() !== key.toLowerCase())
@@ -368,7 +379,8 @@ async function main() {
   } else {
     if (v.request) throw new Error('Usa -r con cuyman run.')
     const method =
-      v.method ?? (args.length === 2 ? args.shift() : v.data !== undefined || v.form.length ? 'POST' : 'GET')
+      v.method ??
+      (args.length === 2 ? args.shift() : v.data !== undefined || v.form.length || v['body-file'] ? 'POST' : 'GET')
     if (args.length !== 1) throw new Error('Uso: cuyman [MÉTODO] URL')
     c = single({
       method,
@@ -380,6 +392,7 @@ async function main() {
     })
   }
   if (v.form.length) await setForm(c.items[0], v.form, exporting)
+  if (v['body-file']) await setBody(c.items[0], v['body-file'], exporting)
   if (exporting) return json(exportCollection(c))
   if (v.iterations && v['iteration-data']) throw new Error('Con --iteration-data cada fila es una iteración.')
   const {rows} = v['iteration-data'] ? readData(await readFile(v['iteration-data'], 'utf8')) : {}

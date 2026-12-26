@@ -1,3 +1,4 @@
+import {dynamicNames} from './dynamic.js'
 import {t} from './i18n.js'
 
 export const sensitive = /authorization|cookie|token|secret|password|passwd|clave|api[-_]?key|signature|credential/i
@@ -49,7 +50,8 @@ export function requirements(n) {
     }
   } else {
     function scan(text, field) {
-      for (const [, key] of text.matchAll(/{{\s*([^{}]+?)\s*}}/g)) add(key, field)
+      // Los datos de prueba como {{$guid}} se generan al enviar: no hay que darles un valor.
+      for (const [, key] of text.matchAll(/{{\s*([^{}]+?)\s*}}/g)) if (!dynamicNames.includes(key)) add(key, field)
     }
     scan(n.url, 'URL')
     let headers
