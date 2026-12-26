@@ -623,6 +623,6 @@ export function exportEnv(env) {
     values: env.vars.map(row => ({type: 'default', ...row})),
     _postman_variable_scope: 'environment',
     _postman_exported_at: new Date().toISOString(),
-    _postman_exported_using: 'CuyMan/0.29.0'
+    _postman_exported_using: 'CuyMan/0.30.0'
   }
 }

@@ -2,7 +2,7 @@
 
 Cambios de cada versión de CuyMan, de la más reciente a la más antigua. Las versiones anteriores a la 0.27.0 se describen en [GitHub Releases](https://github.com/0sw2ld0/CuyMan/releases).
 
-## Sin publicar
+## 0.30.0 · 2026-12-26
 
 ### Cambios
 
