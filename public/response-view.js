@@ -15,11 +15,13 @@ export function responseKind(type, bytes) {
   }
   const kind = ['text/html', 'application/xhtml+xml'].includes(mime)
     ? 'html'
-    : mime === 'application/pdf'
-      ? 'pdf'
-      : images.includes(mime.replace(/^image\//, '')) && mime.startsWith('image/')
-        ? 'image'
-        : undefined
+    : mime === 'text/event-stream'
+      ? 'events'
+      : mime === 'application/pdf'
+        ? 'pdf'
+        : images.includes(mime.replace(/^image\//, '')) && mime.startsWith('image/')
+          ? 'image'
+          : undefined
   return {kind, mime}
 }
 

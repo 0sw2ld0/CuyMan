@@ -497,6 +497,9 @@ aside {
 .DELETE {
   color: var(--red);
 }
+.WS {
+  color: var(--pink);
+}
 .asideFoot {
   border-top: 1px solid var(--line);
   padding: 10px;
@@ -1873,6 +1876,164 @@ details summary {
 
 #binary {
   margin-top: 12px;
+}
+
+/* Eventos SSE y mensajes de WebSocket */
+#sendMessage {
+  height: 34px;
+  padding: 0 14px;
+  font-size: 13px;
+}
+#sendMessage:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.status.live .dot {
+  animation: live 1.6s ease-in-out infinite;
+}
+@keyframes live {
+  50% {
+    opacity: 0.25;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .status.live .dot {
+    animation: none;
+  }
+}
+#result.live {
+  display: flex;
+  flex-direction: column;
+  padding-block: 0;
+  overflow: hidden;
+  font-family: inherit;
+}
+#result.live > #bodyView {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+.liveTools {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex: none;
+  padding: 9px 0;
+  min-height: 48px;
+  color: var(--mid);
+  font-size: 12px;
+}
+.liveTools input {
+  width: min(240px, 45%);
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  color: var(--ink);
+  font-size: 13px;
+}
+.liveTools button,
+.liveActions button {
+  height: 28px;
+  padding: 0 10px;
+  font-size: 12px;
+}
+.liveRows {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  border-top: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+}
+.liveItem {
+  flex: none;
+  border-bottom: 1px solid var(--line);
+}
+.liveRow {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 10px;
+  min-height: 34px;
+  padding: 5px 8px;
+  border-radius: 0;
+  text-align: left;
+  font-size: 13px;
+  font-weight: 400;
+}
+button.liveRow:hover {
+  background: var(--side);
+}
+.liveRow .way {
+  display: grid;
+  color: var(--green);
+}
+.liveItem.out .way {
+  color: var(--accent-ink);
+}
+.liveRow time,
+.liveRow small {
+  flex: none;
+  color: var(--muted);
+  font: 12px/1.4 var(--mono);
+}
+.liveRow b {
+  flex: none;
+  max-width: 30%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--accent-ink);
+  font-weight: 550;
+}
+.liveRow code {
+  flex: 1;
+  min-width: 0;
+  color: var(--ink);
+  font: 13px/1.5 var(--mono);
+}
+.liveRow em {
+  color: var(--gold);
+  font-size: 12px;
+}
+.liveItem.note .liveRow {
+  color: var(--mid);
+}
+.liveItem.note.failed .liveRow {
+  color: var(--red);
+}
+.liveDetail {
+  padding: 0 8px 10px 32px;
+}
+.liveDetail pre {
+  max-height: 320px;
+  overflow: auto;
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--side);
+  font: 13px/1.6 var(--mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.liveActions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-top: 8px;
+}
+.liveActions small {
+  color: var(--muted);
+}
+.hiddenText {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 /* Código de la solicitud */

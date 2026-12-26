@@ -5,6 +5,9 @@ import {
   asyncExamples,
   binaryFile,
   expander,
+  isSocket,
+  messageFormat,
+  messageFormats,
   pair,
   params,
   part,
@@ -30,14 +33,15 @@ export function requestEditor(ctx) {
     if (r.format === 'urlencoded') fields.Cuerpo = r.encoded?.length ?? 0
     if (r.format === 'form-data') fields.Cuerpo = r.parts.length
     if (r.format === 'binary') fields.Cuerpo = r.file?.src ? 1 : 0
-    fields.Scripts = scriptGroups(r, collection(ctx.active.group))
-      .flatMap(g => g.events)
-      .filter(e => e.code.trim() && !e.disabled).length
+    if (!isSocket(r))
+      fields.Scripts = scriptGroups(r, collection(ctx.active.group))
+        .flatMap(g => g.events)
+        .filter(e => e.code.trim() && !e.disabled).length
     fields.Ajustes = Object.keys(r.settings ?? {}).length
     ctx.$('#fields').innerHTML = joinHtml(
       Object.entries(fields).map(
         ([name, count]) =>
-          html`<button data-act="field" data-id="${name}" class="${ctx.field === name ? 'selected' : ''}">${t(name)}${count ? html`<small>${count}</small>` : ''}</button>`
+          html`<button data-act="field" data-id="${name}" class="${ctx.field === name ? 'selected' : ''}">${name === 'Cuerpo' && isSocket(r) ? t('Mensaje') : t(name)}${count ? html`<small>${count}</small>` : ''}</button>`
       )
     )
   }
@@ -109,10 +113,12 @@ export function requestEditor(ctx) {
       scriptEditor(el)
     } else if (ctx.field === 'Ajustes') {
       settingsEditor(el)
+    } else if (ctx.field === 'Cuerpo' && isSocket(r)) {
+      messageEditor(el, r)
     } else if (ctx.field === 'Cuerpo') {
       const allowed = !['GET', 'HEAD'].includes(r.method)
       el.innerHTML = allowed
-        ? html`<div class="bodyTools"><select id="format" aria-label="${t('Tipo de cuerpo')}">${joinHtml(['Ninguno', 'JSON', 'Texto', 'form-data', 'urlencoded', 'binary', 'graphql'].map(n => option(n, {urlencoded: 'x-www-form-urlencoded', graphql: 'GraphQL', binary: t('Archivo binario')}[n] ?? t(n), r.format)))}</select>
+        ? html`<div class="bodyTools"><select id="format" aria-label="${t('Tipo de cuerpo')}">${formatOptions(['Ninguno', 'JSON', 'Texto', 'form-data', 'urlencoded', 'binary', 'graphql'], r.format)}</select>
         ${r.format === 'form-data' ? html`<button id="addText">${t('+ Texto')}</button><button id="addFile">${t('+ Archivo')}</button><small>25 MiB</small>` : ''}
         ${r.format === 'JSON' ? html`<button data-act="pretty">${t('Formatear JSON')}</button>` : ''}
         ${r.format === 'graphql' ? html`<button data-act="graphSchema">${t('Explorar esquema')}</button>` : ''}</div>
@@ -178,6 +184,33 @@ export function requestEditor(ctx) {
     }
   }
 
+  const formatNames = {urlencoded: 'x-www-form-urlencoded', graphql: 'GraphQL', binary: t('Archivo binario')}
+  const formatOptions = (formats, selected) =>
+    joinHtml(formats.map(name => option(name, formatNames[name] ?? t(name), selected)))
+
+  // Mensaje de un WebSocket. Se guarda con la solicitud, como el cuerpo de las demás.
+  function messageEditor(el, r) {
+    const format = messageFormat(r)
+    const connected = ctx.active.socket?.state === 'open'
+    el.innerHTML = html`<div class="bodyTools"><select id="format" aria-label="${t('Tipo de mensaje')}">${formatOptions(messageFormats, format)}</select>
+      ${format === 'JSON' ? html`<button data-act="pretty">${t('Formatear JSON')}</button>` : ''}<span class="grow"></span>
+      <button type="button" class="primary" id="sendMessage" data-act="sendMessage" title="⌘ + Enter" ${connected ? '' : 'disabled'}>${t('Enviar mensaje')}</button></div>
+      ${format === 'binary' ? html`<div id="binary"></div>` : html`<textarea id="payload" spellcheck="false" aria-label="${t('Mensaje')}" placeholder="${t('Escribe el mensaje. Puedes usar {{variables}}.')}">${r.body}</textarea>`}`
+    ctx.$('#format').onchange = e => {
+      r.format = e.target.value
+      changed()
+      renderFields()
+      renderInputs()
+    }
+    if (format === 'binary') return binaryEditor(r)
+    ctx.$('#payload').oninput = e => {
+      r.body = e.target.value
+      if (r.format !== format) r.format = format
+      changed()
+      renderFields()
+    }
+  }
+
   function settingsEditor(el) {
     const {r} = ctx.active
     const defaults = sendDefaults(ctx.db)
@@ -188,9 +221,9 @@ export function requestEditor(ctx) {
         ${option('true', yes, String(value))}${option('false', no, String(value))}</select></label>`
     }
     el.innerHTML = html`<div class="requestSettings">
-      ${choice('redirects', t('Redirecciones'), t('Seguir'), t('No seguir'))}
+      ${isSocket(r) ? '' : choice('redirects', t('Redirecciones'), t('Seguir'), t('No seguir'))}
       ${choice('cookies', t('Cookies'), t('Guardar y enviar'), t('No usar'))}</div>
-      <p class="muted">${t('Se guardan con la solicitud y se exportan a Postman. Al pasar a otro origen, una redirección no reenvía credenciales.')}</p>`
+      <p class="muted">${isSocket(r) ? t('Se guardan con la solicitud y se exportan a Postman.') : t('Se guardan con la solicitud y se exportan a Postman. Al pasar a otro origen, una redirección no reenvía credenciales.')}</p>`
     for (const select of el.querySelectorAll('[data-setting]'))
       select.onchange = () => {
         const settings = {...r.settings}
@@ -208,7 +241,7 @@ export function requestEditor(ctx) {
     const [file] = r.file?.files ?? []
     root.innerHTML = html`<div class="part"><label class="pick"><input type="file" aria-label="${t('Elegir archivo')}"><span class="clip">${file ? file.name + ' · ' + formatBytes(file.size) : r.file?.src ? t('Elegir · {file}', {file: r.file.src}) : t('Elegir archivo…')}</span></label>
       ${r.file?.src ? button('removeFile', 'trash', t('Quitar archivo')) : ''}</div>
-      <p class="muted">${t('Se envía el contenido del archivo sin cambios, hasta 25 MiB. Con la solicitud solo se guarda su nombre. Para indicar otro tipo añade la cabecera Content-Type.')}</p>`
+      <p class="muted">${isSocket(r) ? t('Se envía el contenido del archivo como un mensaje binario, hasta 8 MiB. Con la solicitud solo se guarda su nombre.') : t('Se envía el contenido del archivo sin cambios, hasta 25 MiB. Con la solicitud solo se guarda su nombre. Para indicar otro tipo añade la cabecera Content-Type.')}</p>`
     const choose = value => {
       if (value) r.file = value
       else delete r.file

@@ -330,13 +330,27 @@ Task { @MainActor in
           await until(()=>$('#preview').value.includes(text) && $('#preview').value.includes('/api/usuarios'),'Código en '+id)
         }
         await close()
+        await send(location.origin+'/api/eventos?cantidad=3&cada=300')
+        await until(()=>$('.status.live') && $('.liveItem'),'Primer evento SSE en vivo')
+        check(document.querySelectorAll('.liveItem:not(.note)').length<3,'Los eventos SSE llegaron juntos')
+        await until(()=>document.querySelectorAll('.liveItem:not(.note)').length===3 && !$('.status.live'),'Fin de los eventos SSE')
+        $('.strip [data-act=new]').click()
+        fill('#url',location.origin.replace('http','ws')+'/api/eco')
+        check($('#method').value==='WS','Método WebSocket')
+        $('#send').click()
+        await until(()=>$('#sendMessage') && !$('#sendMessage').disabled,'Conectar WebSocket')
+        fill('#payload','hola')
+        $('#sendMessage').click()
+        await until(()=>$('.liveItem.in')?.textContent.includes('hola'),'Eco por WebSocket')
+        $('#send').click()
+        await until(()=>$('#response .status.failed'),'Desconectar WebSocket')
         // Las sugerencias solo atienden texto escrito, no un evento sintético.
         $('#url').focus()
         $('#url').select()
         document.execCommand('insertText',false,'{{base')
         await until(()=>$('#variableList') && !$('#variableList').hidden && $('#variableList').textContent.includes('baseUrl'),'Sugerir variables')
         $('#url').blur()
-        return 'WebKit · vista previa, búsqueda, código y variables sugeridas, carga de flujos y solicitudes, generación de pruebas, agentes, mapa, impacto, generador, permisos, skills, colección, scripts, formulario, GraphQL, onboarding de mocks y paralelo 503 → 503 → 200, siete guías, límite y reintento selectivo, ramas dinámicas, paralelo anidado, 401, mock, comparación, OpenAPI, depuración · HTTP 200 · zoom, borradores, cURL, arrastre negativo, conexiones y flujo manual compartido'
+        return 'WebKit · vista previa, búsqueda, código, variables sugeridas, SSE y WebSocket, carga de flujos y solicitudes, generación de pruebas, agentes, mapa, impacto, generador, permisos, skills, colección, scripts, formulario, GraphQL, onboarding de mocks y paralelo 503 → 503 → 200, siete guías, límite y reintento selectivo, ramas dinámicas, paralelo anidado, 401, mock, comparación, OpenAPI, depuración · HTTP 200 · zoom, borradores, cURL, arrastre negativo, conexiones y flujo manual compartido'
         """, arguments: [:], in: nil, contentWorld: .page)
         print(result as? String ?? "OK")
         exit(0)

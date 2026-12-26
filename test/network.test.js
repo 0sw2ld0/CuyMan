@@ -8,9 +8,12 @@ import http from 'node:http'
 import https from 'node:https'
 import net from 'node:net'
 import {tmpdir} from 'node:os'
+import {PassThrough} from 'node:stream'
 import {join} from 'node:path'
 import {fileURLToPath} from 'node:url'
+import {WebSocketServer} from 'ws'
 import {send} from '../http.js'
+import {liveConnections} from '../live.js'
 import {networkStore, normalize, proxyFor, readHost, readProxy, setNetwork} from '../network.js'
 import {runScripts} from '../scripts.js'
 import {createServer} from '../server.js'
@@ -62,6 +65,12 @@ before(async () => {
   signed = await listen(https.createServer(identity, reply))
   mutual = await listen(https.createServer({...identity, ca: read('ca.pem'), requestCert: true}, reply))
   plain = await listen(http.createServer(reply))
+  for (const server of servers) {
+    const sockets = new WebSocketServer({server})
+    sockets.on('connection', (client, req) =>
+      client.close(4000, req.socket.getPeerCertificate?.().subject?.CN ?? 'nadie')
+    )
+  }
 })
 beforeEach(() => setNetwork(networkStore().read))
 after(() => {
@@ -156,6 +165,31 @@ test('envía HTTP y HTTPS por el proxy, salvo las excepciones y este equipo', as
   await assert.rejects(get('https://api.prueba.test/'), /No se pudo conectar con el proxy http:\/\/127\.0\.0\.1:1/)
   configure({proxy: manual})
   await assert.rejects(get('https://api.prueba.test/'), {certificate: 'api.prueba.test:443'})
+})
+
+// Abre un WebSocket y devuelve el motivo de cierre, que lleva el certificado de cliente recibido.
+async function socketReason(url) {
+  const res = Object.assign(new PassThrough(), {writeHead() {}})
+  const connections = liveConnections()
+  await connections.connect({url, headers: [], timeout: 5}, res)
+  const lines = (await new Response(res).text()).trim().split('\n').map(JSON.parse)
+  return lines.at(-1).close.reason
+}
+test('WebSocket usa los mismos certificados y proxy que HTTP', async () => {
+  await assert.rejects(socketReason(`wss://localhost:${own}/`), {certificate: 'localhost:' + own})
+  const client = {host: 'localhost:' + mutual, cert: at('cliente.pem'), key: at('cliente.key')}
+  configure({ca: at('ca.pem'), clients: [client]})
+  assert.equal(await socketReason(`wss://localhost:${signed}/`), 'nadie')
+  assert.equal(await socketReason(`wss://127.0.0.1:${signed}/`), 'nadie')
+  assert.equal(await socketReason(`wss://localhost:${mutual}/`), 'cliente')
+  const {url, seen} = await proxy('clave')
+  const manual = {mode: 'manual', url, user: 'ana', password: 'clave'}
+  configure({proxy: manual, ca: at('ca.pem')})
+  assert.equal(await socketReason('wss://api.prueba.test/eco'), 'nadie')
+  assert.equal(await socketReason(`ws://127.0.0.1:${plain}/`), 'nadie')
+  assert.deepEqual(seen, ['CONNECT api.prueba.test:443'])
+  configure({proxy: {...manual, password: 'mala'}, ca: at('ca.pem')})
+  await assert.rejects(socketReason('ws://api.prueba.test/'), /No se pudo conectar con el proxy.*407/)
 })
 
 test('el proxy del sistema sale de las variables o de la configuración de macOS', async () => {

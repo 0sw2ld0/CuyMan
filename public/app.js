@@ -15,9 +15,13 @@ import {
   request,
   initial,
   methods,
+  isSocket,
   prepare,
+  prepareMessage,
+  prepareSocket,
   sendDefaults,
   sendOptions,
+  socketMethod,
   storable,
   storableCollection,
   importCollection,
@@ -26,6 +30,8 @@ import {
 import {variableSuggestions} from './autocomplete.js'
 import {dynamicNames, dynamicValue} from './dynamic.js'
 import {graphqlExplorer} from './graphql-explorer.js'
+import {eventReader, liveLog, readLines} from './live.js'
+import {checkSize, closeSocket, openSocket, sendMessage as deliverMessage} from './socket.js'
 import {encodeRequest} from './transport.js'
 import {orderedItems} from './tree.js'
 import {icon} from './icons.js'
@@ -245,8 +251,14 @@ const ctx = {
   get scopeVars() {
     return scopeVars
   },
+  get sendMessage() {
+    return sendMessage
+  },
   get showExample() {
     return showExample
+  },
+  get showMessageEditor() {
+    return showMessageEditor
   },
   get saveDraft() {
     return saveDraft
@@ -283,7 +295,7 @@ const ctx = {
   }
 }
 const {renderFields, renderInputs, grid} = requestEditor(ctx)
-const {renderResponse, openSearch, closeSearch, showMatch} = responsePanel(ctx)
+const {renderResponse, updateLive, openSearch, closeSearch, showMatch} = responsePanel(ctx)
 const {editEnv, save, saveExample, examplesDialog, savedItem, exporter, groupDialog, detach} = requestLibrary(ctx)
 const {renderTree, itemMenu, folderMenu, newFolder, groupAuth, inheritedText} = collectionTree(ctx)
 const {vscodeDialog, checkUpdates, loadUpdatePreference, extensionRequest, extensionMessage} = appUpdates(ctx)
@@ -457,13 +469,18 @@ function render() {
   renderTree()
   renderTabs()
   const r = active.r
+  const http = !isSocket(r)
   $('#crumb').innerHTML =
     html`<div class="breadcrumb">${icon('folder', 18)}<span class="clip">${collection(active.group)?.name || t('Sin colección')}</span>
     ${icon('right', 14)}<strong class="clip">${r.name}</strong></div><div class="grow"></div>
-    <button data-act="testing" title="${t('Generar pruebas y medir carga')}" aria-label="${t('Pruebas')}">${icon('sliders')}<span>${t('Pruebas')}</span></button>
-    <button data-act="compare" title="${t('Comparar entornos')}" aria-label="${t('Comparar entornos')}">${icon('layers')}<span>${t('Comparar')}</span></button>
+    ${
+      http
+        ? html`<button data-act="testing" title="${t('Generar pruebas y medir carga')}" aria-label="${t('Pruebas')}">${icon('sliders')}<span>${t('Pruebas')}</span></button>
+    <button data-act="compare" title="${t('Comparar entornos')}" aria-label="${t('Comparar entornos')}">${icon('layers')}<span>${t('Comparar')}</span></button>`
+        : ''
+    }
     <button data-act="pasteCurl" title="${t('Importar cURL')}">${icon('download')}<span>${t('Importar cURL')}</span></button>
-    <button data-act="code" title="${t('Generar código')}">${icon('code')}<span>${t('Código')}</span></button>
+    ${http ? html`<button data-act="code" title="${t('Generar código')}">${icon('code')}<span>${t('Código')}</span></button>` : ''}
     <button class="outline" data-act="save" title="${t('Guardar solicitud')}">${icon('save')}${t('Guardar')}</button>`
   $('#method').value = r.method
   $('#method').className = r.method
@@ -514,9 +531,15 @@ function paintUrl() {
   $('#highlight').scrollLeft = input.scrollLeft
 }
 function sendButton() {
-  $('#send').innerHTML = active.controller
-    ? html`${icon('close')}${t('Cancelar')}`
-    : html`${t('Enviar')} ${icon('send', 18)}`
+  const {controller, result, socket} = active
+  const connected = !!controller && socket?.state === 'open'
+  const stop = connected ? t('Desconectar') : result?.live ? t('Detener') : t('Cancelar')
+  $('#send').innerHTML = controller
+    ? html`${icon('close')}${stop}`
+    : isSocket(active.r)
+      ? html`${t('Conectar')} ${icon('globe', 18)}`
+      : html`${t('Enviar')} ${icon('send', 18)}`
+  if ($('#sendMessage')) $('#sendMessage').disabled = !connected
 }
 
 function readBytes(result, bytes) {
@@ -537,11 +560,9 @@ function readBytes(result, bytes) {
   const type = result.headers.find(([k]) => k.toLowerCase() === 'content-type')?.[1] || ''
   return {...result, bytes, text, isText, pretty, json: !!pretty || /json/i.test(type), ...responseKind(type, bytes)}
 }
+const fromBase64 = data => Uint8Array.from(atob(data), c => c.charCodeAt(0))
 function unpack({data, ...result}) {
-  return readBytes(
-    result,
-    Uint8Array.from(atob(data), c => c.charCodeAt(0))
-  )
+  return readBytes(result, fromBase64(data))
 }
 // Muestra un ejemplo guardado en el panel de respuesta, con el mismo aspecto que una respuesta real.
 function showExample(tab, {name, code, status, header, body}) {
@@ -595,19 +616,82 @@ function wireOptions(tab) {
   const {redirects, cookies} = sendOptions(tab.r, sendDefaults(db))
   return {redirects, cookies: cookies && tab.isolated ? 'copy' : cookies}
 }
-async function deliver(payload, options, signal, onStart) {
+// Con `onLive`, una respuesta SSE se entrega al abrirse y crece con cada evento hasta que termina o se detiene.
+async function deliver(payload, options, signal, onStart, onLive) {
   await authorize(payload)
-  const wire = await encodeRequest({...payload, ...options})
+  const wire = await encodeRequest({...payload, ...options, ...(onLive ? {live: true} : {})})
   onStart?.()
+  const stop = new AbortController()
+  signal?.throwIfAborted()
+  signal?.addEventListener('abort', () => stop.abort(), {once: true})
   const response = await fetch('/send', {
     method: 'POST',
     headers: {...wire.headers, 'X-CuyMan-Language': language(), 'X-CuyMan': $('meta[name=cuyman]').content},
     body: wire.body,
-    signal
+    signal: stop.signal
   })
+  if (response.headers.get('content-type')?.startsWith('application/x-ndjson'))
+    return receiveEvents(response, payload.url, stop, onLive)
   const result = await response.json()
   if (!response.ok) throw Object.assign(new Error(result.error), {certificate: result.certificate})
   return {url: payload.url, ...unpack(result)}
+}
+async function receiveEvents(response, url, stop, onLive) {
+  const log = liveLog()
+  const reader = eventReader()
+  const [encoder, decoder] = [new TextEncoder(), new TextDecoder()]
+  const chunks = []
+  let live, end, stopped, problem
+  const add = (events, at) => {
+    for (const event of events) log.add({kind: 'in', at, ...event, size: encoder.encode(event.data).length})
+  }
+  try {
+    await readLines(response, ({head, chunk, at, end: last}) => {
+      if (head) {
+        const halt = () => {
+          stopped = true
+          stop.abort()
+        }
+        live = {
+          ...head,
+          url,
+          size: 0,
+          text: '',
+          isText: true,
+          kind: 'events',
+          mime: 'text/event-stream',
+          live: true,
+          log
+        }
+        live.stop = halt
+        onLive(live)
+      } else if (chunk) {
+        const bytes = fromBase64(chunk)
+        const text = decoder.decode(bytes, {stream: true})
+        chunks.push(bytes)
+        live.text += text
+        live.size += bytes.length
+        add(reader.push(text), at)
+        updateLive()
+      } else if (last) end = last
+    })
+  } catch (error) {
+    if (!live || (error.name === 'AbortError' && !stopped)) throw error
+    if (!stopped) problem = error.message
+  }
+  problem ??= end?.ended?.error
+  add(reader.end(), Date.now())
+  const note = stopped
+    ? t('Detenido')
+    : problem
+      ? t('La conexión se cortó. {error}', {error: problem})
+      : end?.ended?.limit
+        ? t('Se cerró al llegar a {n} MiB.', {n: end.ended.limit})
+        : t('El servidor terminó la respuesta')
+  log.add({kind: 'note', at: Date.now(), data: note, failed: !!problem})
+  const {status, reason, headers, ms, undecoded} = live
+  const bytes = new Uint8Array(await new Blob(chunks).arrayBuffer())
+  return {...readBytes({url, status, reason, headers, ms, undecoded, ...end, size: bytes.length}, bytes), log}
 }
 // Consulta el esquema con la dirección y las credenciales de la solicitud, sin ejecutar sus scripts.
 function exploreSchema() {
@@ -649,13 +733,23 @@ async function perform(tab, env, demo, run) {
   }
   const payload = prepare(withAuth(r, c), {vars: Object.values(scopes).flat()}, db.timeout)
   if (demo && payload.url !== location.origin + '/api/usuarios?pagina=1&limite=3') return
-  tab.result = await deliver(payload, wireOptions(tab), tab.controller.signal, () => {
-    if (demo || tab.isolated || run) return
-    history.unshift({...storable(withAuth(tab.r, c)), id: uid()})
-    history.splice(60)
-    renderTree()
-  })
+  const alone = !demo && !tab.isolated && !run
+  const watch = live => {
+    tab.result = live
+    if (tab !== active) return
+    sendButton()
+    renderResponse()
+  }
+  const remember = () => alone && addHistory(withAuth(tab.r, c))
+  tab.result = await deliver(payload, wireOptions(tab), tab.controller.signal, remember, alone ? watch : undefined)
+  if (tab === active && tab.result.log) sendButton()
   if (after.length) await execute(tab, r, scopes, after, c, env, payload, run)
+}
+
+function addHistory(r) {
+  history.unshift({...storable(r), id: uid()})
+  history.splice(60)
+  renderTree()
 }
 
 // Ejecuta una colección o carpeta con las mismas reglas que al enviar a mano. Usa la versión guardada de cada
@@ -674,6 +768,11 @@ function runCollection(c, folder) {
     begin(options) {
       const scopes = newScopes(c, env)
       return async (saved, report, {index, count, row}, signal) => {
+        if (isSocket(saved)) {
+          report.logs.push(t('Las conexiones WebSocket se abren a mano. La ejecución las omite.'))
+          report.skipped = report.ok = true
+          return
+        }
         if (row) scopes.data = structuredClone(row)
         const open = tabs.find(tab => tab.r.id === saved.id && !tab.dirty)
         const step = {
@@ -704,8 +803,10 @@ function runCollection(c, folder) {
 }
 async function send(demo = false) {
   const tab = active
+  if (isSocket(tab.r)) return toggleSocket(tab)
   if (tab.controller) {
-    tab.controller.abort()
+    if (tab.result?.live) tab.result.stop()
+    else tab.controller.abort()
     return
   }
   tab.omitted = false
@@ -728,6 +829,61 @@ async function send(demo = false) {
       sendButton()
       renderResponse()
     }
+  }
+}
+
+// Conecta o desconecta. Los mensajes anteriores se conservan al volver a conectar.
+async function toggleSocket(tab) {
+  if (tab.controller) {
+    if (tab.socket.state === 'open') await closeSocket(tab.socket).catch(e => notify(e.message))
+    else tab.controller.abort()
+    return
+  }
+  const {log = liveLog()} = tab.socket ?? {}
+  const socket = {state: 'connecting', log}
+  const paint = () => {
+    if (tab !== active) return
+    sendButton()
+    renderResponse()
+  }
+  tab.error = tab.certificate = tab.result = tab.report = null
+  try {
+    const source = withAuth(tab.r, collection(tab.group))
+    const payload = prepareSocket(source, {vars: scopeVars(collection(tab.group))}, db.timeout)
+    Object.assign(tab, {socket, controller: new AbortController()})
+    responseView = 'Cuerpo'
+    paint()
+    const cookies = wireOptions(tab).cookies
+    await openSocket(socket, {...payload, cookies}, tab.controller.signal, () => {
+      addHistory(source)
+      if (tab === active) showMessageEditor(false)
+      paint()
+    })
+  } catch (e) {
+    tab.error = e.name === 'AbortError' ? t('Conexión cancelada.') : e.message
+    tab.certificate = e.certificate
+    if (log.rows.length) log.add({kind: 'note', at: Date.now(), data: tab.error, failed: true})
+  } finally {
+    socket.state = 'closed'
+    tab.controller = null
+    paint()
+  }
+}
+function showMessageEditor(focus = true) {
+  active.field = field = 'Cuerpo'
+  renderFields()
+  renderInputs()
+  if (focus) $('#payload')?.focus()
+}
+async function sendMessage() {
+  const tab = active
+  if (tab.socket?.state !== 'open') return notify(t('Conecta antes de enviar un mensaje.'))
+  try {
+    const message = prepareMessage(tab.r, {vars: scopeVars(collection(tab.group))})
+    checkSize(message.file?.size ?? message.text.length)
+    await deliverMessage(tab.socket, message)
+  } catch (e) {
+    notify(e.message)
   }
 }
 
@@ -871,6 +1027,10 @@ $('#url').onpaste = e => {
 }
 $('#url').oninput = e => {
   active.r.url = e.target.value
+  // El esquema de la dirección elige entre WebSocket y HTTP.
+  const socket = isSocket(active.r)
+  if (/^wss?:\/\//i.test(e.target.value) ? !socket : socket && /^https?:\/\//i.test(e.target.value))
+    setMethod(socket ? 'GET' : socketMethod)
   paintUrl()
   changed()
   renderFields()
@@ -879,9 +1039,24 @@ $('#url').oninput = e => {
 $('#url').onscroll = () => {
   $('#highlight').scrollLeft = $('#url').scrollLeft
 }
+// Entre HTTP y WebSocket cambian los botones, las pestañas del editor y el panel de respuesta.
+function setMethod(method) {
+  const {r, controller} = active
+  const before = isSocket(r)
+  r.method = method
+  if (before === isSocket(r)) return
+  controller?.abort()
+  active.error = active.certificate = active.result = active.report = null
+  if (field === 'Scripts') active.field = field = 'Parámetros'
+  render()
+}
 $('#method').onchange = e => {
-  active.r.method = e.target.value
-  e.target.className = e.target.value
+  const {r} = active
+  const {value} = e.target
+  if (value === socketMethod) r.url = r.url ? r.url.replace(/^http(?=s?:\/\/)/i, 'ws') : 'wss://'
+  else r.url = r.url.replace(/^wss?:\/\/$/i, '').replace(/^ws(?=s?:\/\/)/i, 'http')
+  setMethod(value)
+  e.target.className = value
   changed()
   renderInputs()
 }
@@ -895,7 +1070,7 @@ document.addEventListener('keydown', e => {
   if (k === 'f' && !e.shiftKey && !e.altKey && openSearch()) e.preventDefault()
   if (!['enter', 's', 'o', 'k'].includes(k)) return
   e.preventDefault()
-  if (k === 'enter') send()
+  if (k === 'enter') active.socket?.state === 'open' ? sendMessage() : send()
   if (k === 's') save()
   if (k === 'o') actions.new()
   if (k === 'k') {
@@ -915,7 +1090,7 @@ $('#resize').onpointerdown = e => {
 document.querySelectorAll('[data-icon]').forEach(i => {
   i.outerHTML = icon(i.dataset.icon)
 })
-$('#method').innerHTML = joinHtml(methods.map(m => option(m, m)))
+$('#method').innerHTML = joinHtml([...methods, socketMethod].map(m => option(m, m)))
 skin()
 const first = db.collections.find(c => c.items.length)
 const recovered = requests

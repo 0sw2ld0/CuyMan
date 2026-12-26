@@ -11,7 +11,8 @@ import {randomBytes} from 'node:crypto'
 import {readFile} from 'node:fs/promises'
 import {pathToFileURL} from 'node:url'
 import {spawn} from 'node:child_process'
-import {createDemo} from './demo.js'
+import {createDemo, demoEvents} from './demo.js'
+import {echoSocket, liveConnections} from './live.js'
 import {previewStore} from './preview.js'
 import {runScripts} from './scripts.js'
 import {schedulerFor, readFlowCommand} from './scheduler.js'
@@ -46,6 +47,9 @@ const assets = new Map(
     'autocomplete.js': 'text/javascript',
     'graphql.js': 'text/javascript',
     'graphql-explorer.js': 'text/javascript',
+    'live.js': 'text/javascript',
+    'live-view.js': 'text/javascript',
+    'socket.js': 'text/javascript',
     'app-tree.js': 'text/javascript',
     'run-steps.js': 'text/javascript',
     'run-data.js': 'text/javascript',
@@ -118,6 +122,8 @@ export function createServer({
   const cookies = cookieJar()
   const login = oauthLogin({send, open: openUrl})
   const previews = previewStore()
+  const connections = liveConnections()
+  const echo = echoSocket()
   function handleNetwork({action, config, host}) {
     if (action === 'save') network.save(config)
     else if (action === 'allow') network.allow(host)
@@ -186,6 +192,7 @@ export function createServer({
           '/cookies',
           '/oauth',
           '/preview',
+          '/socket',
           '/scripts',
           '/install-vscode',
           '/vscode-status',
@@ -233,6 +240,13 @@ export function createServer({
             return reply(403, {error: t('Abre CuyMan para usar esta herramienta.')})
           return reply(200, previews.add(JSON.parse(await readBody(req, 12 * MiB))))
         }
+        if (url.pathname === '/socket') {
+          if (req.headers['sec-fetch-site'] !== 'same-origin')
+            return reply(403, {error: t('Abre CuyMan para usar esta herramienta.')})
+          const {cookies: useCookies, ...cmd} = JSON.parse(await readBody(req, 12 * MiB))
+          if (cmd.action === 'open') return await connections.connect(cmd, res, {jar: useCookies ? cookies : undefined})
+          return reply(200, await connections.handle(cmd))
+        }
         if (url.pathname === '/openapi') {
           const {text} = JSON.parse(await readBody(req, 12 * MiB))
           if (typeof text !== 'string' || Buffer.byteLength(text) > 5 * MiB)
@@ -276,10 +290,15 @@ export function createServer({
         // Al comparar entornos se usan las cookies de la sesión, pero no se cambian.
         const jar = input.cookies === 'copy' ? cookies.clone() : input.cookies === true ? cookies : undefined
         delete input.cookies
+        const watch = input.live === true
+        delete input.live
         if (script)
           return reply(200, await runScripts(input, controller.signal, {jar, redirects: input.redirects === true}))
         if (input.vault && vault) return reply(200, await vault.authorizedSend(input, controller.signal, {jar}))
-        return reply(200, await send(input, controller.signal, undefined, {jar}))
+        // Con el Llavero no: antes de mostrar una respuesta hay que ocultar en ella la credencial.
+        const live = watch ? connections.channel(res) : undefined
+        const result = await send(input, controller.signal, undefined, {jar, live})
+        return live?.started ? live.end({end: result}) : reply(200, result)
       }
       if (url.pathname.startsWith('/api/')) {
         if (url.pathname === '/api/eco' && /^multipart\/form-data;/i.test(req.headers['content-type'])) {
@@ -294,6 +313,7 @@ export function createServer({
           }
           return reply(200, {metodo: req.method, campos, archivos, cabeceras: req.headers})
         }
+        if (url.pathname === '/api/eventos' && req.method === 'GET') return demoEvents(res, url.searchParams)
         return demo(req, url, (await readBody(req, 2 * MiB)).toString(), reply)
       }
       if (!embedKey && url.pathname === '/CuyMan.vsix' && req.method === 'GET') {
@@ -324,7 +344,7 @@ export function createServer({
     } catch (error) {
       // Con `certificate`, la interfaz ofrece permitir ese servidor.
       const {message, certificate} = error
-      if (!res.destroyed) reply(400, {error: message, certificate})
+      if (!res.headersSent && !res.destroyed) reply(400, {error: message, certificate})
     }
   })
   server.on('listening', () => {
@@ -333,7 +353,10 @@ export function createServer({
       extensionUpdate = extensions.sync().catch(() => ({state: 'failed'}))
     }
   })
+  server.on('upgrade', echo.upgrade)
   server.stopFlows = () => {
+    connections.stop()
+    echo.close()
     debug.stop()
     mock.close()
     scheduler?.close()

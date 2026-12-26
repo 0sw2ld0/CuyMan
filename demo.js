@@ -72,3 +72,28 @@ export function createDemo() {
     reply(405, {error: 'Método no admitido para esta ruta'})
   }
 }
+
+// Eventos SSE de ejemplo: GET /api/eventos?cantidad=5&cada=600
+export function demoEvents(res, params) {
+  const whole = (name, initial, max) => {
+    const n = Number(params.get(name) ?? initial)
+    return Number.isInteger(n) && n > 0 ? Math.min(n, max) : initial
+  }
+  const total = whole('cantidad', 5, 1000)
+  const every = whole('cada', 600, 60000)
+  res.writeHead(200, {'Content-Type': 'text/event-stream; charset=utf-8'})
+  let n = 0
+  const next = () => {
+    n++
+    const last = n === total
+    const data = JSON.stringify({numero: n, total, mensaje: `Evento ${n} de ${total}`})
+    res.write(`id: ${n}\nevent: ${last ? 'fin' : 'avance'}\ndata: ${data}\n\n`)
+    if (last) {
+      clearInterval(timer)
+      res.end()
+    }
+  }
+  const timer = setInterval(next, every)
+  res.on('close', () => clearInterval(timer))
+  next()
+}

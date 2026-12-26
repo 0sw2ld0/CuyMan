@@ -2,6 +2,14 @@
 
 Cambios de cada versión de CuyMan, de la más reciente a la más antigua. Las versiones anteriores a la 0.27.0 se describen en [GitHub Releases](https://github.com/0sw2ld0/CuyMan/releases).
 
+## Sin publicar
+
+### Cambios
+
+- Las respuestas `text/event-stream` (SSE) muestran cada evento según llega, con su hora, nombre y datos. Se pueden filtrar y detener, y el tiempo de espera solo cuenta hasta que el servidor empieza a responder.
+- **WebSocket:** el método **WS**, o una dirección `ws://` o `wss://`, abre una conexión para enviar y recibir texto, JSON y archivos binarios. Usa las cabeceras, la autorización y las cookies de la solicitud, y el proxy y los certificados de **Red**.
+- La API de prueba añade `GET /api/eventos` y un WebSocket en `/api/eco`. La colección **Pruebas HTTP** trae un ejemplo de cada uno en las instalaciones nuevas.
+
 ## 0.31.0 · 2026-12-26
 
 ### Cambios

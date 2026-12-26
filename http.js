@@ -1,6 +1,7 @@
 import {agentSend} from './agent-access.js'
 import {answerDigest, authorize} from './authorization.js'
 import http from 'node:http'
+import {pipeline} from 'node:stream'
 import {promisify} from 'node:util'
 import zlib from 'node:zlib'
 import {cookieHeader} from './cookies.js'
@@ -71,6 +72,39 @@ async function decode(bytes, header, limit) {
   return {bytes: output, encoding, wireSize: bytes.length}
 }
 
+const inflaters = {
+  gzip: 'createGunzip',
+  'x-gzip': 'createGunzip',
+  br: 'createBrotliDecompress',
+  deflate: 'createInflate',
+  zstd: 'createZstdDecompress'
+}
+// Eventos SSE: se entregan a `live` según llegan. Terminan cuando cierra el servidor o al llegar al límite.
+async function readEvents(response, live, {head, limit, start}) {
+  const encoding = (response.headers['content-encoding'] ?? '').trim().toLowerCase()
+  const inflater = zlib[inflaters[encoding]]
+  const source = inflater ? pipeline(response, inflater(), () => {}) : response
+  const undecoded = encoding && encoding !== 'identity' && !inflater ? encoding : undefined
+  let size = 0
+  let ended
+  await live.start({...head, undecoded, ms: elapsed(start)})
+  try {
+    for await (const chunk of source) {
+      const part = chunk.subarray(0, limit - size)
+      size += part.length
+      await live.write({chunk: part.toString('base64'), at: Date.now()})
+      if (size === limit) {
+        ended = {limit: limit / MiB}
+        response.destroy()
+        break
+      }
+    }
+  } catch (error) {
+    ended = {error: error.code === 'ECONNRESET' ? t('El servidor la cerró a medias.') : error.message}
+  }
+  return {...head, undecoded, ended, size, ms: elapsed(start)}
+}
+
 export const maxRedirects = 10
 const isCredential = name => sensitive.test(name) || name.toLowerCase() === 'proxy-authorization'
 
@@ -108,7 +142,8 @@ export function redirected({method, url, headers, body, credentials = [], ...res
 // Punto de envío de la app, los flujos, la CLI y MCP. Por defecto hace una sola petición. Con
 // `redirects` sigue las respuestas 3xx, y con `jar` envía y guarda cookies. El plazo es para todos los saltos.
 // `auth` es una autorización que se calcula aquí. Se repite en cada salto del mismo servicio.
-export async function send(payload, signal, limit, {jar, discard} = {}) {
+// `live` recibe los eventos de una respuesta SSE según llegan. Una vez abierta, el plazo ya no se aplica.
+export async function send(payload, signal, limit, {jar, discard, live} = {}) {
   const {redirects, auth, ...first} = payload
   const {timeout} = payload
   const seconds = Number.isInteger(timeout) && timeout >= 1 && timeout <= 120 ? timeout : 30
@@ -118,7 +153,7 @@ export async function send(payload, signal, limit, {jar, discard} = {}) {
   // Cada envío pasa por la política de agentes, que decide si admite cookies guardadas.
   const deliver = request =>
     agentSend(request, (p, open) =>
-      sendHttp(p, {jar: open ? jar : undefined, signal, limit, discard, deadline, seconds})
+      sendHttp(p, {jar: open ? jar : undefined, signal, limit, discard, live, deadline, seconds})
     )
   let access = auth
   for (let request = first; ;) {
@@ -175,7 +210,7 @@ export function validateHttp({method, url, headers, body, vault}) {
   return {target, fields}
 }
 
-async function sendHttp(payload, {jar, signal, limit = 8 * MiB, discard = false, deadline, seconds}) {
+async function sendHttp(payload, {jar, signal, limit = 8 * MiB, discard = false, live, deadline, seconds}) {
   const {target, fields} = validateHttp(payload)
   if (jar) {
     const cookie = cookieHeader(fields.cookie, jar.match(target))
@@ -183,37 +218,50 @@ async function sendHttp(payload, {jar, signal, limit = 8 * MiB, discard = false,
   }
   const {method, body} = payload
   const start = performance.now()
+  const late = new AbortController()
+  const expire = () => late.abort(deadline.reason)
+  if (deadline.aborted) expire()
+  deadline.addEventListener('abort', expire)
   try {
     const upstream = await openRequest(target, {
       method,
       headers: fields,
-      signal: AbortSignal.any([signal, deadline])
+      signal: AbortSignal.any([signal, late.signal])
     })
     const response = await new Promise((resolve, reject) => {
       upstream.on('response', resolve)
       upstream.on('error', reject)
       upstream.end(body || undefined)
     })
+    const pairs = []
+    for (let i = 0; i < response.rawHeaders.length; i += 2) pairs.push(response.rawHeaders.slice(i, i + 2))
+    const head = {status: response.statusCode, reason: response.statusMessage, headers: pairs}
+    const keepCookies = () => {
+      if (jar) for (const text of response.headers['set-cookie'] ?? []) jar.set(text, target)
+    }
+    if (live && head.status === 200 && /^text\/event-stream\s*(;|$)/i.test(response.headers['content-type'] ?? '')) {
+      deadline.removeEventListener('abort', expire)
+      keepCookies()
+      return await readEvents(response, live, {head, limit, start})
+    }
     const received = await readBody(response, limit, {discard})
     if (discard) return {status: response.statusCode, size: received, ms: Math.round(performance.now() - start)}
     const {bytes, ...compression} = await decode(received, response.headers['content-encoding'], limit)
-    const pairs = []
-    for (let i = 0; i < response.rawHeaders.length; i += 2) pairs.push(response.rawHeaders.slice(i, i + 2))
-    if (jar) for (const text of response.headers['set-cookie'] ?? []) jar.set(text, target)
+    keepCookies()
     return {
-      status: response.statusCode,
-      reason: response.statusMessage,
-      headers: pairs,
+      ...head,
       ms: elapsed(start),
       size: bytes.length,
       ...compression,
       data: bytes.toString('base64')
     }
   } catch (error) {
-    if (deadline.aborted)
+    if (late.signal.aborted)
       throw Object.assign(new Error(t('Tiempo de espera agotado ({seconds} s).', {seconds})), {
         code: 'CUY_TIMEOUT'
       })
     throw explain(error, target)
+  } finally {
+    deadline.removeEventListener('abort', expire)
   }
 }

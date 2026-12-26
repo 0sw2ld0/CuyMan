@@ -338,5 +338,15 @@ export const en = {
   'No se pudo iniciar sesión': "Couldn't sign in",
   'La carga no admite Digest, que envía cada petición dos veces.':
     "Load tests don't support Digest, which sends every request twice.",
-  'Esta respuesta no tiene vista previa.': 'This response has no preview.'
+  'Esta respuesta no tiene vista previa.': 'This response has no preview.',
+  'El mensaje supera {n} MiB.': 'The message exceeds {n} MiB.',
+  'El servidor respondió {status} en lugar de abrir el WebSocket.':
+    'The server answered {status} instead of opening the WebSocket.',
+  'La conexión está cerrada. Vuelve a conectar.': 'The connection is closed. Connect again.',
+  'WebSocket no admite autorización Digest.': "WebSocket doesn't support Digest authorization.",
+  'WebSocket no admite claves del Llavero. Usa una variable del entorno.':
+    "WebSocket doesn't support Keychain secrets. Use an environment variable.",
+  'Ya hay {n} conexiones en vivo. Cierra una antes de abrir otra.':
+    'There are already {n} live connections. Close one before opening another.',
+  'El servidor la cerró a medias.': 'The server closed it midway.'
 }
