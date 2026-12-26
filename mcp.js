@@ -9,7 +9,7 @@ import {constants} from 'node:fs'
 import {open, readdir, realpath} from 'node:fs/promises'
 import {join} from 'node:path'
 import {fileURLToPath} from 'node:url'
-import {asJSON, attach, describe, runCollection, select, single} from './client.js'
+import {asJSON, attach, attachBody, describe, runCollection, select, single} from './client.js'
 import {exportCollection, methods} from './public/model.js'
 import {readData} from './public/run-data.js'
 import {maxIterations} from './public/run-steps.js'
@@ -33,6 +33,10 @@ const form = z
   )
   .optional()
   .describe('Campos multipart de texto o archivos en base64. No se aceptan rutas locales.')
+const file = z
+  .object({filename: z.string().min(1), base64: z.string().base64(), mime: z.string().optional()})
+  .optional()
+  .describe('Archivo en base64 que se envía sin cambios como cuerpo. No se aceptan rutas locales.')
 const common = {
   environment: environmentName.optional(),
   variables: pairs.optional(),
@@ -49,19 +53,28 @@ const endpoint = {
   url: z.string().min(1),
   headers: pairs.optional(),
   body: z.string().optional(),
-  form
+  form,
+  file
 }
-function withForm(c, rows) {
+function readFile({filename, base64, mime}) {
+  return new File([Buffer.from(base64, 'base64')], filename, {type: mime ?? 'application/octet-stream'})
+}
+function withFiles(c, {form: rows, file: body}) {
+  if (body) {
+    if (c.items.length !== 1) throw new Error('Elige una solicitud para adjuntar archivos.')
+    const content = readFile(body)
+    if (content.size > 25 * 1024 * 1024) throw new Error('El archivo supera 25 MiB.')
+    attachBody(c.items[0], content)
+  }
   if (!rows?.length) return c
   if (c.items.length !== 1) throw new Error('Elige una solicitud para adjuntar archivos.')
   let size = 0
   for (const row of rows) {
     let file
     if ('base64' in row) {
-      const bytes = Buffer.from(row.base64, 'base64')
-      size += bytes.length
+      file = readFile(row)
+      size += file.size
       if (size > 25 * 1024 * 1024) throw new Error('Los archivos superan 25 MiB.')
-      file = new File([bytes], row.filename, {type: row.mime ?? 'application/octet-stream'})
     }
     attach(c.items[0], row.key, row.value, file)
   }
@@ -256,7 +269,7 @@ export async function startMcp(
       inputSchema: {...endpoint, ...common, redirects},
       annotations: network
     },
-    async (options, {signal}) => run(withForm(single(options), options.form), options, signal, false)
+    async (options, {signal}) => run(withFiles(single(options), options), options, signal, false)
   )
   server.registerTool(
     'cuyman_run',
@@ -278,6 +291,7 @@ export async function startMcp(
         failFast: z.boolean().optional(),
         redirects,
         form,
+        file,
         ...common
       },
       annotations: network
@@ -292,7 +306,7 @@ export async function startMcp(
         throw new Error('Revisa los elementos incompatibles antes de ejecutar: ' + warnings.join(', '))
       if (options.scripts === undefined && collection.items.some(r => activeScripts(r, collection).length))
         throw new Error('Indica scripts=true para ejecutar o scripts=false para omitir.')
-      return run(withForm(collection, options.form), options, signal, options.scripts)
+      return run(withFiles(collection, options), options, signal, options.scripts)
     }
   )
   server.registerTool(
@@ -303,7 +317,7 @@ export async function startMcp(
       inputSchema: endpoint,
       annotations: readOnly
     },
-    async options => result(exportCollection(withForm(single(options), options.form)))
+    async options => result(exportCollection(withFiles(single(options), options)))
   )
   await server.connect(new StdioServerTransport())
 }

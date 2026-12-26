@@ -34,6 +34,7 @@ export function stageRuntime(dir) {
     'public/model.js',
     'public/auth.js',
     'public/tree.js',
+    'public/dynamic.js',
     'public/run-steps.js',
     'public/flow-vars.js',
     'public/runner.js',

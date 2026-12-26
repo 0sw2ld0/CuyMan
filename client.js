@@ -3,7 +3,18 @@ import {send} from './http.js'
 import {runScripts} from './scripts.js'
 import {activeScripts, applyScript, scriptInput, assign} from './public/runner.js'
 import {withAuth} from './public/auth.js'
-import {importCollection, importEnv, prepare, request, pair, part, methods, sendOptions, uid} from './public/model.js'
+import {
+  binaryFile,
+  importCollection,
+  importEnv,
+  prepare,
+  request,
+  pair,
+  part,
+  methods,
+  sendOptions,
+  uid
+} from './public/model.js'
 import {fullName, runSteps} from './public/run-steps.js'
 import {multipart} from './public/transport.js'
 import {folderList} from './public/tree.js'
@@ -73,6 +84,14 @@ export function attach(r, key, value, file) {
   } else row.value = value
 }
 
+// Archivo que se envía tal cual como cuerpo.
+export function attachBody(r, file) {
+  if (['GET', 'HEAD'].includes(r.method)) throw new Error(r.method + ' no admite cuerpo.')
+  if (!['Ninguno', 'binary'].includes(r.format)) throw new Error('La solicitud ya tiene otro tipo de cuerpo.')
+  r.format = 'binary'
+  r.file = binaryFile(file.name, [file])
+}
+
 async function runOne(r, c, scopes, {timeout = 30, signal, scripts, redirects, jar: saved, iteration}, output) {
   const options = sendOptions(r, {redirects, cookies: !!saved})
   const jar = options.cookies ? saved : undefined
@@ -98,6 +117,9 @@ async function runOne(r, c, scopes, {timeout = 30, signal, scripts, redirects, j
     const form = multipart(payload.parts)
     payload.headers.push(['Content-Type', form.headers.get('content-type')])
     payload.body = Buffer.from(await form.arrayBuffer())
+  } else if (payload.file) {
+    payload.body = Buffer.from(await payload.file.arrayBuffer())
+    delete payload.file
   }
   const res = await send({...payload, redirects: options.redirects}, signal, undefined, {jar})
   const text = Buffer.from(res.data, 'base64').toString('utf8')
@@ -131,7 +153,11 @@ export async function runCollection(c, options = {}, onResult) {
   for (const r of c.items) {
     if (scripts === undefined && activeScripts(r, c).length)
       throw new Error('Revisa los scripts y elige --scripts o --skip-scripts.')
-    if (r.format === 'form-data' && r.parts.some(p => p.enabled && p.type === 'file' && !p.files.length)) {
+    const files = {
+      'form-data': r.parts.filter(p => p.enabled && p.type === 'file'),
+      binary: [r.file ?? {files: []}]
+    }[r.format]
+    if (files?.some(p => !p.files.length)) {
       throw new Error('Faltan archivos adjuntos para «' + fullName(r) + '».')
     }
   }

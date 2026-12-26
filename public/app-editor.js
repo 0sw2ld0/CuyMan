@@ -1,9 +1,20 @@
 // Editor de la solicitud: pestañas, parámetros, cabeceras, cuerpo, formulario y scripts.
 import {authEditor} from './auth-editor.js'
 import {authSource, newAuth, withAuth} from './auth.js'
-import {expander, params, scriptGroups, pair, sendDefaults, updateQuery, part, asyncExamples} from './model.js'
+import {
+  asyncExamples,
+  binaryFile,
+  expander,
+  pair,
+  params,
+  part,
+  scriptGroups,
+  sendDefaults,
+  updateQuery
+} from './model.js'
 import {html, joinHtml} from './html.js'
 import {t} from './i18n.js'
+import {formatBytes} from './response-view.js'
 
 export function requestEditor(ctx) {
   const {button, changed, collection, option, paintUrl} = ctx
@@ -18,6 +29,7 @@ export function requestEditor(ctx) {
     fields['Parámetros'] += r.pathVars?.length ?? 0
     if (r.format === 'urlencoded') fields.Cuerpo = r.encoded?.length ?? 0
     if (r.format === 'form-data') fields.Cuerpo = r.parts.length
+    if (r.format === 'binary') fields.Cuerpo = r.file?.src ? 1 : 0
     fields.Scripts = scriptGroups(r, collection(ctx.active.group))
       .flatMap(g => g.events)
       .filter(e => e.code.trim() && !e.disabled).length
@@ -100,9 +112,10 @@ export function requestEditor(ctx) {
     } else if (ctx.field === 'Cuerpo') {
       const allowed = !['GET', 'HEAD'].includes(r.method)
       el.innerHTML = allowed
-        ? html`<div class="bodyTools"><select id="format" aria-label="${t('Tipo de cuerpo')}">${joinHtml(['Ninguno', 'JSON', 'Texto', 'form-data', 'urlencoded', 'graphql'].map(n => option(n, {urlencoded: 'x-www-form-urlencoded', graphql: 'GraphQL'}[n] ?? t(n), r.format)))}</select>
+        ? html`<div class="bodyTools"><select id="format" aria-label="${t('Tipo de cuerpo')}">${joinHtml(['Ninguno', 'JSON', 'Texto', 'form-data', 'urlencoded', 'binary', 'graphql'].map(n => option(n, {urlencoded: 'x-www-form-urlencoded', graphql: 'GraphQL', binary: t('Archivo binario')}[n] ?? t(n), r.format)))}</select>
         ${r.format === 'form-data' ? html`<button id="addText">${t('+ Texto')}</button><button id="addFile">${t('+ Archivo')}</button><small>25 MiB</small>` : ''}
-        ${r.format === 'JSON' ? html`<button data-act="pretty">${t('Formatear JSON')}</button>` : ''}</div>
+        ${r.format === 'JSON' ? html`<button data-act="pretty">${t('Formatear JSON')}</button>` : ''}
+        ${r.format === 'graphql' ? html`<button data-act="graphSchema">${t('Explorar esquema')}</button>` : ''}</div>
         ${
           r.format === 'urlencoded'
             ? html`<div id="encoded"></div>`
@@ -111,8 +124,8 @@ export function requestEditor(ctx) {
           <label>${t('Consulta GraphQL')}<textarea id="payload" spellcheck="false" placeholder="${t('query Buscar($id: ID!) { usuario(id: $id) { nombre } }')}">${r.body}</textarea></label>
           <label>${t('Variables JSON')}<textarea id="graphVars" spellcheck="false" placeholder='{"id": 1}'>${r.graphVars}</textarea></label>
           <label>${t('Nombre de operación (opcional)')}<input id="operationName" value="${r.operationName}"></label></div>`
-              : r.format === 'form-data'
-                ? html`<div id="parts"></div>`
+              : ['form-data', 'binary'].includes(r.format)
+                ? html`<div id="${r.format === 'binary' ? 'binary' : 'parts'}"></div>`
                 : r.format === 'Ninguno'
                   ? ''
                   : html`<textarea id="payload" spellcheck="false" aria-label="${t('Cuerpo de solicitud')}">${r.body}</textarea>`
@@ -132,6 +145,7 @@ export function requestEditor(ctx) {
           renderFields()
         }
       if (ctx.$('#parts')) multipartEditor(r)
+      if (ctx.$('#binary')) binaryEditor(r)
       if (ctx.$('#encoded'))
         grid(ctx.$('#encoded'), structuredClone(r.encoded ?? []), rows => {
           r.encoded = rows
@@ -187,6 +201,27 @@ export function requestEditor(ctx) {
         changed()
         renderFields()
       }
+  }
+
+  function binaryEditor(r) {
+    const root = ctx.$('#binary')
+    const [file] = r.file?.files ?? []
+    root.innerHTML = html`<div class="part"><label class="pick"><input type="file" aria-label="${t('Elegir archivo')}"><span class="clip">${file ? file.name + ' · ' + formatBytes(file.size) : r.file?.src ? t('Elegir · {file}', {file: r.file.src}) : t('Elegir archivo…')}</span></label>
+      ${r.file?.src ? button('removeFile', 'trash', t('Quitar archivo')) : ''}</div>
+      <p class="muted">${t('Se envía el contenido del archivo sin cambios, hasta 25 MiB. Con la solicitud solo se guarda su nombre. Para indicar otro tipo añade la cabecera Content-Type.')}</p>`
+    const choose = value => {
+      if (value) r.file = value
+      else delete r.file
+      changed()
+      renderFields()
+      binaryEditor(r)
+    }
+    root.querySelector('input').onchange = e => {
+      const [selected] = e.target.files
+      if (selected) choose(binaryFile(selected.name, [selected]))
+    }
+    const remove = root.querySelector('button')
+    if (remove) remove.onclick = () => choose()
   }
 
   function multipartEditor(r) {

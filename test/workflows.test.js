@@ -6,6 +6,7 @@ import {mkdtemp, stat} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {setTimeout as wait} from 'node:timers/promises'
+import {requirements} from '../public/flow-vars.js'
 import {executeFlow, validateFlow, workflows} from '../workflows.js'
 
 const shell = (id, command) => ({id, type: 'bash', name: id, x: 0, y: 0, command})
@@ -152,6 +153,33 @@ test('variables de HTTP y Bash, valores fijos, JSON, cabeceras y protección del
   assert.equal(await executeFlow(f, new AbortController().signal, (s, n, d) => failed.push(d)), 'error')
   assert.match(failed.at(-1).output, /inexistente/)
   assert.equal(failed.at(-1).details.request, undefined)
+})
+
+test('un paso HTTP genera datos de prueba sin pedirlos y registra los que envió', async t => {
+  const node = await service(t)
+  let received
+  const app = http.createServer(async (req, res) => {
+    let body = ''
+    for await (const chunk of req) body += chunk
+    received = {url: req.url, body: JSON.parse(body)}
+    res.end('{}')
+  })
+  app.listen(0, '127.0.0.1')
+  await once(app, 'listening')
+  t.after(() => app.close())
+  Object.assign(node, {
+    method: 'POST',
+    url: `http://127.0.0.1:${app.address().port}/{{$randomInt}}`,
+    body: '{"correo":"{{$randomEmail}}","texto":"{{$randomLoremParagraphs}}"}'
+  })
+  assert.deepEqual(requirements(node), [])
+  const logs = []
+  const run = executeFlow(flow([node]), new AbortController().signal, (s, n, d) => d && logs.push(d))
+  assert.equal(await run, 'success')
+  assert.match(received.url, /^\/\d+$/)
+  assert.match(received.body.texto, /\n\n/)
+  assert.ok(logs[0].details.request.url.endsWith(received.url))
+  assert.deepEqual(logs[0].details.request.body, received.body)
 })
 
 test('las ramas deben garantizar el origen antes de programar o ejecutar', async () => {

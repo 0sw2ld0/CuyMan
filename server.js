@@ -12,6 +12,7 @@ import {readFile} from 'node:fs/promises'
 import {pathToFileURL} from 'node:url'
 import {spawn} from 'node:child_process'
 import {createDemo} from './demo.js'
+import {previewStore} from './preview.js'
 import {runScripts} from './scripts.js'
 import {schedulerFor, readFlowCommand} from './scheduler.js'
 import {extensionManager, packagePath} from './vscode.js'
@@ -39,6 +40,12 @@ const assets = new Map(
     'auth.js': 'text/javascript',
     'auth-editor.js': 'text/javascript',
     'tree.js': 'text/javascript',
+    'codegen.js': 'text/javascript',
+    'dynamic.js': 'text/javascript',
+    'response-view.js': 'text/javascript',
+    'autocomplete.js': 'text/javascript',
+    'graphql.js': 'text/javascript',
+    'graphql-explorer.js': 'text/javascript',
     'app-tree.js': 'text/javascript',
     'run-steps.js': 'text/javascript',
     'run-data.js': 'text/javascript',
@@ -110,6 +117,7 @@ export function createServer({
   // Cookies de la sesión de la app. Se pierden al cerrarla.
   const cookies = cookieJar()
   const login = oauthLogin({send, open: openUrl})
+  const previews = previewStore()
   function handleNetwork({action, config, host}) {
     if (action === 'save') network.save(config)
     else if (action === 'allow') network.allow(host)
@@ -177,6 +185,7 @@ export function createServer({
           '/network',
           '/cookies',
           '/oauth',
+          '/preview',
           '/scripts',
           '/install-vscode',
           '/vscode-status',
@@ -218,6 +227,11 @@ export function createServer({
           const controller = new AbortController()
           res.on('close', () => controller.abort())
           return reply(200, await login.handle(cmd, {port: req.socket.localPort, signal: controller.signal}))
+        }
+        if (url.pathname === '/preview') {
+          if (req.headers['sec-fetch-site'] !== 'same-origin')
+            return reply(403, {error: t('Abre CuyMan para usar esta herramienta.')})
+          return reply(200, previews.add(JSON.parse(await readBody(req, 12 * MiB))))
         }
         if (url.pathname === '/openapi') {
           const {text} = JSON.parse(await readBody(req, 12 * MiB))
@@ -296,6 +310,10 @@ export function createServer({
           "default-src 'self'; frame-ancestors vscode-webview: vscode-file:; object-src 'none'; base-uri 'none'; form-action 'none'"
         )
         res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin')
+      }
+      if (req.method === 'GET' && url.pathname.startsWith('/preview/')) {
+        const ancestors = "'self'" + (embedKey ? ' vscode-webview: vscode-file:' : '')
+        if (previews.serve(url.pathname.slice(9), res, ancestors)) return
       }
       const file = url.pathname === '/' ? 'index.html' : url.pathname.slice(1)
       if (req.method !== 'GET' || !assets.has(file)) return reply(404, {error: t('Ruta desconocida')})

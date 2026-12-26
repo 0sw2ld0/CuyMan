@@ -1,4 +1,5 @@
-import {applyAuth, cleanAuth, exportAuth, hasLiteral, importAuth, newAuth} from './auth.js'
+import {appendQuery, applyAuth, cleanAuth, exportAuth, hasLiteral, importAuth, newAuth} from './auth.js'
+import {dynamicValue, fillDynamic} from './dynamic.js'
 import {folderKeys, outline} from './tree.js'
 import {t} from './i18n.js'
 
@@ -134,27 +135,8 @@ export function updateQuery(req, rows) {
 export function part(key = '', type = 'text', value = '') {
   return {...pair(key, value), type, src: null, files: []}
 }
-// Esta función pura también se evalúa dentro de QuickJS. Datos de prueba, nunca secretos.
-export const dynamicNames = ['$timestamp', '$isoTimestamp', '$randomInt', '$randomBoolean', '$guid', '$randomUUID']
-export function dynamicValue(key) {
-  switch (key) {
-    case '$timestamp':
-      return String(Math.floor(Date.now() / 1000))
-    case '$isoTimestamp':
-      return new Date().toISOString()
-    case '$randomInt':
-      return String(Math.floor(Math.random() * 1001))
-    case '$randomBoolean':
-      return String(Math.random() < 0.5)
-    case '$guid':
-    case '$randomUUID':
-      return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => {
-        const n = Math.floor(Math.random() * 16)
-        return (c === 'x' ? n : (n & 3) | 8).toString(16)
-      })
-  }
-}
-
+// Archivo que se envía tal cual como cuerpo. Solo se guarda su nombre; el contenido se vuelve a elegir.
+export const binaryFile = (src, files = []) => ({src: src || files[0]?.name || null, files})
 export function resolvePath(req, expand) {
   const pathVars = new Map((req.pathVars ?? []).filter(v => v.enabled).map(v => [v.key, v.value]))
   const raw = req.url.trim()
@@ -225,6 +207,12 @@ export function prepare(req, env, timeout) {
       headers: headers.filter(([k]) => k.toLowerCase() !== 'content-type')
     }
   }
+  if (req.format === 'binary' && !['GET', 'HEAD'].includes(req.method)) {
+    const file = req.file?.files?.[0]
+    if (!file) throw new Error(t('Selecciona el archivo que se envía como cuerpo.'))
+    if (!has('content-type')) headers.push(['Content-Type', file.type || 'application/octet-stream'])
+    return {url, method: req.method, headers, body: '', file, timeout, ...access}
+  }
   if (!['GET', 'HEAD'].includes(req.method) && ['urlencoded', 'graphql'].includes(req.format)) {
     const form = req.format === 'urlencoded'
     const body = form
@@ -233,14 +221,17 @@ export function prepare(req, env, timeout) {
         ).toString()
       : graphqlBody({
           query: expand(req.body),
-          variables: expand(req.graphVars ?? ''),
+          variables: expand(fillDynamic(req.graphVars ?? '', true)),
           operationName: expand(req.operationName ?? '')
         })
     if (!has('content-type'))
       headers.push(['Content-Type', form ? 'application/x-www-form-urlencoded' : 'application/json'])
     return {url, method: req.method, headers, body, timeout, ...access}
   }
-  const body = req.format === 'Ninguno' || ['GET', 'HEAD'].includes(req.method) ? '' : expand(req.body)
+  const body =
+    req.format === 'Ninguno' || ['GET', 'HEAD'].includes(req.method)
+      ? ''
+      : expand(fillDynamic(req.body, req.format === 'JSON'))
   if (body && req.format === 'JSON') {
     try {
       JSON.parse(body)
@@ -264,26 +255,35 @@ export function curl(input) {
   if (input.vault) throw Error(t('Las credenciales del Llavero no se exportan a cURL.'))
   const quote = value => "'" + value.replaceAll("'", "'\\''") + "'"
   // Con -X POST, cURL repetiría el POST en cada salto. Si hay cuerpo, ya elige POST por su cuenta.
-  const implied = input.redirects && input.method === 'POST' && (input.body || input.parts)
+  const implied = input.redirects && input.method === 'POST' && (input.body || input.parts || input.file)
   const verb = input.method === 'HEAD' ? '-I' : implied ? '' : '-X ' + input.method
-  const args = [['curl', input.redirects ? '-L' : '', verb, quote(input.url)].filter(Boolean).join(' ')]
-  const {type, user, secret, region, service, sessionToken, place, prefix} = input.auth ?? {}
+  // Sin -g, cURL interpreta los corchetes y las llaves de la URL como rangos.
+  const literal = /[[\]{}]/.test(input.url) ? '-g' : ''
+  const {type, user, secret, region, service, sessionToken, place, prefix, key: param} = input.auth ?? {}
+  // El token se calcula al enviar, así que el comando deja su sitio marcado.
+  const token = ['oauth2', 'jwt'].includes(type) ? place : undefined
+  const address =
+    token === 'query'
+      ? quote(appendQuery(input.url.split('#')[0], param ?? 'access_token', '')) + '"$TOKEN"'
+      : quote(input.url)
+  const args = [['curl', literal, input.redirects ? '-L' : '', verb, address].filter(Boolean).join(' ')]
   if (type === 'digest') args.push('--digest -u ' + quote(user + ':' + secret))
   if (type === 'awsv4') {
     args.push('--aws-sigv4 ' + quote(`aws:amz:${region}:${service}`) + ' -u ' + quote(user + ':' + secret))
     if (sessionToken) args.push('-H ' + quote('X-Amz-Security-Token: ' + sessionToken))
   }
-  // El token se calcula al enviar, así que el comando deja su sitio marcado.
-  if (['oauth2', 'jwt'].includes(type) && place !== 'query')
+  if (token && token !== 'query')
     args.push('-H ' + quote(['Authorization:', prefix, ''].filter(v => v !== undefined).join(' ')) + '"$TOKEN"')
   for (const [key, value] of input.headers) args.push('-H ' + quote(key + ': ' + value))
   if (input.body) args.push('--data-raw ' + quote(input.body))
+  if (input.file) args.push('--data-binary ' + quote('@' + input.file.name))
   for (const p of input.parts ?? []) {
     if (p.type === 'text') args.push('--form-string ' + quote(p.key + '=' + p.value))
     else
       for (const file of p.files) {
         if (!/^[\w.[\]-]+$/.test(p.key)) throw new Error(t('Clave de archivo incompatible con cURL.'))
-        args.push('-F ' + quote(p.key + '=@"' + file.name.replace(/["\\]/g, '\\$&') + '"'))
+        const mime = p.contentType ? ';type=' + p.contentType : ''
+        args.push('-F ' + quote(p.key + '=@"' + file.name.replace(/["\\]/g, '\\$&') + '"' + mime))
       }
   }
   return args.join(' ' + String.fromCharCode(92, 10) + '  ')
@@ -292,7 +292,7 @@ export function curl(input) {
 // Las credenciales directas solo viven en la pestaña abierta.
 export function storable(req) {
   const copy = structuredClone(req)
-  for (const row of copy.parts ?? []) row.files = []
+  for (const row of [...(copy.parts ?? []), ...(copy.file ? [copy.file] : [])]) row.files = []
   copy.auth = cleanAuth(copy.auth)
   return copy
 }
@@ -306,6 +306,7 @@ export function storableCollection(c) {
 
 const schema = 'https://schema.getpostman.com/json/collection/v2.1.0/collection.json'
 const asText = v => (v == null ? '' : String(v))
+const basename = path => asText(path).split(/[\\/]/).pop()
 const description = source => {
   const d = source?.description
   if (typeof d === 'string') return {description: d}
@@ -488,13 +489,15 @@ export function importCollection(doc) {
         r.format = r.rawLanguage === 'json' ? 'JSON' : 'Texto'
       } else if (src.body?.mode === 'formdata') {
         r.format = 'form-data'
-        const basename = path => asText(path).split(/[\\/]/).pop()
         r.parts = (src.body.formdata ?? []).map(p => ({
           ...part(asText(p.key), p.type === 'file' ? 'file' : 'text', asText(p.value)),
           src: Array.isArray(p.src) ? p.src.map(basename) : basename(p.src) || null,
           enabled: !p.disabled,
           contentType: asText(p.contentType)
         }))
+      } else if (src.body?.mode === 'file') {
+        r.format = 'binary'
+        r.file = binaryFile(basename(src.body.file?.src))
       } else if (src.body?.mode) warnings.add(t('Cuerpo') + ' ' + src.body.mode)
       r.auth = readAuth(src.auth)
       // Los ejemplos de respuesta se conservan con el formato de Postman.
@@ -550,6 +553,8 @@ function exportRequest(source) {
         ...(p.type === 'file' ? {src: p.src} : {value: p.value})
       }))
     }
+  } else if (r.format === 'binary') {
+    req.body = {mode: 'file', file: r.file?.src ? {src: r.file.src} : {}}
   } else if (r.format !== 'Ninguno') {
     req.body = {
       mode: 'raw',

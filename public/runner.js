@@ -15,7 +15,7 @@ export function scriptInput({r, scopes, scripts, timeout, prepared, result, iter
     url: prepared?.url ?? r.url,
     query: params(prepared ? {url: prepared.url, disabled: []} : r).filter(p => p.enabled),
     pathVars: (r.pathVars ?? []).filter(p => p.enabled),
-    mode: {'form-data': 'formdata', urlencoded: 'urlencoded', graphql: 'graphql'}[r.format] ?? 'raw',
+    mode: {'form-data': 'formdata', urlencoded: 'urlencoded', graphql: 'graphql', binary: 'file'}[r.format] ?? 'raw',
     encoded: r.format === 'urlencoded' ? r.encoded?.filter(p => p.enabled) : undefined,
     graphql:
       r.format === 'graphql'

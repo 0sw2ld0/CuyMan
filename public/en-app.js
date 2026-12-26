@@ -55,7 +55,6 @@ export const en = {
   'Comparar entornos': 'Compare environments',
   Comparar: 'Compare',
   'Importar cURL': 'Import cURL',
-  'Generar cURL': 'Generate cURL',
   'Guardar solicitud': 'Save request',
   Guardar: 'Save',
   Enviar: 'Send',
@@ -126,9 +125,6 @@ export const en = {
   'Eliminar solicitud': 'Delete request',
   '{name} (copia)': '{name} (copy)',
   'Se eliminará «{name}» de la colección.': '“{name}” will be deleted from the collection.',
-  'Código cURL': 'cURL code',
-  'El comando incluye los valores resueltos y las credenciales de la solicitud.':
-    "The command includes the resolved values and the request's credentials.",
   Copiar: 'Copy',
   respuesta: 'response',
   'Atajos de teclado': 'Keyboard shortcuts',
@@ -469,6 +465,66 @@ export const en = {
     'Set TOKEN in the terminal: CuyMan computes that token when sending.',
   'Colección importada sin sus ejemplos de respuesta: no caben en este navegador.':
     "Collection imported without its response examples: they don't fit in this browser.",
+
+  // Código, vista previa, búsqueda, variables sugeridas, archivo binario y GraphQL
+  Código: 'Code',
+  'Generar código': 'Generate code',
+  'Código de la solicitud': 'Request code',
+  Lenguaje: 'Language',
+  'El código incluye los valores resueltos y las credenciales de la solicitud.':
+    'The code includes the resolved values and the request credentials.',
+  'Las credenciales del Llavero no se exportan a código.': "Keychain credentials aren't exported to code.",
+  'Define la variable de entorno TOKEN: CuyMan calcula ese token al enviar.':
+    'Set the TOKEN environment variable: CuyMan computes that token when sending.',
+  'Falta la firma AWS Signature v4: CuyMan la calcula al enviar.':
+    'The AWS Signature v4 is missing: CuyMan computes it when sending.',
+  'Falta la autorización Digest: fetch no la calcula.': "Digest authorization is missing: fetch doesn't compute it.",
+  'Falta la autorización Digest: HttpClient no la calcula.':
+    "Digest authorization is missing: HttpClient doesn't compute it.",
+  'Buscar en la respuesta': 'Search the response',
+  'Cerrar búsqueda': 'Close search',
+  Anterior: 'Previous',
+  Siguiente: 'Next',
+  '{n} de {total}': '{n} of {total}',
+  'Imagen de la respuesta': 'Response image',
+  'No se pudo mostrar esta imagen.': "This image couldn't be shown.",
+  'VS Code no muestra PDF. Descárgalo para abrirlo.': "VS Code doesn't show PDFs. Download it to open it.",
+  'Vista sin scripts ni contenido de internet.': 'Shown without scripts or internet content.',
+  'Vista sin scripts, con imágenes y estilos de internet.':
+    'Shown without scripts, with images and styles from the internet.',
+  'Cargar imágenes y estilos externos': 'Load external images and styles',
+  Variables: 'Variables',
+  Globales: 'Globals',
+  Dinámica: 'Dynamic',
+  'Archivo binario': 'Binary file',
+  'Elegir archivo': 'Choose file',
+  'Elegir archivo…': 'Choose file…',
+  'Quitar archivo': 'Remove file',
+  'Se envía el contenido del archivo sin cambios, hasta 25 MiB. Con la solicitud solo se guarda su nombre. Para indicar otro tipo añade la cabecera Content-Type.':
+    'The file content is sent unchanged, up to 25 MiB. Only its name is saved with the request. To set another type, add a Content-Type header.',
+  'Selecciona el archivo que se envía como cuerpo.': 'Choose the file to send as the body.',
+  'El archivo supera 25 MiB.': 'The file is larger than 25 MiB.',
+  'Elige un archivo o un cuerpo de datos.': 'Choose a file or a data body.',
+  'Explorar esquema': 'Explore schema',
+  'Esquema de GraphQL': 'GraphQL schema',
+  'Consultando el esquema…': 'Loading the schema…',
+  'Volver a consultar el esquema': 'Load the schema again',
+  'Usar en la solicitud': 'Use in the request',
+  'Elige una operación.': 'Choose an operation.',
+  'Elige una operación para ver sus argumentos y campos.': 'Choose an operation to see its arguments and fields.',
+  'Buscar operación': 'Search operation',
+  'Buscar entre {n}': 'Search {n}',
+  'Hay {n} más. Escribe parte del nombre.': 'There are {n} more. Type part of the name.',
+  Argumentos: 'Arguments',
+  Campos: 'Fields',
+  obsoleto: 'deprecated',
+  'Sustituye la consulta que hay en la solicitud.': 'Replaces the query in the request.',
+  'Los scripts previos no se ejecutan al consultar el esquema.':
+    "Pre-request scripts don't run when loading the schema.",
+  'El servidor respondió {status} sin un JSON de GraphQL. Revisa la URL y la autorización.':
+    'The server responded {status} without GraphQL JSON. Check the URL and the authorization.',
+  'El servidor no devolvió su esquema. Puede tener la introspección desactivada. {detail}':
+    "The server didn't return its schema. It may have introspection disabled. {detail}",
 
   // collection-runner.js, run-steps.js y run-data.js
   'La colección está vacía.': 'The collection is empty.',

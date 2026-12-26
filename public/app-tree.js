@@ -215,6 +215,7 @@ export function collectionTree(ctx) {
       : t('Usa la de «{name}» · {type}', {name, type: authName(auth.type)})
   // Autorización de una colección o carpeta. Las variables salen del entorno activo y de la colección.
   function groupAuth(el, c, auth, inherited, onChange = () => {}) {
+    el.collection = c // Para sugerir sus variables al escribir.
     authEditor(el, {
       auth,
       inherited,

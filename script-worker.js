@@ -3,7 +3,7 @@ import {readFile} from 'node:fs/promises'
 import {getQuickJS} from 'quickjs-emscripten'
 import {cookieJar} from './cookies.js'
 import {setNetwork} from './network.js'
-import {dynamicValue} from './public/model.js'
+import {dynamicValue} from './public/dynamic.js'
 import {scriptRequest} from './script-http.js'
 
 // Esta función se convierte en código para el intérprete WebAssembly. Ningún

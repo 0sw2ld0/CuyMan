@@ -2,6 +2,27 @@
 
 Cambios de cada versión de CuyMan, de la más reciente a la más antigua. Las versiones anteriores a la 0.27.0 se describen en [GitHub Releases](https://github.com/0sw2ld0/CuyMan/releases).
 
+## Sin publicar
+
+### Cambios
+
+- **Código**, en la barra de la solicitud, la escribe en cURL, JavaScript (fetch), Python (requests) o Java (HttpClient). Sustituye al botón **cURL**.
+- La respuesta se puede ver como página HTML, imagen o PDF. La vista de HTML no ejecuta scripts ni carga nada de internet hasta que lo pidas.
+- **Buscar en la respuesta**, también con ⌘ + F, resalta las coincidencias y salta entre ellas.
+- Al escribir `{{` en una solicitud o en la autorización de una carpeta o colección se sugieren las variables, con su valor y su origen.
+- Más de 80 variables dinámicas con los nombres de Postman, como `{{$randomEmail}}`, `{{$randomFullName}}` o `{{$randomPrice}}`. Valen también en los scripts y en los pasos HTTP de los flujos.
+- **Cuerpo → Archivo binario** envía un archivo sin cambios. Se importa y exporta en formato Postman y como `--data-binary` de cURL. La CLI añade `--body-file` y MCP acepta `file`.
+- **Explorar esquema**, en un cuerpo GraphQL, muestra las operaciones del servidor y arma la consulta con los campos que marques.
+- **Descargar respuesta** usa la extensión del tipo recibido.
+
+### Correcciones
+
+- El cURL generado funciona con corchetes o llaves en la URL, conserva el tipo de cada archivo e incluye el token cuando va en la URL.
+
+### Al actualizar
+
+- Para usar las variables dinámicas en flujos en segundo plano, ejecuta `cuyman background install`.
+
 ## 0.30.0 · 2026-12-26
 
 ### Cambios

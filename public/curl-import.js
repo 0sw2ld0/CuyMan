@@ -1,5 +1,5 @@
 import {newAuth} from './auth.js'
-import {request, methods, pair, part} from './model.js'
+import {binaryFile, request, methods, pair, part} from './model.js'
 import {html} from './html.js'
 import {t} from './i18n.js'
 
@@ -130,6 +130,12 @@ export function importCurl(text) {
     } else if (
       ['-d', '--data', '--data-raw', '--data-ascii', '--data-binary', '--data-urlencode', '--json'].includes(flag)
     ) {
+      if (flag === '--data-binary' && v.startsWith('@') && v.length > 1 && v !== '@-') {
+        if (data.length || r.file) throw new Error(t('Elige un archivo o un cuerpo de datos.'))
+        r.file = binaryFile(v.slice(1).split(/[\\/]/).pop())
+        notes.add(t('Vuelve a seleccionar los archivos antes de enviar.'))
+        continue
+      }
       if (flag !== '--data-raw' && v.startsWith('@'))
         throw new Error(t('No se leen archivos locales. Pega el contenido o usa un formulario.'))
       if (flag === '--data-urlencode') {
@@ -159,13 +165,19 @@ export function importCurl(text) {
         r.auth.sessionToken = value
       })
   }
+  if (r.file && (r.parts.length || data.length || get)) throw new Error(t('Elige un archivo o un cuerpo de datos.'))
   if (r.parts.length && (data.length || get)) throw new Error(t('Elige un formulario o un cuerpo de datos.'))
-  r.method = method || (get ? 'GET' : r.parts.length || data.length ? 'POST' : 'GET')
+  r.method = method || (get ? 'GET' : r.parts.length || data.length || r.file ? 'POST' : 'GET')
   if (!methods.includes(r.method)) throw new Error(t('Método HTTP no admitido.'))
   if (get && data.length) r.url += (r.url.includes('?') ? '&' : '?') + data.join('&')
   if (r.parts.length) {
     r.format = 'form-data'
     r.headers = r.headers.filter(h => h.key.toLowerCase() !== 'content-type')
+  } else if (r.file) {
+    r.format = 'binary'
+    // Es la cabecera que añade cURL si no se indica otra.
+    if (!r.headers.some(h => h.key.toLowerCase() === 'content-type'))
+      r.headers.push(pair('Content-Type', 'application/x-www-form-urlencoded'))
   } else if (!get && data.length) {
     const type = r.headers.find(h => h.key.toLowerCase() === 'content-type')?.value
     r.body = data.join('&')

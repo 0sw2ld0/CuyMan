@@ -97,6 +97,10 @@ test('MCP con SDK real lista, describe, ejecuta scripts y exporta sin enviar', a
   )
   assert.equal(JSON.parse(upload.results[0].body).archivos[0].bytes, 4)
   assert.equal(value(await call('export_postman', {url})).item[0].request.url.raw, url)
+  const file = {filename: 'datos.txt', base64: 'aG9sYQ==', mime: 'text/x-prueba'}
+  const sent = JSON.parse(value(await call('request', {method: 'POST', url: baseUrl + '/eco', file})).results[0].body)
+  assert.equal(sent.cuerpo, 'hola')
+  assert.equal(sent.cabeceras['content-type'], 'text/x-prueba')
 })
 test('MCP deniega rutas externas y scripts sin habilitación', async t => {
   const call = await connect(t)

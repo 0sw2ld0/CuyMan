@@ -1,10 +1,33 @@
-// Panel de respuesta: estado, tiempos, cuerpo, cabeceras y resultados de las pruebas.
+// Panel de respuesta: estado, tiempos, cuerpo, vista previa, búsqueda, cabeceras y resultados de las pruebas.
 import {icon} from './icons.js'
 import {html, joinHtml} from './html.js'
 import {t} from './i18n.js'
+import {formatBytes, markMatches} from './response-view.js'
+import {toolRequest} from './tools.js'
+
+const maxMatches = 2000
+// Formas de ver cada tipo de respuesta. La primera es la inicial.
+const views = {
+  json: {Formato: 'JSON', Original: t('Original')},
+  html: {Original: 'HTML', Vista: t('Vista previa')},
+  image: {Vista: t('Vista previa'), Original: t('Original')},
+  pdf: {Vista: t('Vista previa'), Original: t('Original')}
+}
+const readBase64 = bytes =>
+  new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(reader.result.split(',')[1] ?? '')
+    reader.onerror = () => reject(reader.error)
+    reader.readAsDataURL(new Blob([bytes]))
+  })
 
 export function responsePanel(ctx) {
   const {button, option} = ctx
+  const chosen = {} // Última vista elegida para cada tipo de respuesta.
+  const previews = new WeakMap()
+  const search = {open: false, text: '', index: 0, found: []}
+  const kindOf = res => (res.pretty !== undefined ? 'json' : res.kind)
+  const modeOf = res => chosen[kindOf(res)] ?? Object.keys(views[kindOf(res)] ?? {Original: ''})[0]
   function codeView(body, json) {
     if (body.length > 250000) return html`<pre>${body}</pre>`
     const token = /"(?:\\.|[^"\\])*"(?=\s*:)|"(?:\\.|[^"\\])*"|-?\d+(?:\.\d+)?(?:e[+-]?\d+)?|true|false|null/gi
@@ -30,8 +53,7 @@ export function responsePanel(ctx) {
   function renderResponse() {
     const {result: res, error, certificate, controller} = ctx.active
     const el = ctx.$('#response')
-    const bytes = n => (n >= 1024 ? (n / 1024).toFixed(2) + ' KB' : n + ' B')
-    const size = bytes(res?.size)
+    const size = formatBytes(res?.size)
     const hops = res?.redirects ?? []
     const examples = ctx.savedItem(ctx.active)?.examples ?? []
     const stats = res
@@ -53,17 +75,25 @@ export function responsePanel(ctx) {
     }
     const showBody = ctx.responseView === 'Cuerpo'
     const report = ctx.active.report
-    const pretty = ctx.responseMode === 'Formato' && res.pretty !== undefined
+    const modes = Object.entries(views[kindOf(res)] ?? {})
+    const mode = modeOf(res)
+    const asText = showBody && mode !== 'Vista' && res.size > 0
     el.innerHTML += html`<nav class="tabs" id="resultTabs">
       <button class="${showBody ? 'selected' : ''}" data-act="responseTab" data-id="Cuerpo">${t('Cuerpo')}</button>
       <button class="${ctx.responseView === 'Cabeceras' ? 'selected' : ''}" data-act="responseTab" data-id="Cabeceras">${t('Cabeceras')} <small>${res.headers.length}</small></button>
       ${report ? html`<button class="${ctx.responseView === 'Pruebas' ? 'selected' : ''}" data-act="responseTab" data-id="Pruebas">${t('Pruebas')} <small class="${report.some(item => item.ok === false) ? 'danger' : ''}">${report.filter(item => item.ok).length}/${report.filter(item => item.ok !== undefined).length}</small></button>` : ''}
       <span class="grow"></span>${
         showBody
-          ? html`<div class="viewTools">${res.pretty !== undefined ? html`<select id="viewMode" aria-label="${t('Formato de respuesta')}">${option('Formato', 'JSON', ctx.responseMode)}${option('Original', t('Original'), ctx.responseMode)}</select>` : t('Original')}
-      ${button('wrap', 'wrap', t('Ajustar líneas'))}</div>`
+          ? html`<div class="viewTools">${modes.length ? html`<select id="viewMode" aria-label="${t('Formato de respuesta')}">${modes.map(([id, name]) => option(id, name, mode))}</select>` : t('Original')}
+      ${asText ? [button('findResponse', 'search', t('Buscar en la respuesta')), button('wrap', 'wrap', t('Ajustar líneas'))] : ''}</div>`
           : ''
       }</nav>
+      ${
+        asText && search.open
+          ? html`<div id="responseSearch" role="search">${icon('search', 15)}<input type="search" aria-label="${t('Buscar en la respuesta')}" placeholder="${t('Buscar en la respuesta')}" spellcheck="false" autocomplete="off" value="${search.text}">
+        <span role="status"></span>${button('previousMatch', 'up', t('Anterior'))}${button('nextMatch', 'down', t('Siguiente'))}${button('closeSearch', 'close', t('Cerrar búsqueda'))}</div>`
+          : ''
+      }
       <div id="result" class="${ctx.wrap ? 'wrap' : ''}">${
         showBody && res.undecoded
           ? html`<p class="notice">${t('El servidor indicó {format}, pero el cuerpo no se pudo descomprimir. Se muestra como llegó.', {format: res.undecoded})}</p>`
@@ -71,7 +101,7 @@ export function responsePanel(ctx) {
       }${
         showBody
           ? res.size
-            ? codeView(pretty ? res.pretty : res.text, pretty)
+            ? html`<div id="bodyView"></div>`
             : html`<p class="muted">${t('Respuesta sin cuerpo.')}</p>`
           : [
               hops.map(
@@ -82,16 +112,21 @@ export function responsePanel(ctx) {
                 ? html`<div class="headerPair hop"><strong>${t('Respuesta final')}</strong><span>${res.url}</span></div>`
                 : '',
               res.encoding
-                ? html`<div class="headerPair hop"><strong>${t('Descomprimido')}</strong><span>${t('{wire} con {format}, {size} al abrirlo', {wire: bytes(res.wireSize), format: res.encoding, size})}</span></div>`
+                ? html`<div class="headerPair hop"><strong>${t('Descomprimido')}</strong><span>${t('{wire} con {format}, {size} al abrirlo', {wire: formatBytes(res.wireSize), format: res.encoding, size})}</span></div>`
                 : '',
               res.headers.map(([k, v]) => html`<div class="headerPair"><strong>${k}</strong><span>${v}</span></div>`)
             ]
       }</div>`
     if (ctx.$('#viewMode'))
       ctx.$('#viewMode').onchange = e => {
-        ctx.responseMode = e.target.value
+        chosen[kindOf(res)] = e.target.value
         renderResponse()
+        ctx.$('#viewMode').focus()
       }
+    if (asText) {
+      paintText()
+      searchBox()
+    } else if (showBody && res.size) paintPreview(res)
     if (report && ctx.responseView === 'Pruebas')
       ctx.$('#result').innerHTML =
         joinHtml(
@@ -102,5 +137,109 @@ export function responsePanel(ctx) {
         ) || html`<p>${t('Sin pruebas ni mensajes.')}</p>`
   }
 
-  return {renderResponse}
+  function paintText() {
+    const res = ctx.active.result
+    const pretty = modeOf(res) === 'Formato'
+    ctx.$('#bodyView').innerHTML = codeView(pretty ? res.pretty : res.text, pretty)
+    search.found = search.open && search.text ? markMatches(ctx.$('#bodyView'), search.text, maxMatches) : []
+    showMatch()
+  }
+  function showMatch(move = 0) {
+    const {found} = search
+    const count = ctx.$('#responseSearch [role=status]')
+    for (const mark of found[search.index] ?? []) mark.classList.remove('current')
+    search.index = found.length ? (search.index + move + found.length) % found.length : 0
+    for (const mark of found[search.index] ?? []) mark.classList.add('current')
+    if (found.length) found[search.index][0].scrollIntoView({block: 'center', inline: 'nearest'})
+    if (count)
+      count.textContent = !search.text
+        ? ''
+        : found.length
+          ? t('{n} de {total}', {
+              n: search.index + 1,
+              total: found.length === maxMatches ? maxMatches + '+' : found.length
+            })
+          : t('Sin resultados')
+  }
+  function searchBox() {
+    const input = ctx.$('#responseSearch input')
+    if (!input) return
+    let timer
+    input.oninput = () => {
+      clearTimeout(timer)
+      timer = setTimeout(() => {
+        if (!input.isConnected) return
+        search.text = input.value
+        search.index = 0
+        paintText()
+      }, 120)
+    }
+    input.onkeydown = e => {
+      if (e.key === 'Enter') {
+        e.preventDefault()
+        showMatch(e.shiftKey ? -1 : 1)
+      }
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        e.stopPropagation()
+        closeSearch()
+      }
+    }
+  }
+  // Devuelve false si no hay un cuerpo de texto a la vista.
+  function openSearch() {
+    if (!ctx.$('#response [data-act=findResponse]')) return false
+    search.open = true
+    renderResponse()
+    ctx.$('#responseSearch input').select()
+    return true
+  }
+  function closeSearch() {
+    search.open = false
+    renderResponse()
+    ctx.$('#response [data-act=findResponse]')?.focus()
+  }
+
+  async function paintPreview(res, external = previews.get(res)?.external ?? false) {
+    const box = ctx.$('#bodyView')
+    const {kind} = res
+    const fail = message => {
+      box.innerHTML = html`<div class="empty">${icon('example', 30)}<p>${message}</p>
+        <button class="outline" data-act="download">${t('Descargar respuesta')}</button></div>`
+    }
+    box.className = 'preview ' + kind
+    if (kind === 'pdf' && ctx.embedded) return fail(t('VS Code no muestra PDF. Descárgalo para abrirlo.'))
+    try {
+      let saved = previews.get(res)
+      if (saved?.external !== external) {
+        const type = res.headers.find(([k]) => k.toLowerCase() === 'content-type')?.[1] ?? ''
+        const data = await readBase64(res.bytes)
+        const {path} = await toolRequest('preview', {type, url: res.url, external, data})
+        previews.set(res, (saved = {path, external}))
+      }
+      if (!box.isConnected) return
+      if (kind === 'image') {
+        box.innerHTML = html`<figure><img src="${saved.path}" alt="${t('Imagen de la respuesta')}"><figcaption></figcaption></figure>`
+        const image = box.querySelector('img')
+        image.onload = () => {
+          // Un SVG sin tamaño propio informa 0.
+          if (image.naturalWidth)
+            box.querySelector('figcaption').textContent = image.naturalWidth + ' × ' + image.naturalHeight + ' px'
+        }
+        image.onerror = () => fail(t('No se pudo mostrar esta imagen.'))
+        return
+      }
+      const notice = external
+        ? t('Vista sin scripts, con imágenes y estilos de internet.')
+        : t('Vista sin scripts ni contenido de internet.')
+      box.innerHTML = html`${kind === 'html' ? html`<p class="notice">${notice} ${external ? '' : html`<button type="button">${t('Cargar imágenes y estilos externos')}</button>`}</p>` : ''}
+        <iframe src="${saved.path}" title="${t('Vista previa')}" ${kind === 'html' ? html`sandbox` : ''} referrerpolicy="no-referrer"></iframe>`
+      const load = box.querySelector('.notice button')
+      if (load) load.onclick = () => paintPreview(res, true)
+    } catch (e) {
+      if (box.isConnected) fail(e.message)
+    }
+  }
+
+  return {renderResponse, openSearch, closeSearch, showMatch}
 }
