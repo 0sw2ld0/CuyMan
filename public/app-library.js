@@ -1,5 +1,7 @@
 // Guardar solicitudes, colecciones y entornos, y exportarlos.
-import {storable, uid, exportCollection, exportEnv} from './model.js'
+import {newAuth} from './auth.js'
+import {storable, uid, exportCollection, exportEnv, responseExample} from './model.js'
+import {arrange, folderList, parentOf, place} from './tree.js'
 import {icon} from './icons.js'
 import {html} from './html.js'
 import {t} from './i18n.js'
@@ -28,6 +30,7 @@ export function requestLibrary(ctx) {
       html`<label>${t('Nombre')}<input id="name" required value="${r.name}"></label>
       <label>${t('Colección')}<select id="group">${picker(db.collections, ctx.active.group)}<option value="">${t('+ Nueva colección')}</option></select></label>
       <input id="newGroup" placeholder="${t('Nombre de colección')}">
+      <label id="folderChoice">${t('Carpeta')}<select id="folder"></select></label>
       <p>${t('Se guarda en este navegador, en texto plano. Evita incluir secretos en la URL, las cabeceras o el cuerpo.')}</p>`,
       t('Guardar'),
       () => {
@@ -40,15 +43,20 @@ export function requestLibrary(ctx) {
           db.collections.push(c)
         }
         const oldId = r.id
+        const {examples} = collection(ctx.active.group)?.items.find(item => item.id === oldId) ?? {}
         if (ctx.active.group && ctx.active.group !== c.id) {
           r.id = uid()
-          r.folders = []
-          delete r.folderKeys
           delete r.postmanId
         }
         r.name = ctx.$('#name').value.trim()
+        const parent = ctx.$('#folder').value
         const i = c.items.findIndex(item => item.id === r.id)
-        c.items[i < 0 ? c.items.length : i] = storable(r)
+        // Al guardar encima conserva su sitio, salvo que se elija otra carpeta.
+        const item = {...storable(r), ...(i < 0 ? {folders: [], folderKeys: []} : {}), ...(examples ? {examples} : {})}
+        c.items[i < 0 ? c.items.length : i] = item
+        if (i < 0 || parentOf(c, r.id) !== parent) place(c, r.id, {parent})
+        else arrange(c)
+        Object.assign(r, {folders: item.folders, folderKeys: item.folderKeys})
         ctx.active.group = c.id
         ctx.active.dirty = !persist()
         if (!ctx.active.dirty) requests.remove(oldId)
@@ -61,30 +69,46 @@ export function requestLibrary(ctx) {
       }
     )
     ctx.$('#group').onchange = () => {
-      ctx.$('#newGroup').hidden = !!ctx.$('#group').value
+      const c = collection(ctx.$('#group').value)
+      ctx.$('#newGroup').hidden = !!c
+      const folders = c ? folderList(c) : []
+      ctx.$('#folderChoice').hidden = !folders.length
+      const current = c?.id === ctx.active.group ? r.folderKeys?.at(-1) : ''
+      ctx.$('#folder').innerHTML =
+        html`<option value="">${t('Ninguna')}</option>${folders.map(f => html`<option value="${f.key}" ${f.key === current ? 'selected' : ''}>${f.path}</option>`)}`
     }
     ctx.$('#group').onchange()
     ctx.$('#name').select()
   }
 
   function groupDialog(c) {
+    const auth = structuredClone(c?.auth ?? newAuth())
+    const without = (c?.items ?? []).filter(r => r.auth.type === 'none')
     dialog(
       c ? t('Editar colección') : t('Nueva colección'),
       html`<label>${t('Nombre')}<input id="name" required value="${c?.name}"></label>
-      <p>${t('Variables de colección')}</p><div id="vars"></div>
       ${
         c
           ? html`<div class="menu"><button type="button" data-act="new" data-id="${c.id}">${icon('plus')}${t('Nueva solicitud')}</button>
+        <button type="button" data-act="newFolder" data-id="${c.id}">${icon('folder')}${t('Nueva carpeta')}</button>
+        <button type="button" data-act="runGroup" data-id="${c.id}">${icon('play')}${t('Ejecutar')}</button>
         <button type="button" data-act="export" data-id="${c.id}">${icon('upload')}${t('Exportar a Postman')}</button>
         <button type="button" class="danger" data-act="deleteGroup" data-id="${c.id}">${icon('trash')}${t('Eliminar')}</button></div>`
           : ''
-      }`,
+      }
+      <div><strong>${t('Autorización')}</strong><div id="groupAuth"></div>
+      <label class="updateChoice" id="applyAuth"><input type="checkbox">${t(without.length === 1 ? 'Usarla también en {n} solicitud que hoy no tiene autorización' : 'Usarla también en {n} solicitudes que hoy no tienen autorización', {n: without.length})}</label></div>
+      <div><strong>${t('Variables de colección')}</strong><div id="vars"></div></div>`,
       t('Guardar'),
       () => {
         const name = ctx.$('#name').value.trim()
         if (!name) throw new Error(t('Escribe un nombre.'))
-        if (c) Object.assign(c, {name, vars})
-        else db.collections.push({id: uid(), name, items: [], vars})
+        if (c) Object.assign(c, {name, vars, auth})
+        else db.collections.push({id: uid(), name, items: [], vars, auth})
+        if (!ctx.$('#applyAuth').hidden && ctx.$('#applyAuth input').checked) {
+          const ids = new Set(without.map(r => r.id))
+          for (const r of [...without, ...tabs.map(tab => tab.r)]) if (ids.has(r.id)) r.auth = newAuth('inherit')
+        }
         ctx.side = 'Colecciones'
         ctx.$('#filter').value = ''
         persist()
@@ -95,7 +119,66 @@ export function requestLibrary(ctx) {
     ctx.grid(ctx.$('#vars'), vars.slice(), value => {
       vars = value
     })
+    const offer = () => {
+      ctx.$('#applyAuth').hidden = !without.length || auth.type === 'none'
+    }
+    ctx.groupAuth(ctx.$('#groupAuth'), c ?? {vars: []}, auth, undefined, offer)
+    offer()
     ctx.$('#name').select()
+  }
+
+  // Los ejemplos se guardan con la solicitud de la colección, no en el borrador de la pestaña.
+  const savedItem = tab => collection(tab.group)?.items.find(r => r.id === tab.r.id)
+  function saveExample() {
+    const tab = ctx.active
+    const item = savedItem(tab)
+    const {result} = tab
+    if (!item) return notify(t('Guarda la solicitud antes de añadirle un ejemplo.'))
+    if (result.undecoded || !result.isText) return notify(t('Solo se guardan como ejemplo las respuestas de texto.'))
+    if (result.size > 200 * 1024) return notify(t('El ejemplo supera 200 KB.'))
+    dialog(
+      t('Guardar como ejemplo'),
+      html`<label>${t('Nombre')}<input id="exampleName" required value="${[result.status, result.reason].filter(Boolean).join(' ')}"></label>
+      <p>${t('Se guarda la respuesta con la solicitud «{name}», en texto plano, y se exporta a Postman. Revisa que no tenga datos sensibles.', {name: item.name})}</p>`,
+      t('Guardar'),
+      () => {
+        const name = ctx.$('#exampleName').value.trim()
+        if (!name) throw new Error(t('Escribe un nombre.'))
+        ;(item.examples ??= []).push(responseExample(name, tab.r, result))
+        if (!persist()) {
+          item.examples.pop()
+          return false
+        }
+        ctx.renderResponse()
+        setTimeout(() => notify(t('Ejemplo guardado')), 0)
+      }
+    )
+    ctx.$('#exampleName').select()
+  }
+  function examplesDialog() {
+    const tab = ctx.active
+    const {examples = []} = savedItem(tab) ?? {}
+    dialog(
+      t('Ejemplos de respuesta'),
+      html`<div class="toolStack"><div class="specList">${examples.map(
+        (e, i) => html`<div class="secretRow"><div><strong>${e.name}</strong><small>HTTP ${e.code}</small></div>
+        <button type="button" class="outline" data-example="${i}">${t('Ver')}</button>
+        <button type="button" class="danger" data-drop="${i}" aria-label="${t('Eliminar {name}', {name: e.name})}">${t('Eliminar')}</button></div>`
+      )}</div></div>`
+    )
+    for (const el of ctx.modal.querySelectorAll('[data-example]'))
+      el.onclick = () => {
+        ctx.modal.close()
+        ctx.showExample(tab, examples[el.dataset.example])
+      }
+    for (const el of ctx.modal.querySelectorAll('[data-drop]'))
+      el.onclick = () => {
+        examples.splice(el.dataset.drop, 1)
+        persist()
+        ctx.renderResponse()
+        if (examples.length) examplesDialog()
+        else ctx.modal.close()
+      }
   }
 
   function editEnv() {
@@ -191,5 +274,5 @@ export function requestLibrary(ctx) {
     render()
   }
 
-  return {editEnv, save, exporter, groupDialog, detach}
+  return {editEnv, save, saveExample, examplesDialog, savedItem, exporter, groupDialog, detach}
 }

@@ -6,6 +6,15 @@ Cambios de cada versión de CuyMan, de la más reciente a la más antigua. Las v
 
 ### Cambios
 
+- **Autorización** añade API Key, OAuth 2.0, JWT, AWS Signature v4 y Digest. OAuth 2.0 admite credenciales de cliente, usuario y contraseña, e inicio de sesión en el navegador con PKCE, y renueva los tokens.
+- Una carpeta o colección puede tener autorización, y sus solicitudes la usan con **Heredar**. Al importar de Postman se conserva en su nivel en lugar de copiarse a cada solicitud.
+- **Ejecutar**, en las opciones de una colección o carpeta, envía sus solicitudes en orden desde la app, con iteraciones, pausa y datos de un CSV o JSON. El resultado se descarga como JUnit o JSON.
+- Se pueden crear, renombrar, mover y eliminar carpetas, y ordenar solicitudes arrastrando o desde su menú. El panel lateral muestra las carpetas como árbol.
+- **Guardar como ejemplo** conserva una respuesta con su solicitud. Los ejemplos y las carpetas vacías ya no se pierden al importar o exportar en formato Postman.
+- `cuyman run` añade `--folder`, `--iterations`, `--iteration-data`, `--delay-ms` y `--junit`. `cuyman_run` de MCP acepta `folder`, `iterations` y `data`.
+- Los scripts pueden usar `pm.iterationData`, `pm.info.iteration` y `pm.info.iterationCount`.
+- El Llavero de macOS funciona también con API Key en la cabecera, Digest, JWT y AWS Signature.
+- cURL importa y exporta `--digest` y `--aws-sigv4`, e importa `--oauth2-bearer`. OpenAPI importa API key, Digest y OAuth 2.0 como autorización.
 - La app sigue las redirecciones, hasta 10, y muestra cada salto en **Respuesta → Cabeceras**. Al pasar a otro origen no reenvía `Authorization`, `Cookie` ni otras credenciales. Antes mostraba siempre la respuesta 3xx. Para volver a ese comportamiento desactiva **Preferencias → Seguir redirecciones**.
 - Las cookies que envía un servidor se conservan durante la sesión y vuelven solo a ese servidor. **Cookies**, en la barra inferior, las muestra y permite eliminarlas. Viven en memoria y no se guardan en disco.
 - Cada solicitud tiene una pestaña **Ajustes** para cambiar las redirecciones y las cookies. Se importan y exportan como `followRedirects` y `disableCookies` de Postman, y `-L` de cURL las activa.

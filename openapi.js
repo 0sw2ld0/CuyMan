@@ -1,5 +1,6 @@
 import {responseCases} from './response-contract.js'
 import {parse} from 'yaml'
+import {newAuth} from './public/auth.js'
 import {uid, request, methods, pair, part, updateQuery} from './public/model.js'
 import {t} from './public/i18n.js'
 
@@ -61,6 +62,30 @@ export function openApi(text) {
   function base(server) {
     const href = String(server?.url ?? '').replace(/\{([^{}]+)\}/g, (_, k) => server.variables?.[k]?.default ?? '')
     return href.replace(/\/+$/, '')
+  }
+  // Elige el primer flujo que CuyMan sabe usar. El identificador y el secreto quedan como variables.
+  function oauth({flows, flow, tokenUrl, authorizationUrl}, scopes) {
+    const names = {
+      clientCredentials: 'client_credentials',
+      application: 'client_credentials',
+      authorizationCode: 'authorization_code',
+      accessCode: 'authorization_code',
+      password: 'password'
+    }
+    const options = flows ?? {[flow]: {tokenUrl, authorizationUrl}}
+    const chosen = Object.keys(names).find(name => options[name]?.tokenUrl)
+    if (!chosen) return newAuth()
+    const grant = names[chosen]
+    return {
+      ...newAuth('oauth2'),
+      grant,
+      tokenUrl: String(options[chosen].tokenUrl),
+      authUrl: String(options[chosen].authorizationUrl ?? ''),
+      clientId: variable('clientId'),
+      secret: variable('clientSecret'),
+      scope: Array.isArray(scopes) ? scopes.join(' ') : '',
+      ...(grant === 'password' ? {user: variable('usuario'), password: variable('clave')} : {})
+    }
   }
   const global = v2
     ? (doc.host ? (doc.schemes?.[0] ?? 'https') + '://' + doc.host : '') + (doc.basePath ?? '')
@@ -137,10 +162,11 @@ export function openApi(text) {
       if (security?.length) {
         const key = Object.keys(security[0])[0]
         const auth = ref((v2 ? doc.securityDefinitions : doc.components?.securitySchemes)?.[key])
-        if (auth.scheme === 'bearer' || auth.scheme === 'basic' || auth.type === 'basic')
-          r.auth.type = auth.scheme ?? auth.type
-        else if (auth.type === 'apiKey' && auth.in === 'header' && typeof auth.name === 'string')
-          r.headers.push(pair(auth.name, variable(key)))
+        const scheme = String(auth.scheme ?? auth.type).toLowerCase()
+        if (['bearer', 'basic', 'digest'].includes(scheme)) r.auth = newAuth(scheme)
+        else if (auth.type === 'apiKey' && ['header', 'query'].includes(auth.in) && typeof auth.name === 'string')
+          r.auth = {...newAuth('apikey'), key: auth.name, secret: variable(key), place: auth.in}
+        else if (auth.type === 'oauth2') r.auth = oauth(auth, security[0][key])
         warnings.add(t('Revisa la autorización antes de enviar.'))
       }
       bytes += JSON.stringify(r).length

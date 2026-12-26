@@ -33,13 +33,16 @@ export function responsePanel(ctx) {
     const bytes = n => (n >= 1024 ? (n / 1024).toFixed(2) + ' KB' : n + ' B')
     const size = bytes(res?.size)
     const hops = res?.redirects ?? []
+    const examples = ctx.savedItem(ctx.active)?.examples ?? []
     const stats = res
       ? html`<span class="status ${res.status >= 400 ? 'failed' : res.status >= 300 ? 'redirect' : ''}"><span class="dot"></span>${res.status} ${res.reason}</span>
-      <span class="metric">${icon('clock', 15)}${res.ms} ms</span><span class="metric">${icon('size', 15)}${size}</span>
+      ${res.example === undefined ? html`<span class="metric">${icon('clock', 15)}${res.ms} ms</span>` : html`<span class="metric">${icon('example', 15)}${t('Ejemplo · {name}', {name: res.example})}</span>`}<span class="metric">${icon('size', 15)}${size}</span>
       ${hops.length ? html`<span class="metric">${icon('redo', 15)}${t(hops.length === 1 ? '{n} redirección' : '{n} redirecciones', {n: hops.length})}</span>` : ''}`
       : ''
     const expanded = ctx.$('main').classList.contains('expanded')
     el.innerHTML = html`<div class="responseTitle"><strong>${t('Respuesta')}</strong>${stats}<span class="grow"></span>
+      ${examples.length ? html`<button data-act="examples">${t('Ejemplos')}<small>${examples.length}</small></button>` : ''}
+      ${res && res.example === undefined ? button('saveExample', 'example', t('Guardar como ejemplo')) : ''}
       ${res ? [button('copy', 'copy', t('Copiar respuesta')), button('download', 'download', t('Descargar respuesta'))] : ''}
       ${button('expand', expanded ? 'shrink' : 'expand', expanded ? t('Restaurar panel') : t('Ampliar respuesta'))}</div>`
     if (!res) {

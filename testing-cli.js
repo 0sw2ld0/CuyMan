@@ -6,6 +6,7 @@ import {parseArgs} from 'node:util'
 import {readFile, stat} from 'node:fs/promises'
 import {openApi} from './openapi.js'
 import {select} from './client.js'
+import {withAuth} from './public/auth.js'
 import {exportCollection, importEnv, prepare, pair} from './public/model.js'
 import {runLoad, validateLoad} from './load-runner.js'
 import {networkFlags, useFlags} from './network.js'
@@ -43,7 +44,7 @@ async function loadRequest(file, v, env, variables, input) {
   const {collection, warnings} = select(JSON.parse(await document(file)), v.request)
   if (warnings.length) throw Error('Revisa la colección antes de medirla.')
   const vars = [...collection.vars, ...(env ? importEnv(env).vars : []), ...variables.map(([k, val]) => pair(k, val))]
-  const payload = prepare(collection.items[0], {vars}, Number(v.timeout ?? 30))
+  const payload = prepare(withAuth(collection.items[0], collection), {vars}, Number(v.timeout ?? 30))
   const plan = validateLoad(payload, input)
   const address = new URL(payload.url)
   console.error(payload.method, address.origin + address.pathname, '·', plan.total, 'envíos sin scripts')

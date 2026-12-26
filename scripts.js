@@ -4,7 +4,7 @@ import {language, t} from './public/i18n.js'
 
 // pm.cookies muestra solo las cookies que corresponden a la URL de la solicitud.
 function cookiesFor({request, scopes}, jar) {
-  const rows = ['globals', 'collection', 'environment', 'local'].flatMap(name => scopes?.[name] ?? [])
+  const rows = ['globals', 'collection', 'environment', 'data', 'local'].flatMap(name => scopes?.[name] ?? [])
   const vars = new Map(rows.filter(v => v.enabled).map(v => [v.key, v.value]))
   const address = request.url?.replace(/{{\s*([^{}]+?)\s*}}/g, (match, key) => vars.get(key) ?? match)
   return URL.canParse(address) ? jar.match(address).map(({name, value}) => ({key: name, value})) : []

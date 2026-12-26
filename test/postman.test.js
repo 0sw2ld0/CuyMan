@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {once} from 'node:events'
 import {createServer} from 'node:http'
 import {importCollection, exportCollection, prepare, pair, scriptGroups} from '../public/model.js'
+import {withAuth} from '../public/auth.js'
 import {runCollection, select} from '../client.js'
 import {runScripts} from '../scripts.js'
 
@@ -146,7 +147,7 @@ test('GraphQL en la petición principal y pm.sendRequest valida el JSON de varia
   assert.equal(hits[0].headers['content-type'], 'application/json')
   assert.deepEqual(JSON.parse(hits[0].body), {query: '{ saludo }', variables: {}})
   assert.deepEqual(JSON.parse(hits[1].body), {...graphql, variables: {id: 42}})
-  const request = collection.items[0]
+  const request = withAuth(collection.items[0], collection)
   request.graphVars = '['
   assert.throws(() => prepare(request, {vars: [pair('base', 'https://example.org')]}), /GraphQL/)
 })

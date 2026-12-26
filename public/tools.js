@@ -1,4 +1,5 @@
 import {language, t} from './i18n.js'
+import {authName} from './auth.js'
 import {differences} from './diff.js'
 import {methods, request} from './model.js'
 import {html, joinHtml} from './html.js'
@@ -72,7 +73,7 @@ export function vaultDialog({dialog, origin, use, auth, notify}) {
   const apply = name => {
     use('{{vault:' + name + '}}')
     $('#modal').close()
-    notify(t('Llavero') + ' · ' + name + ' · ' + (auth === 'basic' ? 'Basic' : 'Bearer'))
+    notify(t('Llavero') + ' · ' + name + ' · ' + authName(auth))
   }
   async function list() {
     const box = $('#vaultList')

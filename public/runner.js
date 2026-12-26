@@ -6,7 +6,7 @@ export function activeScripts(request, collection) {
     .filter(event => !event.disabled && event.code.trim())
 }
 
-export function scriptInput({r, scopes, scripts, timeout, prepared, result}) {
+export function scriptInput({r, scopes, scripts, timeout, prepared, result, iteration}) {
   const list = headers => headers.map(([key, value]) => ({key, value}))
   const request = {
     id: r.postmanId ?? r.id,
@@ -32,7 +32,7 @@ export function scriptInput({r, scopes, scripts, timeout, prepared, result}) {
     size: result.size,
     headers: list(result.headers)
   }
-  return {scripts, phase: result ? 'test' : 'prerequest', request, response, scopes, timeout}
+  return {scripts, phase: result ? 'test' : 'prerequest', request, response, scopes, timeout, iteration}
 }
 
 export function assign(rows, key, value) {

@@ -2,7 +2,8 @@
 import {agentsDialog} from './agents.js'
 import {mockDialog, vaultDialog} from './tools.js'
 import {allowCertificate, cookiesDialog, networkDialog} from './network.js'
-import {prepare, request, uid, curl, sendDefaults, sendOptions} from './model.js'
+import {newAuth} from './auth.js'
+import {prepare, curl, sendDefaults, sendOptions} from './model.js'
 import {icon} from './icons.js'
 import {html} from './html.js'
 import {languageChoice, saveLanguageChoice, t} from './i18n.js'
@@ -83,18 +84,19 @@ export function appActions(ctx) {
       let origin = ''
       try {
         const r = structuredClone(tab.r)
-        r.auth.type = 'none'
+        r.auth = newAuth()
         r.format = 'Ninguno'
         r.headers = []
         origin = new URL(prepare(r, variables(), db.timeout).url).origin
       } catch {}
+      const type = ['none', 'inherit'].includes(tab.r.auth.type) ? 'bearer' : tab.r.auth.type
       vaultDialog({
         dialog: dialog,
         origin,
         notify: notify,
-        auth: tab.r.auth.type,
+        auth: type,
         use: secret => {
-          if (tab.r.auth.type === 'none') tab.r.auth.type = 'bearer'
+          if (tab.r.auth.type !== type) tab.r.auth = newAuth(type)
           tab.r.auth.secret = secret
           changed()
           ctx.renderFields()
@@ -163,7 +165,7 @@ export function appActions(ctx) {
     },
     new: id => {
       modal.close()
-      openTab(request(), id || '')
+      ctx.newRequest(id)
     },
     open: id => {
       const c = db.collections.find(c => c.items.some(r => r.id === id))
@@ -175,6 +177,12 @@ export function appActions(ctx) {
     reopen: id => openTab(ctx.history.find(r => r.id === id)),
     close: closeTab,
     tab: id => openTab(tabs.find(t => t.id === id).r),
+    runGroup: id => ctx.runCollection(collection(id)),
+    newFolder: id => ctx.newFolder(collection(id)),
+    itemMenu: ctx.itemMenu,
+    folderMenu: ctx.folderMenu,
+    saveExample: ctx.saveExample,
+    examples: ctx.examplesDialog,
     save: ctx.save,
     groupMenu: id => ctx.groupDialog(collection(id)),
     collection: () => ctx.groupDialog(),
@@ -193,31 +201,12 @@ export function appActions(ctx) {
           ctx.detach(c.items.map(r => r.id))
         }
       ),
-    itemMenu: id => {
-      const c = db.collections.find(c => c.items.some(r => r.id === id))
-      const r = c.items.find(r => r.id === id)
-      dialog(
-        r.name,
-        html`<div class="menu"><button type="button" data-act="duplicate">${icon('copy')}${t('Duplicar')}</button>
-        <button type="button" class="danger" data-act="deleteItem">${icon('trash')}${t('Eliminar solicitud')}</button></div>`
-      )
-      ctx.$('[data-act=duplicate]').onclick = () => {
-        modal.close()
-        openTab({...r, id: uid(), name: t('{name} (copia)', {name: r.name})}, c.id)
-        changed()
-      }
-      ctx.$('[data-act=deleteItem]').onclick = () =>
-        ask(t('Eliminar solicitud'), t('Se eliminará «{name}» de la colección.', {name: r.name}), () => {
-          c.items.splice(c.items.indexOf(r), 1)
-          ctx.detach([id])
-        })
-    },
     code: () => {
       const {redirects} = sendOptions(ctx.active.r, sendDefaults(db))
       const command = curl({...input(), redirects})
       dialog(
         t('Código cURL'),
-        html`<textarea id="preview" readonly>${command}</textarea><p>${t('El comando incluye los valores resueltos y las credenciales de la solicitud.')}</p>`,
+        html`<textarea id="preview" readonly>${command}</textarea><p>${t('El comando incluye los valores resueltos y las credenciales de la solicitud.')} ${command.includes('$TOKEN') ? t('Define TOKEN en la terminal: CuyMan calcula ese token al enviar.') : ''}</p>`,
         t('Copiar'),
         () => {
           copy(command)

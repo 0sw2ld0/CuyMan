@@ -71,10 +71,10 @@ export const en = {
     'Environment “{name}” with {n} variable. It will be added without being activated.',
   'Entorno «{name}» con {n} variables. Se añadirá sin activarlo.':
     'Environment “{name}” with {n} variables. It will be added without being activated.',
-  'Colección «{name}» con {n} solicitud. Los scripts quedan desactivados hasta que los revises. Vuelve a elegir los archivos adjuntos. Se omiten los ejemplos de respuesta.':
-    'Collection “{name}” with {n} request. Scripts stay disabled until you review them. Choose the attached files again. Response examples are skipped.',
-  'Colección «{name}» con {n} solicitudes. Los scripts quedan desactivados hasta que los revises. Vuelve a elegir los archivos adjuntos. Se omiten los ejemplos de respuesta.':
-    'Collection “{name}” with {n} requests. Scripts stay disabled until you review them. Choose the attached files again. Response examples are skipped.',
+  'Colección «{name}» con {n} solicitud. Los scripts quedan desactivados hasta que los revises. Vuelve a elegir los archivos adjuntos.':
+    'Collection “{name}” with {n} request. Scripts stay disabled until you review them. Choose the attached files again.',
+  'Colección «{name}» con {n} solicitudes. Los scripts quedan desactivados hasta que los revises. Vuelve a elegir los archivos adjuntos.':
+    'Collection “{name}” with {n} requests. Scripts stay disabled until you review them. Choose the attached files again.',
   'También se omiten estos datos — {list}.': 'This data is also skipped — {list}.',
   '{n} operación': '{n} operation',
   '{n} operaciones': '{n} operations',
@@ -350,7 +350,6 @@ export const en = {
   'Falta la variable «{key}» en el entorno.': 'The variable “{key}” is missing from the environment.',
   'Escribe una URL con http:// o https://.': 'Enter a URL with http:// or https://.',
   'Coloca las credenciales en Autorización.': 'Put the credentials in Authorization.',
-  'La cabecera Authorization ya existe.': 'The Authorization header already exists.',
   'Completa las credenciales de autorización.': 'Fill in the authorization credentials.',
   'Completa la clave de cada campo del formulario.': 'Fill in the key for each form field.',
   'Selecciona un archivo para «{key}».': 'Select a file for “{key}”.',
@@ -385,5 +384,142 @@ export const en = {
   // diff.js
   Añadido: 'Added',
   Eliminado: 'Removed',
-  Cambio: 'Changed'
+  Cambio: 'Changed',
+
+  // app-editor.js, auth.js y auth-editor.js
+  'Al guardarla usará la autorización de su colección.': 'Once saved, it will use its collection’s authorization.',
+  Heredar: 'Inherit',
+  'La cabecera {name} ya existe.': 'The {name} header already exists.',
+  'El Llavero no funciona con OAuth 2.0 ni con claves en la URL. Usa una variable.':
+    "The Keychain doesn't work with OAuth 2.0 or with keys in the URL. Use a variable.",
+  'Valor o {{variable}}': 'Value or {{variable}}',
+  'Secreto o clave privada PEM': 'Secret or PEM private key',
+  'Nombre del parámetro': 'Parameter name',
+  'Enviar en': 'Send in',
+  'Cómo se obtiene': 'Grant type',
+  'URL de autorización': 'Authorization URL',
+  'URL del token': 'Token URL',
+  'Permisos (scope), opcional': 'Scope, optional',
+  'Audience, opcional': 'Audience, optional',
+  'Enviar Client ID y secret': 'Send Client ID and secret',
+  'Servidor de retorno': 'Callback host',
+  'Prefijo de la cabecera': 'Header prefix',
+  Algoritmo: 'Algorithm',
+  'Formato del secreto': 'Secret format',
+  'Contenido (JSON)': 'Payload (JSON)',
+  'Cabecera adicional (JSON)': 'Extra header (JSON)',
+  Región: 'Region',
+  'Session token, opcional': 'Session token, optional',
+  Cabecera: 'Header',
+  'Parámetro de la URL': 'URL parameter',
+  'Credenciales de cliente': 'Client credentials',
+  'Inicio de sesión en el navegador (código con PKCE)': 'Browser sign-in (code with PKCE)',
+  'Usuario y contraseña': 'Username and password',
+  'Cabecera Basic': 'Basic header',
+  'En el cuerpo': 'In the body',
+  'Más opciones': 'More options',
+  'Lo que escribas en campos secretos dura solo esta sesión. Guárdalo en una variable y usa aquí {{token}}.':
+    'What you type in secret fields lasts only for this session. Save it in a variable and use {{token}} here.',
+  'Termina de iniciar sesión en el navegador.': 'Finish signing in in the browser.',
+  'Token válido hasta las {time}': 'Token valid until {time}',
+  'Token listo': 'Token ready',
+  'se renueva solo': 'renews automatically',
+  'El token caducó.': 'The token expired.',
+  'Aún no has iniciado sesión.': "You haven't signed in yet.",
+  'El token se pide solo al enviar.': 'The token is requested automatically when you send.',
+  'Obtener token': 'Get token',
+  'Olvidar token': 'Forget token',
+  'Registra esta dirección de retorno en tu proveedor:': 'Register this callback URL with your provider:',
+  'Sesión de OAuth 2.0 iniciada.': 'Signed in with OAuth 2.0.',
+
+  // app-tree.js y app-library.js
+  Carpeta: 'Folder',
+  Ninguna: 'None',
+  'Nueva carpeta': 'New folder',
+  'Editar carpeta': 'Edit folder',
+  'Eliminar carpeta': 'Delete folder',
+  'Opciones de carpeta': 'Folder options',
+  'Carpeta vacía': 'Empty folder',
+  Subir: 'Move up',
+  Bajar: 'Move down',
+  'Mover a': 'Move to',
+  Crear: 'Create',
+  Ver: 'View',
+  'Se creará en {place}.': 'It will be created in {place}.',
+  'Nada que heredar: ni la colección ni sus carpetas tienen autorización.':
+    'Nothing to inherit: neither the collection nor its folders have authorization.',
+  'Usa la de «{name}» · {type}': 'Uses the one from “{name}” · {type}',
+  'Se eliminarán «{name}» y sus {n} solicitudes guardadas. Las pestañas abiertas se conservarán como borradores.':
+    '“{name}” and its {n} saved requests will be deleted. Open tabs will be kept as drafts.',
+  'Usarla también en {n} solicitud que hoy no tiene autorización':
+    'Also use it in {n} request that has no authorization today',
+  'Usarla también en {n} solicitudes que hoy no tienen autorización':
+    'Also use it in {n} requests that have no authorization today',
+  'Guardar como ejemplo': 'Save as example',
+  'Ejemplo guardado': 'Example saved',
+  Ejemplos: 'Examples',
+  'Ejemplos de respuesta': 'Response examples',
+  'Ejemplo · {name}': 'Example · {name}',
+  'Guarda la solicitud antes de añadirle un ejemplo.': 'Save the request before adding an example.',
+  'Solo se guardan como ejemplo las respuestas de texto.': 'Only text responses can be saved as examples.',
+  'El ejemplo supera 200 KB.': 'The example exceeds 200 KB.',
+  'Se guarda la respuesta con la solicitud «{name}», en texto plano, y se exporta a Postman. Revisa que no tenga datos sensibles.':
+    'The response is saved with the request “{name}”, in plain text, and exported to Postman. Check that it has no sensitive data.',
+  'Define TOKEN en la terminal: CuyMan calcula ese token al enviar.':
+    'Set TOKEN in the terminal: CuyMan computes that token when sending.',
+  'Colección importada sin sus ejemplos de respuesta: no caben en este navegador.':
+    "Collection imported without its response examples: they don't fit in this browser.",
+
+  // collection-runner.js, run-steps.js y run-data.js
+  'La colección está vacía.': 'The collection is empty.',
+  'Ejecutar colección': 'Run collection',
+  'Qué ejecutar': 'What to run',
+  Iteraciones: 'Iterations',
+  'Pausa entre solicitudes (ms)': 'Delay between requests (ms)',
+  'Marcar todas': 'Select all',
+  'Desmarcar todas': 'Clear all',
+  'Datos en CSV o JSON…': 'CSV or JSON data…',
+  'Opcional. Cada fila es una iteración y sus columnas se usan como {{variables}}.':
+    'Optional. Each row is an iteration and its columns are used as {{variables}}.',
+  'Quitar datos': 'Remove data',
+  'Ejecutar scripts y pruebas': 'Run scripts and tests',
+  'Conservar las variables que cambien': 'Keep variable changes',
+  'Detener al primer fallo': 'Stop at the first failure',
+  'Esta colección es importada. Revisa sus scripts antes de activarlos: pueden leer variables y enviar peticiones a otros destinos.':
+    'This collection was imported. Review its scripts before enabling them: they can read variables and send requests to other destinations.',
+  'Entorno: {name}.': 'Environment: {name}.',
+  'Las solicitudes se envían de verdad y pueden modificar datos.': 'The requests are really sent and may change data.',
+  'Hay {n} solicitud con cambios sin guardar: se usa su versión guardada.':
+    '{n} request has unsaved changes: its saved version is used.',
+  'Hay {n} solicitudes con cambios sin guardar: se usa su versión guardada.':
+    '{n} requests have unsaved changes: their saved versions are used.',
+  'Solo fallos': 'Failures only',
+  'Descargar JUnit': 'Download JUnit',
+  'Cambiar opciones': 'Change options',
+  Correctas: 'Passed',
+  Fallidas: 'Failed',
+  Omitidas: 'Skipped',
+  'Tiempo de respuesta': 'Response time',
+  'Ejecutando…': 'Running…',
+  'Terminó sin fallos': 'Finished with no failures',
+  'Terminó con fallos': 'Finished with failures',
+  Detenida: 'Stopped',
+  'Ejecutar de nuevo': 'Run again',
+  'Ejecutar {n} solicitud': 'Run {n} request',
+  'Ejecutar {n} solicitudes': 'Run {n} requests',
+  '{file} · {n} fila · {columns}': '{file} · {n} row · {columns}',
+  '{file} · {n} filas · {columns}': '{file} · {n} rows · {columns}',
+  'El CSV tiene unas comillas sin cerrar.': 'The CSV has unclosed quotes.',
+  'La primera fila del CSV debe tener un nombre distinto en cada columna.':
+    'The first row of the CSV must have a different name in each column.',
+  'La fila {row} del CSV tiene {n} columnas y se esperaban {expected}.':
+    'Row {row} of the CSV has {n} columns; {expected} were expected.',
+  'Usa un CSV con cabecera o una lista JSON de objetos con al menos una fila.':
+    'Use a CSV with a header or a JSON list of objects with at least one row.',
+  'Usa de 1 a {n} iteraciones.': 'Use from 1 to {n} iterations.',
+  'Usa una pausa de 0 a 60000 ms.': 'Use a delay from 0 to 60000 ms.',
+  'Destino de setNextRequest ausente o ambiguo. Usa un ID de solicitud único.':
+    'setNextRequest target missing or ambiguous. Use a unique request ID.',
+  'Límite de setNextRequest alcanzado (10 visitas por solicitud o 100 pasos adicionales).':
+    'setNextRequest limit reached (10 visits per request or 100 extra steps).'
 }

@@ -313,5 +313,29 @@ export const en = {
   'Ya hay una prueba de carga en ejecución.': 'A load test is already running.',
   'Confirma la prueba de carga antes de empezar.': 'Confirm the load test before starting.',
   'Elige un solo destino de carga.': 'Choose a single load target.',
-  'No se pudo terminar la prueba de carga.': "Couldn't finish the load test."
+  'No se pudo terminar la prueba de carga.': "Couldn't finish the load test.",
+
+  // authorization.js y server.js
+  'JWT · {name} debe ser un objeto JSON.': 'JWT · {name} must be a JSON object.',
+  'la cabecera': 'the header',
+  'el contenido': 'the payload',
+  'No se pudo firmar el JWT. Revisa que la clave privada PEM corresponda a {algorithm}.':
+    "Couldn't sign the JWT. Check that the PEM private key matches {algorithm}.",
+  'OAuth 2.0 · escribe la URL del token con http:// o https://.':
+    'OAuth 2.0 · enter the token URL with http:// or https://.',
+  'OAuth 2.0 · escribe la URL de autorización con http:// o https://.':
+    'OAuth 2.0 · enter the authorization URL with http:// or https://.',
+  'OAuth 2.0 · el servidor respondió {status} sin entregar un token. {detail}':
+    'OAuth 2.0 · the server replied {status} without a token. {detail}',
+  'OAuth 2.0 · el servidor no dio permiso. {detail}': "OAuth 2.0 · the server didn't grant access. {detail}",
+  'OAuth 2.0 necesita que inicies sesión. En la app pulsa «Obtener token» en Autorización. La terminal y MCP solo admiten credenciales de cliente o contraseña.':
+    'OAuth 2.0 needs you to sign in. In the app, click “Get token” in Authorization. The terminal and MCP only support client credentials or password.',
+  'Inicio de sesión cancelado.': 'Sign-in canceled.',
+  'Este inicio de sesión ya terminó o caducó. Vuelve a pulsar «Obtener token» en CuyMan.':
+    'This sign-in already finished or expired. Click “Get token” in CuyMan again.',
+  'Sesión iniciada': 'Signed in',
+  'Ya puedes cerrar esta pestaña y volver a CuyMan.': 'You can close this tab and go back to CuyMan.',
+  'No se pudo iniciar sesión': "Couldn't sign in",
+  'La carga no admite Digest, que envía cada petición dos veces.':
+    "Load tests don't support Digest, which sends every request twice."
 }

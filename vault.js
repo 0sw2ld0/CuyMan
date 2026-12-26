@@ -13,17 +13,20 @@ export function vaultChannel() {
   }
   async function authorizedSend(payload, signal, options) {
     const {vault, ...input} = payload
-    if (typeof vault.ticket !== 'string' || !['basic', 'bearer'].includes(vault.type))
+    if (typeof vault.ticket !== 'string' || !(vault.auth || ['basic', 'bearer'].includes(vault.type)))
       throw Error(t('Referencia del Llavero no válida.'))
     for (let i = 0; i < 30 && !pending.has(vault.ticket); i++) await wait(10, undefined, {signal})
     const item = pending.get(vault.ticket)
     pending.delete(vault.ticket)
     if (!item || item.name !== vault.name || new URL(input.url).origin !== item.origin)
       throw Error(t('El permiso del Llavero no corresponde al destino o ha caducado.'))
-    if (input.headers.some(([k]) => k.toLowerCase() === 'authorization')) throw Error(t('Authorization ya existe.'))
     const encoded =
       vault.type === 'basic' ? Buffer.from(vault.user + ':' + item.secret).toString('base64') : item.secret
-    input.headers = [...input.headers, ['Authorization', (vault.type === 'basic' ? 'Basic ' : 'Bearer ') + encoded]]
+    if (vault.auth) input.auth = {...vault.auth, secret: item.secret}
+    else {
+      if (input.headers.some(([k]) => k.toLowerCase() === 'authorization')) throw Error(t('Authorization ya existe.'))
+      input.headers = [...input.headers, ['Authorization', (vault.type === 'basic' ? 'Basic ' : 'Bearer ') + encoded]]
+    }
     const response = await send(input, signal, undefined, options).catch(error => {
       // El error de certificado no contiene la credencial y permite ofrecer una solución.
       throw error.certificate ? error : Error(t('Falló la solicitud con Llavero. Revisa el destino y la credencial.'))

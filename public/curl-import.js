@@ -1,3 +1,4 @@
+import {newAuth} from './auth.js'
 import {request, methods, pair, part} from './model.js'
 import {html} from './html.js'
 import {t} from './i18n.js'
@@ -56,6 +57,7 @@ export function importCurl(text) {
   const data = [],
     notes = new Set()
   let method,
+    scheme,
     get = false
   const url = v => {
     if (r.url) throw new Error(t('Importa una sola URL por solicitud.'))
@@ -92,6 +94,10 @@ export function importCurl(text) {
       notes.add(t('Se omite {flag}. Si el certificado falla, podrás permitir ese servidor.', {flag}))
       continue
     }
+    if (flag === '--digest' || flag === '--basic') {
+      scheme = {type: flag.slice(2)}
+      continue
+    }
     const v = match?.[2] ?? args.shift()
     if (v === undefined) throw new Error(t('Falta el valor de {flag}.', {flag}))
     if (flag === '--url') url(v)
@@ -109,6 +115,10 @@ export function importCurl(text) {
     } else if (['-u', '--user'].includes(flag)) {
       const [user, ...pass] = v.split(':')
       r.auth = {type: 'basic', user, secret: pass.join(':')}
+    } else if (flag === '--oauth2-bearer') r.auth = {type: 'bearer', user: '', secret: v}
+    else if (flag === '--aws-sigv4') {
+      const [, , region, service] = v.split(':')
+      scheme = {type: 'awsv4', ...(region ? {region} : {}), ...(service ? {service} : {})}
     } else if (['-b', '--cookie', '-A', '--user-agent', '-e', '--referer'].includes(flag)) {
       const key = ['-b', '--cookie'].includes(flag)
         ? 'Cookie'
@@ -140,6 +150,15 @@ export function importCurl(text) {
     } else throw new Error(t('Opción de cURL no admitida · {flag}', {flag}))
   }
   if (!r.url) throw new Error(t('Falta la URL.'))
+  // El orden de -u y del esquema no importa en cURL.
+  if (scheme && r.auth.type === 'basic') {
+    r.auth = {...newAuth(scheme.type), ...scheme, user: r.auth.user, secret: r.auth.secret}
+    if (scheme.type === 'awsv4')
+      r.headers = r.headers.filter(({key, value}) => {
+        if (key.toLowerCase() !== 'x-amz-security-token') return true
+        r.auth.sessionToken = value
+      })
+  }
   if (r.parts.length && (data.length || get)) throw new Error(t('Elige un formulario o un cuerpo de datos.'))
   r.method = method || (get ? 'GET' : r.parts.length || data.length ? 'POST' : 'GET')
   if (!methods.includes(r.method)) throw new Error(t('Método HTTP no admitido.'))

@@ -6,6 +6,7 @@ import {prepare, request, storable, exportCollection, importCollection, curl} fr
 import {differences} from '../public/diff.js'
 import {mockServer} from '../mock.js'
 import {debuggerSession} from '../debug.js'
+import {newAuth} from '../public/auth.js'
 import {vaultChannel} from '../vault.js'
 import {createServer} from '../server.js'
 import {once} from 'node:events'
@@ -97,6 +98,38 @@ test('mock local acepta rutas, demoras y errores, mantiene la configuración ant
   await mock.handle({action: 'stop'})
   await assert.rejects(fetch(origin + '/items/1'))
 })
+test('OpenAPI elige API key, Digest u OAuth 2.0 y deja las credenciales como variables', () => {
+  const security = name => ({responses: {}, security: [{[name]: ['leer', 'crear']}]})
+  const spec = {
+    openapi: '3.0.0',
+    info: {title: 'x'},
+    servers: [{url: 'https://x.pe'}],
+    paths: {'/a': {get: security('clave'), post: security('oauth'), put: security('digest')}},
+    components: {
+      securitySchemes: {
+        clave: {type: 'apiKey', in: 'query', name: 'api_key'},
+        digest: {type: 'http', scheme: 'Digest'},
+        oauth: {
+          type: 'oauth2',
+          flows: {
+            implicit: {authorizationUrl: 'https://x.pe/i'},
+            authorizationCode: {authorizationUrl: 'https://x.pe/entrar', tokenUrl: 'https://x.pe/token'}
+          }
+        }
+      }
+    }
+  }
+  const {collection: c} = openApi(JSON.stringify(spec))
+  const [get, post, put] = c.items.map(r => r.auth)
+  assert.deepEqual([get.type, get.key, get.secret, get.place], ['apikey', 'api_key', '{{clave}}', 'query'])
+  assert.deepEqual([post.grant, post.authUrl, post.scope], ['authorization_code', 'https://x.pe/entrar', 'leer crear'])
+  assert.deepEqual([post.clientId, post.secret], ['{{clientId}}', '{{clientSecret}}'])
+  assert.equal(put.type, 'digest')
+  assert.deepEqual(
+    c.vars.map(v => v.key),
+    ['openapiBaseUrl', 'clave', 'clientId', 'clientSecret']
+  )
+})
 test('Llavero mantiene solo la referencia y consume un permiso para el origen autorizado', async t => {
   const app = createServer()
   app.listen(0, '127.0.0.1')
@@ -123,6 +156,29 @@ test('Llavero mantiene solo la referencia y consume un permiso para el origen au
     assert.match(JSON.parse(text).cabeceras.authorization, /^(Basic|Bearer) \*\*\*$/)
     await assert.rejects(channel.authorizedSend(p, signal), /caducado/)
   }
+  // Los demás tipos reciben el secreto en el servidor, y tampoco lo devuelven.
+  const key = request('Eco', 'GET', origin + '/api/eco')
+  key.auth = {...newAuth('apikey'), key: 'X-Clave', secret: '{{vault:qa}}'}
+  const p = prepare(storable(key), {vars: []}, 3)
+  assert.ok(!JSON.stringify(p).includes('claveFicticia'))
+  p.vault.ticket = 'apikey'
+  channel.receive(JSON.stringify({ticket: 'apikey', name: 'qa', origin, secret: 'claveFicticia'}))
+  const {data} = await channel.authorizedSend(p, signal)
+  assert.equal(JSON.parse(Buffer.from(data, 'base64')).cabeceras['x-clave'], '***')
+  for (const [auth, expected] of [
+    [{type: 'awsv4', user: 'id'}, /^AWS4-HMAC-SHA256 Credential=id\//],
+    [{type: 'jwt', payload: '{"a":1}'}, /^Bearer ey/]
+  ]) {
+    const signed = request('Eco', 'GET', origin + '/api/eco')
+    signed.auth = {...newAuth(auth.type), ...auth, secret: '{{vault:qa}}'}
+    const payload = prepare(storable(signed), {vars: []}, 3)
+    payload.vault.ticket = auth.type
+    channel.receive(JSON.stringify({ticket: auth.type, name: 'qa', origin, secret: 'claveFicticia'}))
+    const reply = await channel.authorizedSend(payload, signal)
+    assert.match(JSON.parse(Buffer.from(reply.data, 'base64')).cabeceras.authorization, expected)
+  }
+  key.auth.place = 'query'
+  assert.throws(() => prepare(key, {vars: []}, 3), /Llavero no funciona/)
 })
 test('depuración hace pausas reales, respeta rutas, inspecciona y permite detener sin lanzar Bash', async t => {
   const mock = mockServer(),

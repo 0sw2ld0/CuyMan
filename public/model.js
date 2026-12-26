@@ -1,3 +1,5 @@
+import {applyAuth, cleanAuth, exportAuth, hasLiteral, importAuth, newAuth} from './auth.js'
+import {folderKeys, outline} from './tree.js'
 import {t} from './i18n.js'
 
 export const methods = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS']
@@ -29,7 +31,7 @@ export function request(name = t('Nueva solicitud'), method = 'GET', url = '', d
     events: [],
     format: data ? 'JSON' : 'Ninguno',
     body: data ? JSON.stringify(data, null, 2) : '',
-    auth: {type: 'none', user: '', secret: ''}
+    auth: newAuth()
   }
 }
 export function initial(origin) {
@@ -181,36 +183,28 @@ export function graphqlBody({query, variables, operationName}) {
   return JSON.stringify({query, variables: data ?? {}, operationName: operationName || undefined})
 }
 
-export function prepare(req, env, timeout) {
-  const vars = new Map(env?.vars.filter(r => r.enabled && r.key).map(r => [r.key, r.value]))
-  const expand = text =>
+// Sustituye {{variables}}. Si una clave se repite vale la última, que es la del ámbito más cercano.
+export function expander(rows = []) {
+  const vars = new Map(rows.filter(r => r.enabled && r.key).map(r => [r.key, r.value]))
+  return text =>
     text.replace(/{{\s*([^{}]+?)\s*}}/g, (_, key) => {
       const generated = dynamicValue(key)
       if (generated !== undefined) return generated
       if (!vars.has(key)) throw new Error(t('Falta la variable «{key}» en el entorno.', {key}))
       return vars.get(key)
     })
-  const url = resolvePath(req, expand)
-  if (!/^https?:\/\//i.test(url)) throw new Error(t('Escribe una URL con http:// o https://.'))
-  const target = new URL(url)
+}
+
+// La autorización heredada se resuelve antes, con withAuth(req, colección).
+export function prepare(req, env, timeout) {
+  const expand = expander(env?.vars)
+  const address = resolvePath(req, expand)
+  if (!/^https?:\/\//i.test(address)) throw new Error(t('Escribe una URL con http:// o https://.'))
+  const target = new URL(address)
   if (target.username || target.password) throw new Error(t('Coloca las credenciales en Autorización.'))
-  const headers = req.headers
-    .filter(h => h.enabled && (h.key || h.value))
-    .map(h => [expand(h.key.trim()), expand(h.value)])
+  const own = req.headers.filter(h => h.enabled && (h.key || h.value)).map(h => [expand(h.key.trim()), expand(h.value)])
+  const {url, headers, ...access} = applyAuth(req.auth, expand, {url: address, headers: own})
   const has = name => headers.some(([k]) => k.toLowerCase() === name)
-  const {type, user, secret} = req.auth
-  const alias = secret?.match(/^{{vault:([\w.-]{1,64})}}$/)?.[1]
-  const vault = type !== 'none' && alias ? {name: alias, type, user: type === 'basic' ? expand(user) : ''} : undefined
-  if (vault && has('authorization')) throw Error(t('La cabecera Authorization ya existe.'))
-  if (type !== 'none' && !vault) {
-    if (has('authorization')) throw new Error(t('La cabecera Authorization ya existe.'))
-    if (!expand(secret)) throw new Error(t('Completa las credenciales de autorización.'))
-    const basic = () =>
-      btoa(
-        Array.from(new TextEncoder().encode(expand(user) + ':' + expand(secret)), n => String.fromCharCode(n)).join('')
-      )
-    headers.push(['Authorization', type === 'basic' ? 'Basic ' + basic() : 'Bearer ' + expand(secret)])
-  }
   if (req.format === 'form-data' && !['GET', 'HEAD'].includes(req.method)) {
     const parts = req.parts
       .filter(p => p.enabled && (p.key || p.value || p.type === 'file'))
@@ -227,7 +221,7 @@ export function prepare(req, env, timeout) {
       body: '',
       timeout,
       parts,
-      ...(vault ? {vault} : {}),
+      ...access,
       headers: headers.filter(([k]) => k.toLowerCase() !== 'content-type')
     }
   }
@@ -244,7 +238,7 @@ export function prepare(req, env, timeout) {
         })
     if (!has('content-type'))
       headers.push(['Content-Type', form ? 'application/x-www-form-urlencoded' : 'application/json'])
-    return {url, method: req.method, headers, body, timeout, ...(vault ? {vault} : {})}
+    return {url, method: req.method, headers, body, timeout, ...access}
   }
   const body = req.format === 'Ninguno' || ['GET', 'HEAD'].includes(req.method) ? '' : expand(req.body)
   if (body && req.format === 'JSON') {
@@ -256,7 +250,7 @@ export function prepare(req, env, timeout) {
   }
   if (body && !has('content-type'))
     headers.push(['Content-Type', req.format === 'JSON' ? 'application/json' : 'text/plain; charset=utf-8'])
-  return {url, method: req.method, headers, body, timeout, ...(vault ? {vault} : {})}
+  return {url, method: req.method, headers, body, timeout, ...access}
 }
 
 // En la app ambas opciones están activas salvo que se desactiven en Preferencias.
@@ -273,6 +267,15 @@ export function curl(input) {
   const implied = input.redirects && input.method === 'POST' && (input.body || input.parts)
   const verb = input.method === 'HEAD' ? '-I' : implied ? '' : '-X ' + input.method
   const args = [['curl', input.redirects ? '-L' : '', verb, quote(input.url)].filter(Boolean).join(' ')]
+  const {type, user, secret, region, service, sessionToken, place, prefix} = input.auth ?? {}
+  if (type === 'digest') args.push('--digest -u ' + quote(user + ':' + secret))
+  if (type === 'awsv4') {
+    args.push('--aws-sigv4 ' + quote(`aws:amz:${region}:${service}`) + ' -u ' + quote(user + ':' + secret))
+    if (sessionToken) args.push('-H ' + quote('X-Amz-Security-Token: ' + sessionToken))
+  }
+  // El token se calcula al enviar, así que el comando deja su sitio marcado.
+  if (['oauth2', 'jwt'].includes(type) && place !== 'query')
+    args.push('-H ' + quote(['Authorization:', prefix, ''].filter(v => v !== undefined).join(' ')) + '"$TOKEN"')
   for (const [key, value] of input.headers) args.push('-H ' + quote(key + ': ' + value))
   if (input.body) args.push('--data-raw ' + quote(input.body))
   for (const p of input.parts ?? []) {
@@ -290,8 +293,15 @@ export function curl(input) {
 export function storable(req) {
   const copy = structuredClone(req)
   for (const row of copy.parts ?? []) row.files = []
-  if (!/^{{[^{}]+}}$/.test(copy.auth.secret)) copy.auth.secret = ''
+  copy.auth = cleanAuth(copy.auth)
   return copy
+}
+
+// Lo mismo para una colección con credenciales propias o en sus carpetas.
+export function storableCollection(c) {
+  if (!c.auth && !c.folderAuth) return c
+  const folderAuth = Object.fromEntries(Object.entries(c.folderAuth ?? {}).map(([k, auth]) => [k, cleanAuth(auth)]))
+  return {...c, auth: cleanAuth(c.auth), folderAuth}
 }
 
 const schema = 'https://schema.getpostman.com/json/collection/v2.1.0/collection.json'
@@ -324,20 +334,6 @@ function readHeaders(header) {
       if (i < 1) throw Error(t('Cabecera de Postman inválida.'))
       return pair(line.slice(0, i).trim(), line.slice(i + 1).trim())
     })
-}
-
-function importAuth(auth) {
-  if (!['bearer', 'basic'].includes(auth?.type)) return {type: 'none', user: '', secret: ''}
-  const fields = auth[auth.type] || []
-  const get = k => asText(Array.isArray(fields) ? fields.find(v => v.key === k)?.value : fields[k])
-  return {type: auth.type, user: get('username'), secret: get(auth.type === 'basic' ? 'password' : 'token')}
-}
-
-function exportAuth({type, user, secret}) {
-  const attr = (key, value) => ({key, value, type: 'string'})
-  if (type === 'basic') return {type, basic: [attr('username', user), attr('password', secret)]}
-  if (type === 'bearer') return {type, bearer: [attr('token', secret)]}
-  return {type: 'noauth'}
 }
 
 function readUrl(url) {
@@ -413,10 +409,8 @@ function withEvents(events) {
 }
 export function scriptGroups(req, c) {
   const groups = [{label: t('Colección'), events: c?.events ?? []}]
-  for (const [i, name] of (req.folders ?? []).entries()) {
-    const path = req.folderKeys?.[i] ?? JSON.stringify(req.folders.slice(0, i + 1))
-    groups.push({label: t('Carpeta · {name}', {name}), events: c?.folderEvents?.[path] ?? []})
-  }
+  for (const [i, key] of folderKeys(req).entries())
+    groups.push({label: t('Carpeta · {name}', {name: req.folders[i]}), events: c?.folderEvents?.[key] ?? []})
   groups.push({label: t('Solicitud'), events: req.events ?? []})
   return groups
 }
@@ -426,19 +420,28 @@ export function importCollection(doc) {
   const items = []
   const warnings = new Set()
   const folderEvents = {},
-    folderMeta = {}
+    folderMeta = {},
+    folderAuth = {}
   let folderIndex = 0
-  function visit(entries, folders, parentAuth, behavior, keys = []) {
-    for (const entry of entries) {
+  // Sin autorización propia, Postman usa la de la carpeta o la colección.
+  function readAuth(source) {
+    if (!source) return newAuth('inherit')
+    const auth = importAuth(source)
+    if (!auth) warnings.add(t('Autorización') + ' ' + source.type)
+    else if (hasLiteral(auth)) warnings.add(t('Contraseñas o tokens literales en Autorización'))
+    return cleanAuth(auth ?? newAuth())
+  }
+  function visit(entries, folders, behavior, keys = []) {
+    return entries.map(entry => {
       const name = asText(entry.name) || t('Sin nombre')
       if (Array.isArray(entry.item)) {
         // Las carpetas homónimas no deben compartir scripts por accidente.
         const key = 'folder-' + ++folderIndex
         folderEvents[key] = readEvents(entry.event)
         folderMeta[key] = description(entry)
+        if (entry.auth) folderAuth[key] = readAuth(entry.auth)
         const inherited = {...behavior, ...entry.protocolProfileBehavior}
-        visit(entry.item, [...folders, name], entry.auth ?? parentAuth, inherited, [...keys, key])
-        continue
+        return {key, name, items: visit(entry.item, [...folders, name], inherited, [...keys, key])}
       }
       const src = typeof entry.request === 'string' ? {method: 'GET', url: entry.request} : entry.request
       const link = readUrl(src?.url)
@@ -493,25 +496,26 @@ export function importCollection(doc) {
           contentType: asText(p.contentType)
         }))
       } else if (src.body?.mode) warnings.add(t('Cuerpo') + ' ' + src.body.mode)
-      const auth = src.auth ?? parentAuth
-      if (auth?.type && !['basic', 'bearer', 'noauth'].includes(auth.type))
-        warnings.add(t('Autorización') + ' ' + auth.type)
-      r.auth = importAuth(auth)
-      const saved = storable(r)
-      if (r.auth.secret !== saved.auth.secret) warnings.add(t('Contraseñas o tokens literales en Autorización'))
-      items.push(saved)
-    }
+      r.auth = readAuth(src.auth)
+      // Los ejemplos de respuesta se conservan con el formato de Postman.
+      if (Array.isArray(entry.response) && entry.response.length) r.examples = entry.response.filter(isExample)
+      items.push(r)
+      return r.id
+    })
   }
-  visit(doc.item, [], doc.auth, doc.protocolProfileBehavior)
+  const layout = visit(doc.item, [], doc.protocolProfileBehavior)
   return {
     collection: {
       id: uid(),
       name: asText(doc.info.name),
       items,
+      layout,
+      auth: doc.auth ? readAuth(doc.auth) : newAuth(),
       vars: importPairs(doc.variable),
       events: readEvents(doc.event),
       folderEvents,
       folderMeta,
+      folderAuth,
       ...description(doc.info),
       imported: true
     },
@@ -519,70 +523,86 @@ export function importCollection(doc) {
   }
 }
 
-export function exportCollection(c) {
-  const item = [],
-    groups = new Map()
-  for (const source of c.items) {
-    const r = storable(source)
-    let folder = item
-    for (const [i, name] of (r.folders ?? []).entries()) {
-      const key = r.folderKeys?.[i] ?? JSON.stringify(r.folders.slice(0, i + 1))
-      let group = groups.get(key)
-      if (!group) {
-        group = {name, item: [], ...description(c.folderMeta?.[key]), ...withEvents(c.folderEvents?.[key])}
-        groups.set(key, group)
-        folder.push(group)
-      }
-      folder = group.item
+function exportRequest(source) {
+  const r = storable(source)
+  const req = {
+    method: r.method,
+    header: exportPairs(r.headers),
+    url: exportUrl(r),
+    ...exportAuth(r.auth),
+    ...description(r)
+  }
+  if (r.format === 'urlencoded') {
+    req.body = {mode: 'urlencoded', urlencoded: exportPairs(r.encoded ?? [])}
+  } else if (r.format === 'graphql') {
+    req.body = {
+      mode: 'graphql',
+      graphql: {query: r.body, variables: r.graphVars ?? '', operationName: r.operationName || undefined}
     }
-    const req = {
-      method: r.method,
-      header: exportPairs(r.headers),
-      url: exportUrl(r),
-      auth: exportAuth(r.auth),
-      ...description(r)
+  } else if (r.format === 'form-data') {
+    req.body = {
+      mode: 'formdata',
+      formdata: r.parts.map(p => ({
+        key: p.key,
+        type: p.type,
+        disabled: !p.enabled,
+        contentType: p.contentType || undefined,
+        ...(p.type === 'file' ? {src: p.src} : {value: p.value})
+      }))
     }
-    if (r.format === 'urlencoded') {
-      req.body = {mode: 'urlencoded', urlencoded: exportPairs(r.encoded ?? [])}
-    } else if (r.format === 'graphql') {
-      req.body = {
-        mode: 'graphql',
-        graphql: {query: r.body, variables: r.graphVars ?? '', operationName: r.operationName || undefined}
-      }
-    } else if (r.format === 'form-data') {
-      req.body = {
-        mode: 'formdata',
-        formdata: r.parts.map(p => ({
-          key: p.key,
-          type: p.type,
-          disabled: !p.enabled,
-          contentType: p.contentType || undefined,
-          ...(p.type === 'file' ? {src: p.src} : {value: p.value})
-        }))
-      }
-    } else if (r.format !== 'Ninguno') {
-      req.body = {
-        mode: 'raw',
-        raw: r.body,
-        options: {
-          raw: {
-            language: r.format === 'JSON' ? 'json' : r.rawLanguage && r.rawLanguage !== 'json' ? r.rawLanguage : 'text'
-          }
+  } else if (r.format !== 'Ninguno') {
+    req.body = {
+      mode: 'raw',
+      raw: r.body,
+      options: {
+        raw: {
+          language: r.format === 'JSON' ? 'json' : r.rawLanguage && r.rawLanguage !== 'json' ? r.rawLanguage : 'text'
         }
       }
     }
-    folder.push({
-      ...(r.postmanId ? {id: r.postmanId} : {}),
-      name: r.name,
-      request: req,
-      response: [],
-      ...withSettings(r.settings),
-      ...withEvents(r.events)
-    })
   }
+  return req
+}
+
+const isExample = example => typeof example === 'object' && example !== null && Number.isInteger(example.code)
+// Ejemplo de respuesta con el formato de Postman. No guarda las cookies que envió el servidor.
+export function responseExample(name, r, {status, reason, headers, text, json}) {
+  return {
+    name,
+    originalRequest: exportRequest(r),
+    status: reason,
+    code: status,
+    _postman_previewlanguage: json ? 'json' : 'text',
+    header: headers.filter(([key]) => !/^set-cookie$/i.test(key)).map(([key, value]) => ({key, value})),
+    cookie: [],
+    body: text
+  }
+}
+
+export function exportCollection(c) {
+  const write = nodes =>
+    nodes.map(({r, key, name, items}) =>
+      r
+        ? {
+            ...(r.postmanId ? {id: r.postmanId} : {}),
+            name: r.name,
+            request: exportRequest(r),
+            response: r.examples ?? [],
+            ...withSettings(r.settings),
+            ...withEvents(r.events)
+          }
+        : {
+            name,
+            item: write(items),
+            ...description(c.folderMeta?.[key]),
+            ...(c.folderAuth?.[key] ? exportAuth(c.folderAuth[key]) : {}),
+            ...withEvents(c.folderEvents?.[key])
+          }
+    )
   return {
     info: {_postman_id: c.id, name: c.name, schema, ...description(c)},
-    item,
+    item: write(outline(c)),
+    ...(c.auth && c.auth.type !== 'none' ? exportAuth(c.auth) : {}),
     variable: exportPairs(c.vars ?? []),
     ...withEvents(c.events)
   }

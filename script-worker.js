@@ -193,11 +193,18 @@ function sandbox(input, generate) {
   // Con el mismo nombre en dos rutas gana la más concreta, que llega primero.
   const cookies = new Map((input.cookies ?? []).toReversed().map(c => [c.key, c.value]))
   const pm = {
-    info: {eventName: phase, requestName: request.name, requestId: request.id, iteration: 0, iterationCount: 1},
+    info: {
+      eventName: phase,
+      requestName: request.name,
+      requestId: request.id,
+      iteration: input.iteration?.index ?? 0,
+      iterationCount: input.iteration?.count ?? 1
+    },
     execution,
     globals: makeScope('globals'),
     collectionVariables: makeScope('collection'),
     environment: makeScope('environment'),
+    iterationData: makeScope('data'),
     variables: makeScope('local'),
     expect: chai.expect,
     request: {
@@ -269,7 +276,7 @@ function sandbox(input, generate) {
   }
   pm.test.skip = name => tests.push({name: String(name), skipped: true})
   pm.test.index = () => tests.length
-  const ordered = [maps.local, maps.environment, maps.collection, maps.globals]
+  const ordered = [maps.local, maps.data, maps.environment, maps.collection, maps.globals]
   pm.variables.get = key => ordered.find(m => m.has(key))?.get(key)
   pm.variables.has = key => ordered.some(m => m.has(key))
   pm.variables.toObject = () =>

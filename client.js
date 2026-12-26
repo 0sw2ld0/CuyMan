@@ -2,10 +2,13 @@ import {cookieJar} from './cookies.js'
 import {send} from './http.js'
 import {runScripts} from './scripts.js'
 import {activeScripts, applyScript, scriptInput, assign} from './public/runner.js'
+import {withAuth} from './public/auth.js'
 import {importCollection, importEnv, prepare, request, pair, part, methods, sendOptions, uid} from './public/model.js'
+import {fullName, runSteps} from './public/run-steps.js'
 import {multipart} from './public/transport.js'
+import {folderList} from './public/tree.js'
 
-export const fullName = r => [...(r.folders ?? []), r.name].join(' / ')
+export {fullName}
 
 export function single({method = 'GET', url, headers = {}, body, pre, test}) {
   method = method.toUpperCase()
@@ -37,8 +40,13 @@ export function describe(doc) {
   return {name: collection.name, items, warnings}
 }
 
-export function select(doc, name) {
+export function select(doc, name, folder) {
   const {collection: c, warnings} = importCollection(doc)
+  if (folder) {
+    const found = folderList(c).filter(f => f.name === folder || f.path === folder)
+    if (found.length !== 1) throw new Error('Carpeta ausente o ambigua. Usa su ruta completa, como «Grupo / Subgrupo».')
+    c.items = found[0].requests
+  }
   if (name) {
     c.singleSelection = true
     c.items = c.items.filter(r => r.name === name || fullName(r) === name)
@@ -65,15 +73,14 @@ export function attach(r, key, value, file) {
   } else row.value = value
 }
 
-async function runOne(r, c, shared, {timeout = 30, signal, scripts, redirects, jar: saved}, output) {
-  const scopes = shared
+async function runOne(r, c, scopes, {timeout = 30, signal, scripts, redirects, jar: saved, iteration}, output) {
   const options = sendOptions(r, {redirects, cookies: !!saved})
   const jar = options.cookies ? saved : undefined
   const events = scripts ? activeScripts(r, c) : []
   async function phase(listen, prepared, result) {
     const selected = events.filter(s => s.listen === listen)
     if (!selected.length) return
-    const input = scriptInput({r, scopes, scripts: selected, timeout, prepared, result})
+    const input = scriptInput({r, scopes, scripts: selected, timeout, prepared, result, iteration})
     const out = await runScripts(input, signal, {jar, redirects: options.redirects})
     applyScript(out, r, scopes, prepared)
     output.tests.push(...out.tests)
@@ -86,7 +93,7 @@ async function runOne(r, c, shared, {timeout = 30, signal, scripts, redirects, j
     output.ok = !output.tests.some(t => t.ok === false)
     return
   }
-  const payload = prepare(r, {vars: Object.values(scopes).flat()}, timeout)
+  const payload = prepare(withAuth(r, c), {vars: Object.values(scopes).flat()}, timeout)
   if (payload.parts) {
     const form = multipart(payload.parts)
     payload.headers.push(['Content-Type', form.headers.get('content-type')])
@@ -99,7 +106,8 @@ async function runOne(r, c, shared, {timeout = 30, signal, scripts, redirects, j
   output.ok = res.status < 400 && !output.tests.some(t => t.ok === false)
 }
 
-// Solo se comparten variables y cookies entre solicitudes de la misma ejecución.
+// Solo se comparten variables y cookies entre solicitudes de la misma ejecución. `rows` son los datos de cada
+// iteración, en el formato de readData.
 export async function runCollection(c, options = {}, onResult) {
   const {
     env,
@@ -109,14 +117,17 @@ export async function runCollection(c, options = {}, onResult) {
     failFast,
     signal = new AbortController().signal,
     redirects = false,
-    cookies = true
+    cookies = true,
+    rows = [],
+    iterations = rows.length || 1,
+    delay
   } = options
   const jar = cookies ? cookieJar() : undefined
   if (!Number.isInteger(timeout) || timeout < 1 || timeout > 120)
     throw new Error('El tiempo de espera debe ser de 1 a 120 segundos.')
   const environment = env ? importEnv(env).vars : []
   for (const [key, value] of Object.entries(vars)) assign(environment, key, String(value))
-  const shared = {globals: [], collection: structuredClone(c.vars ?? []), environment, local: []}
+  const shared = {globals: [], collection: structuredClone(c.vars ?? []), environment, data: [], local: []}
   for (const r of c.items) {
     if (scripts === undefined && activeScripts(r, c).length)
       throw new Error('Revisa los scripts y elige --scripts o --skip-scripts.')
@@ -124,50 +135,17 @@ export async function runCollection(c, options = {}, onResult) {
       throw new Error('Faltan archivos adjuntos para «' + fullName(r) + '».')
     }
   }
-  let ok = true
-  const visits = new Map()
-  let remaining = c.items.length + 100
-  for (let i = 0; i < c.items.length;) {
-    signal.throwIfAborted()
-    const source = c.items[i]
-    visits.set(i, (visits.get(i) ?? 0) + 1)
-    const r = {...source, headers: structuredClone(source.headers)}
-    const report = {name: fullName(r), method: r.method, tests: [], logs: [], ok: false}
-    try {
-      await runOne(r, c, shared, {timeout, signal, scripts, redirects, jar}, report)
-    } catch (e) {
-      signal.throwIfAborted()
-      report.error = e.message
-    }
-    // Nunca salir de la selección explícita ni permitir saltos sin límite.
-    let next = i + 1,
-      invalid = false
-    const target = report.nextRequest
-    if (!report.error && !c.singleSelection && target !== undefined) {
-      if (target === null) next = c.items.length
-      else {
-        let matches = c.items.filter(item => (item.postmanId ?? item.id) === target)
-        if (!matches.length) matches = c.items.filter(item => item.name === target || fullName(item) === target)
-        if (matches.length !== 1) {
-          report.error = 'Destino de setNextRequest ausente o ambiguo. Usa un ID de solicitud único.'
-          invalid = true
-        } else next = c.items.indexOf(matches[0])
-      }
-    }
-    remaining--
-    if ((remaining <= 0 && next < c.items.length) || visits.get(next) >= 10) {
-      report.error = 'Límite de setNextRequest alcanzado (10 visitas por solicitud o 100 pasos adicionales).'
-      invalid = true
-    }
-    if (invalid) report.ok = false
-    await onResult(report)
-    if (!report.ok) {
-      ok = false
-      if (failFast || invalid) break
-    }
-    i = next
-  }
-  return ok
+  const plan = {single: c.singleSelection, failFast, signal, iterations, delay, rows}
+  return runSteps(
+    c.items,
+    plan,
+    (source, report, {row, ...iteration}) => {
+      if (row) shared.data = structuredClone(row)
+      const r = {...source, headers: structuredClone(source.headers)}
+      return runOne(r, c, shared, {timeout, signal, scripts, redirects, jar, iteration}, report)
+    },
+    onResult
+  )
 }
 
 export function asJSON(report) {

@@ -1,5 +1,6 @@
 import {loadEndpoint} from './load-runner.js'
 import {agentTools} from './agent-tools.js'
+import {oauthLogin} from './authorization.js'
 import http from 'node:http'
 import {debuggerSession} from './debug.js'
 import {mockServer} from './mock.js'
@@ -17,7 +18,8 @@ import {extensionManager, packagePath} from './vscode.js'
 import {cookieJar} from './cookies.js'
 import {readBody, send} from './http.js'
 import {defaultFile, networkStore, setNetwork} from './network.js'
-import {setLanguage, t} from './public/i18n.js'
+import {html} from './public/html.js'
+import {language, setLanguage, t} from './public/i18n.js'
 export {send} from './http.js'
 export {defaultFile as networkFile} from './network.js'
 
@@ -34,6 +36,14 @@ const assets = new Map(
     'agents.css': 'text/css',
     'tools.js': 'text/javascript',
     'network.js': 'text/javascript',
+    'auth.js': 'text/javascript',
+    'auth-editor.js': 'text/javascript',
+    'tree.js': 'text/javascript',
+    'app-tree.js': 'text/javascript',
+    'run-steps.js': 'text/javascript',
+    'run-data.js': 'text/javascript',
+    'run-report.js': 'text/javascript',
+    'collection-runner.js': 'text/javascript',
     'tools.css': 'text/css',
     'diff.js': 'text/javascript',
     'index.html': 'text/html',
@@ -75,8 +85,16 @@ const assets = new Map(
   })
 )
 
+// Página a la que vuelve el navegador después de iniciar sesión en un proveedor de OAuth 2.0.
+const loginPage = (title, message) =>
+  '<!doctype html>' +
+  html`<html lang="${language()}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>${title} · CuyMan</title><link rel="icon" href="/icon.png"><link rel="stylesheet" href="/style.css"></head>
+    <body><div class="empty"><span class="avatar"><img src="/icon.png" alt=""></span><h2>${title}</h2><p>${message}</p></div></body></html>`
+
 export function createServer({
   embedKey,
+  openUrl,
   agentHome,
   workflowOptions,
   networkFile,
@@ -91,6 +109,7 @@ export function createServer({
   setNetwork(network.read)
   // Cookies de la sesión de la app. Se pierden al cerrarla.
   const cookies = cookieJar()
+  const login = oauthLogin({send, open: openUrl})
   function handleNetwork({action, config, host}) {
     if (action === 'save') network.save(config)
     else if (action === 'allow') network.allow(host)
@@ -122,10 +141,29 @@ export function createServer({
       res.end(JSON.stringify(value))
     }
     try {
+      const url = new URL(req.url, origin)
+      // El proveedor puede volver a localhost. Solo vale si lleva el estado secreto de un inicio en curso.
+      if (
+        req.method === 'GET' &&
+        url.pathname === '/oauth/callback' &&
+        ['127.0.0.1', 'localhost'].some(name => req.headers.host === name + ':' + req.socket.localPort)
+      ) {
+        let status = 200,
+          title = t('Sesión iniciada'),
+          message = t('Ya puedes cerrar esta pestaña y volver a CuyMan.')
+        try {
+          await login.callback(url.searchParams)
+        } catch (error) {
+          status = 400
+          title = t('No se pudo iniciar sesión')
+          message = error.message
+        }
+        res.writeHead(status, {'Content-Type': 'text/html; charset=utf-8'})
+        return res.end(loginPage(title, message))
+      }
       if (req.headers.host !== origin.slice(7) || (req.headers.origin && req.headers.origin !== origin)) {
         return reply(403, {error: t('Origen inválido')})
       }
-      const url = new URL(req.url, origin)
       // La interfaz manda su idioma en cada llamada; los mensajes del servidor salen en ese idioma.
       if (req.headers['x-cuyman-language']) setLanguage(req.headers['x-cuyman-language'])
       if (
@@ -138,6 +176,7 @@ export function createServer({
           '/send',
           '/network',
           '/cookies',
+          '/oauth',
           '/scripts',
           '/install-vscode',
           '/vscode-status',
@@ -171,6 +210,14 @@ export function createServer({
             return reply(403, {error: t('Abre CuyMan para usar esta herramienta.')})
           const cmd = JSON.parse(await readBody(req, MiB))
           return reply(200, url.pathname === '/network' ? handleNetwork(cmd) : handleCookies(cmd))
+        }
+        if (url.pathname === '/oauth') {
+          if (req.headers['sec-fetch-site'] !== 'same-origin')
+            return reply(403, {error: t('Abre CuyMan para usar esta herramienta.')})
+          const cmd = JSON.parse(await readBody(req, MiB))
+          const controller = new AbortController()
+          res.on('close', () => controller.abort())
+          return reply(200, await login.handle(cmd, {port: req.socket.localPort, signal: controller.signal}))
         }
         if (url.pathname === '/openapi') {
           const {text} = JSON.parse(await readBody(req, 12 * MiB))
