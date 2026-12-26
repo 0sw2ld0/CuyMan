@@ -11,6 +11,8 @@ const shapes = {
   close: 'M6 6l12 12M18 6 6 18',
   down: 'm6 9 6 6 6-6',
   up: 'm6 15 6-6 6 6',
+  arrowDown: 'M12 4v16m-7-7 7 7 7-7',
+  arrowUp: 'M12 20V4m-7 7 7-7 7 7',
   play: 'M7 4v16l13-8z',
   example: 'M5 3h14v18l-7-4-7 4z',
   right: 'm9 6 6 6-6 6',

@@ -7,6 +7,7 @@ import {
   binaryFile,
   importCollection,
   importEnv,
+  isSocket,
   prepare,
   request,
   pair,
@@ -106,6 +107,12 @@ async function runOne(r, c, scopes, {timeout = 30, signal, scripts, redirects, j
     output.logs.push(...out.logs)
     if (out.nextRequest !== undefined) output.nextRequest = out.nextRequest
     return out.skipped
+  }
+  if (isSocket(r)) {
+    if (c.singleSelection) throw new Error('WebSocket solo está disponible en la app de CuyMan.')
+    output.logs.push('Las conexiones WebSocket solo se abren en la app.')
+    output.skipped = output.ok = true
+    return
   }
   if (await phase('prerequest')) {
     output.skipped = true

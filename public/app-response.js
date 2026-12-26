@@ -2,7 +2,11 @@
 import {icon} from './icons.js'
 import {html, joinHtml} from './html.js'
 import {t} from './i18n.js'
+import {eventReader, liveLog} from './live.js'
+import {liveList} from './live-view.js'
+import {isSocket} from './model.js'
 import {formatBytes, markMatches} from './response-view.js'
+import {socketPanel} from './socket.js'
 import {toolRequest} from './tools.js'
 
 const maxMatches = 2000
@@ -10,6 +14,7 @@ const maxMatches = 2000
 const views = {
   json: {Formato: 'JSON', Original: t('Original')},
   html: {Original: 'HTML', Vista: t('Vista previa')},
+  events: {Eventos: t('Eventos'), Original: t('Original')},
   image: {Vista: t('Vista previa'), Original: t('Original')},
   pdf: {Vista: t('Vista previa'), Original: t('Original')}
 }
@@ -26,6 +31,10 @@ export function responsePanel(ctx) {
   const chosen = {} // Última vista elegida para cada tipo de respuesta.
   const previews = new WeakMap()
   const search = {open: false, text: '', index: 0, found: []}
+  const sockets = socketPanel(ctx)
+  const logs = new WeakMap() // Eventos de una respuesta que no se recibió en vivo.
+  let events // Lista de eventos a la vista.
+  let refresh
   const kindOf = res => (res.pretty !== undefined ? 'json' : res.kind)
   const modeOf = res => chosen[kindOf(res)] ?? Object.keys(views[kindOf(res)] ?? {Original: ''})[0]
   function codeView(body, json) {
@@ -50,7 +59,44 @@ export function responsePanel(ctx) {
     )
   }
 
+  // Eventos de una respuesta SSE completa, como la de un ejemplo guardado.
+  function eventsOf(res) {
+    if (res.log) return res.log
+    if (!logs.has(res)) {
+      const log = liveLog()
+      const reader = eventReader()
+      const encoder = new TextEncoder()
+      for (const event of [...reader.push(res.text), ...reader.end()])
+        log.add({kind: 'in', ...event, size: encoder.encode(event.data).length})
+      logs.set(res, log)
+    }
+    return logs.get(res)
+  }
+  // Mientras llegan eventos cambian el tamaño y, en la vista original, el texto.
+  function updateLive() {
+    refresh ??= setTimeout(() => {
+      refresh = undefined
+      paintLive(ctx.active.result)
+    }, 100)
+  }
+  function paintLive(res) {
+    if (!res?.live) return
+    const size = ctx.$('#response .liveSize')
+    if (size) size.textContent = formatBytes(res.size)
+    // Un texto muy largo se repinta solo al terminar.
+    if (ctx.responseView !== 'Cuerpo' || modeOf(res) !== 'Original' || res.size > 250000) return
+    if (ctx.$('#bodyView')) paintText()
+    else renderResponse()
+  }
+
   function renderResponse() {
+    const filtering = document.activeElement?.closest('.liveTools input')
+    paintPanel()
+    if (filtering) (events ?? sockets).focusFilter(false)
+  }
+  function paintPanel() {
+    events = undefined
+    if (isSocket(ctx.active.r)) return sockets.render()
     const {result: res, error, certificate, controller} = ctx.active
     const el = ctx.$('#response')
     const size = formatBytes(res?.size)
@@ -58,13 +104,13 @@ export function responsePanel(ctx) {
     const examples = ctx.savedItem(ctx.active)?.examples ?? []
     const stats = res
       ? html`<span class="status ${res.status >= 400 ? 'failed' : res.status >= 300 ? 'redirect' : ''}"><span class="dot"></span>${res.status} ${res.reason}</span>
-      ${res.example === undefined ? html`<span class="metric">${icon('clock', 15)}${res.ms} ms</span>` : html`<span class="metric">${icon('example', 15)}${t('Ejemplo · {name}', {name: res.example})}</span>`}<span class="metric">${icon('size', 15)}${size}</span>
+      ${res.example === undefined ? html`<span class="metric">${icon('clock', 15)}${res.ms} ms</span>` : html`<span class="metric">${icon('example', 15)}${t('Ejemplo · {name}', {name: res.example})}</span>`}<span class="metric">${icon('size', 15)}<span class="liveSize">${size}</span></span>${res.live ? html`<span class="status live"><span class="dot"></span>${t('En vivo')}</span>` : ''}
       ${hops.length ? html`<span class="metric">${icon('redo', 15)}${t(hops.length === 1 ? '{n} redirección' : '{n} redirecciones', {n: hops.length})}</span>` : ''}`
       : ''
     const expanded = ctx.$('main').classList.contains('expanded')
     el.innerHTML = html`<div class="responseTitle"><strong>${t('Respuesta')}</strong>${stats}<span class="grow"></span>
       ${examples.length ? html`<button data-act="examples">${t('Ejemplos')}<small>${examples.length}</small></button>` : ''}
-      ${res && res.example === undefined ? button('saveExample', 'example', t('Guardar como ejemplo')) : ''}
+      ${res && !res.live && res.example === undefined ? button('saveExample', 'example', t('Guardar como ejemplo')) : ''}
       ${res ? [button('copy', 'copy', t('Copiar respuesta')), button('download', 'download', t('Descargar respuesta'))] : ''}
       ${button('expand', expanded ? 'shrink' : 'expand', expanded ? t('Restaurar panel') : t('Ampliar respuesta'))}</div>`
     if (!res) {
@@ -77,7 +123,8 @@ export function responsePanel(ctx) {
     const report = ctx.active.report
     const modes = Object.entries(views[kindOf(res)] ?? {})
     const mode = modeOf(res)
-    const asText = showBody && mode !== 'Vista' && res.size > 0
+    const asEvents = showBody && mode === 'Eventos'
+    const asText = showBody && !asEvents && mode !== 'Vista' && res.size > 0
     el.innerHTML += html`<nav class="tabs" id="resultTabs">
       <button class="${showBody ? 'selected' : ''}" data-act="responseTab" data-id="Cuerpo">${t('Cuerpo')}</button>
       <button class="${ctx.responseView === 'Cabeceras' ? 'selected' : ''}" data-act="responseTab" data-id="Cabeceras">${t('Cabeceras')} <small>${res.headers.length}</small></button>
@@ -94,13 +141,13 @@ export function responsePanel(ctx) {
         <span role="status"></span>${button('previousMatch', 'up', t('Anterior'))}${button('nextMatch', 'down', t('Siguiente'))}${button('closeSearch', 'close', t('Cerrar búsqueda'))}</div>`
           : ''
       }
-      <div id="result" class="${ctx.wrap ? 'wrap' : ''}">${
+      <div id="result" class="${asEvents ? 'live' : ctx.wrap ? 'wrap' : ''}">${
         showBody && res.undecoded
           ? html`<p class="notice">${t('El servidor indicó {format}, pero el cuerpo no se pudo descomprimir. Se muestra como llegó.', {format: res.undecoded})}</p>`
           : ''
       }${
         showBody
-          ? res.size
+          ? res.size || asEvents
             ? html`<div id="bodyView"></div>`
             : html`<p class="muted">${t('Respuesta sin cuerpo.')}</p>`
           : [
@@ -123,7 +170,13 @@ export function responsePanel(ctx) {
         renderResponse()
         ctx.$('#viewMode').focus()
       }
-    if (asText) {
+    if (asEvents)
+      events = liveList(ctx.$('#bodyView'), eventsOf(res), {
+        copy: ctx.copy,
+        empty: () => (res.live ? t('Esperando eventos…') : t('La respuesta no trae eventos.')),
+        unit: n => t(n === 1 ? '{n} evento' : '{n} eventos', {n})
+      })
+    else if (asText) {
       paintText()
       searchBox()
     } else if (showBody && res.size) paintPreview(res)
@@ -188,6 +241,11 @@ export function responsePanel(ctx) {
   }
   // Devuelve false si no hay un cuerpo de texto a la vista.
   function openSearch() {
+    if (isSocket(ctx.active.r)) return sockets.focusFilter()
+    if (events) {
+      events.focusFilter()
+      return true
+    }
     if (!ctx.$('#response [data-act=findResponse]')) return false
     search.open = true
     renderResponse()
@@ -241,5 +299,5 @@ export function responsePanel(ctx) {
     }
   }
 
-  return {renderResponse, openSearch, closeSearch, showMatch}
+  return {renderResponse, updateLive, openSearch, closeSearch, showMatch}
 }

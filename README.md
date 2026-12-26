@@ -17,6 +17,7 @@ Cliente HTTP local de código abierto para probar APIs, encadenar servicios en f
 - Importar [colecciones de Postman](#importar-y-exportar-en-formato-postman), [contratos OpenAPI o Swagger](#openapi-y-swagger) y [comandos cURL](#importar-curl), y exportar en formato Postman v2.1.
 - [Ver la respuesta](#ver-la-respuesta) como JSON, HTML, imagen o PDF, y buscar dentro de ella.
 - [Generar el código](#generar-código) de una solicitud en cURL, JavaScript, Python o Java, y [explorar el esquema](#explorar-un-esquema-de-graphql) de una API GraphQL.
+- Recibir [eventos SSE](#eventos-sse) según llegan y conversar por [WebSocket](#websocket).
 - Escribir [scripts compatibles con Postman](#scripts) con `pm.test`, `pm.expect` y `pm.sendRequest`.
 - [Generar pruebas](#generar-pruebas) a partir de una respuesta o de un contrato.
 - Medir la carga de [una solicitud](#pruebas-de-carga) o de [un flujo completo](#pruebas-de-carga-de-flujos), con el p95 y los errores de cada servicio en directo sobre el canvas.
@@ -35,7 +36,7 @@ Cliente HTTP local de código abierto para probar APIs, encadenar servicios en f
 - [Primeros pasos](#primeros-pasos) · [Primera solicitud](#primera-solicitud) · [Primer flujo](#primer-flujo)
 - [Idioma](#idioma)
 - [Solicitudes y colecciones](#solicitudes-y-colecciones) · [Atajos de teclado](#atajos-de-teclado) · [Preferencias](#preferencias) · [Variables](#variables-y-datos-de-prueba) · [Autorización](#autorización) · [Carpetas y ejemplos](#carpetas-y-ejemplos-de-respuesta) · [Ejecutar una colección](#ejecutar-una-colección) · [Redirecciones y cookies](#redirecciones-y-cookies) · [Proxy y certificados](#proxy-y-certificados)
-- [Ver la respuesta](#ver-la-respuesta) · [Generar código](#generar-código) · [Explorar un esquema de GraphQL](#explorar-un-esquema-de-graphql)
+- [Ver la respuesta](#ver-la-respuesta) · [Generar código](#generar-código) · [Explorar un esquema de GraphQL](#explorar-un-esquema-de-graphql) · [Eventos SSE](#eventos-sse) · [WebSocket](#websocket)
 - [Importar y exportar en formato Postman](#importar-y-exportar-en-formato-postman)
 - [Importar cURL](#importar-curl)
 - [Subir archivos](#subir-archivos)
@@ -131,6 +132,8 @@ La primera vista sin datos guardados envía únicamente el GET de demostración 
 | `POST /api/usuarios` | Crea un usuario a partir de un objeto JSON y responde 201 |
 | `GET`, `PUT`, `PATCH` o `DELETE` en `/api/usuarios/:id` | Consulta, reemplaza, actualiza o elimina un usuario |
 | `GET /api/uuid` | Devuelve un UUID nuevo |
+| `GET /api/eventos?cantidad=5&cada=600` | Envía eventos SSE, con los milisegundos entre uno y otro |
+| `ws://127.0.0.1:4177/api/eco` | WebSocket que devuelve cada mensaje. Rechaza las conexiones de otras páginas web |
 | Cualquier método en `/api/eco` | Devuelve el método, los parámetros, las cabeceras y el cuerpo recibidos. En multipart, los campos y los archivos |
 
 ### Primer flujo
@@ -295,6 +298,31 @@ En **Cuerpo → GraphQL** pulsa **Explorar esquema**. CuyMan consulta el esquema
 3. Revisa el **Resultado** y pulsa **Usar en la solicitud**. Se completan la consulta, las variables con valores de ejemplo y el nombre de la operación.
 
 El esquema se conserva mientras la app está abierta. El botón de recargar lo consulta de nuevo. Algunos servidores desactivan la introspección en producción y no lo entregan.
+
+## Eventos SSE
+
+Cuando un servidor responde `text/event-stream`, como las API de modelos de lenguaje con `"stream": true`, cada evento aparece al llegar, con su hora, su nombre y sus datos. No hay que configurar nada: pulsa **Enviar**. Pruébalo con **Pruebas HTTP → Eventos en vivo**.
+
+- Pulsa un evento para ver sus datos completos, con el JSON formateado. **Filtrar** busca en nombres y datos, y **Original** muestra el texto recibido.
+- **Detener** cierra la conexión y conserva lo recibido. Los scripts posteriores se ejecutan al terminar, con todo el texto en `pm.response.text()`.
+- El tiempo de espera de **Preferencias** solo cuenta hasta que el servidor empieza a responder.
+- La respuesta se cierra al llegar a 8 MiB. La lista conserva los últimos 2000 eventos.
+
+Los eventos en vivo son de la app. La terminal, MCP, los flujos, la ejecución de colecciones y las solicitudes con una clave del Llavero esperan la respuesta completa, dentro de su tiempo de espera. CuyMan no se vuelve a conectar solo.
+
+## WebSocket
+
+Elige el método **WS**, o escribe una dirección `ws://` o `wss://`, y pulsa **Conectar**. Con una variable como `{{baseUrl}}`, `http` pasa a `ws` y `https` a `wss`. Pruébalo con **Pruebas HTTP → Eco por WebSocket**.
+
+1. En **Mensaje** escribe texto o JSON, o elige un archivo binario de hasta 8 MiB. Las `{{variables}}` se resuelven en cada envío.
+2. Pulsa **Enviar mensaje** o ⌘ + Enter.
+3. Pulsa un mensaje de la lista para verlo completo, copiarlo o, si lo enviaste tú, **Editar y reenviar**.
+
+La conexión lleva los **Parámetros**, las **Cabeceras**, la **Autorización** y las cookies de la solicitud, y usa el proxy y los certificados de **Red**. Para pedir un subprotocolo añade la cabecera `Sec-WebSocket-Protocol`. Digest y las claves del Llavero no funcionan con WebSocket.
+
+Los mensajes viven en memoria: se conservan al volver a conectar y se pierden al cerrar la pestaña. **Descargar mensajes** los guarda en un JSON. La lista conserva los últimos 2000, hasta 8 MiB. Puede haber cuatro conexiones en vivo a la vez, entre SSE y WebSocket.
+
+Las conexiones WebSocket solo se abren en la app. Al ejecutar una colección se omiten, y no tienen scripts, comparador, pruebas ni código generado. En formato Postman se exportan con el método `WS`, que CuyMan reconoce al importar.
 
 ## Importar y exportar en formato Postman
 
@@ -969,6 +997,7 @@ La interfaz escribe todo el HTML con la plantilla `` html`…` `` de [public/htm
 | --- | --- |
 | `server.js`, `http.js`, `demo.js` | Cliente HTTP y API de prueba |
 | `preview.js`, `public/response-view.js` | Vista previa aislada, tipos de respuesta y búsqueda |
+| `live.js`, `public/live.js`, `public/live-view.js`, `public/socket.js` | Eventos SSE y WebSocket: conexión, lectura y lista de mensajes |
 | `public/codegen.js` | Código en JavaScript, Python y Java |
 | `public/dynamic.js`, `public/autocomplete.js` | Datos de prueba y sugerencias de variables |
 | `public/graphql.js`, `public/graphql-explorer.js` | Esquema de GraphQL y su explorador |

@@ -269,6 +269,18 @@ export async function openRequest(target, {method, headers, signal}, config = cu
   })
 }
 
+// Lo que necesita un WebSocket para usar la misma ruta. Con proxy pide un túnel también sin cifrar.
+export async function connectionOptions(target, signal, config = currentNetwork()) {
+  const security = target.protocol === 'https:' ? tlsOptions(target, config) : undefined
+  const proxy = await proxyFor(target, config)
+  signal?.throwIfAborted()
+  if (!proxy) return {...security}
+  const socket = await tunnel(proxy, target, signal)
+  return {
+    createConnection: () => (security ? tls.connect({...security, socket, host: bare(target.hostname)}) : socket)
+  }
+}
+
 const string = (value, max = 1024) => {
   if (value === undefined || value === null) return ''
   if (typeof value !== 'string' || value.length > max || /[\0\r\n]/.test(value))

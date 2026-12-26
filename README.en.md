@@ -17,6 +17,7 @@ This is a short guide. The [Spanish README](README.md) is the full reference, wi
 - Import Postman collections, OpenAPI or Swagger contracts and cURL commands, and export to Postman v2.1.
 - View responses as JSON, HTML, images or PDF, and search inside them.
 - Generate a request's code in cURL, JavaScript, Python or Java, and explore a GraphQL API's schema.
+- Watch server-sent events (SSE) as they arrive and talk over WebSocket.
 - Write Postman-compatible scripts with `pm.test`, `pm.expect` and `pm.sendRequest`.
 - Generate tests from a response or a contract.
 - Load test a single request or a whole flow, with each service's p95 and errors shown live on the canvas.
@@ -92,6 +93,8 @@ The top bar switches between **Requests** and **Flows** and opens **Agents**, **
 - **Response** shows JSON, HTML, images and PDF. The HTML preview runs no scripts and loads nothing from the internet until you click **Load external images and styles**. ⌘ + F searches the response.
 - **Code** writes the request in cURL, JavaScript (fetch), Python (requests) or Java (HttpClient), with resolved values and credentials. OAuth 2.0 and JWT read the token from the `TOKEN` environment variable. AWS Signature is only exported to cURL, and Digest to cURL and Python.
 - With a GraphQL body, **Explore schema** lists the server's operations and builds the query from the arguments and fields you check.
+- A `text/event-stream` response shows each event as it arrives. **Stop** closes the connection and keeps what was received. The timeout only counts until the server starts responding.
+- For a WebSocket, choose the **WS** method or type a `ws://` or `wss://` address and click **Connect**. Send text, JSON or a binary file from **Message**. Connections use the request's headers, authorization and cookies, and your proxy and certificates. WebSocket only works in the app; collection runs skip it.
 - form-data accepts several files, up to 25 MiB per request. Files are only kept in the open tab, so pick them again after reopening a request.
 - **Scripts** runs JavaScript **Before sending** and **After the response**, in a QuickJS sandbox with Chai. Imported scripts stay off until you review them and turn on **Run scripts**. Results show in **Response → Tests**.
 - Shortcuts (⌘ on Mac, Ctrl elsewhere): ⌘ + Enter sends or cancels, ⌘ + S saves, ⌘ + K searches requests, ⌘ + F searches the response and ⌘ + O opens a new request.

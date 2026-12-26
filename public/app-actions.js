@@ -4,8 +4,9 @@ import {mockDialog, vaultDialog} from './tools.js'
 import {allowCertificate, cookiesDialog, networkDialog} from './network.js'
 import {newAuth} from './auth.js'
 import {codeLanguages, generateCode} from './codegen.js'
-import {prepare, sendDefaults, sendOptions} from './model.js'
+import {isSocket, prepare, sendDefaults, sendOptions} from './model.js'
 import {fileExtension} from './response-view.js'
+import {transcript} from './socket.js'
 import {icon} from './icons.js'
 import {html} from './html.js'
 import {languageChoice, saveLanguageChoice, t} from './i18n.js'
@@ -253,12 +254,17 @@ export function appActions(ctx) {
       ctx.$('#result').classList.toggle('wrap', ctx.wrap)
     },
     copy: () => copy(ctx.active.result.text),
-    download: () =>
+    download: () => {
+      const {r, result, socket} = ctx.active
+      if (isSocket(r)) return download(t('mensajes') + '.json', transcript(socket))
       download(
-        t('respuesta') + '.' + fileExtension(ctx.active.result),
-        ctx.active.result.bytes,
+        t('respuesta') + '.' + fileExtension(result),
+        result.bytes ?? result.text, // Mientras llegan eventos solo está el texto.
         'application/octet-stream'
-      ),
+      )
+    },
+    sendMessage: ctx.sendMessage,
+    clearMessages: () => ctx.active.socket.log.clear(),
     findResponse: ctx.openSearch,
     closeSearch: ctx.closeSearch,
     nextMatch: () => ctx.showMatch(1),
