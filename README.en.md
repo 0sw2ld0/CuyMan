@@ -11,7 +11,7 @@ This is a short guide. The [Spanish README](README.md) is the full reference, wi
 ## What you can do
 
 - Send HTTP requests with params, headers, JSON, forms, GraphQL and files, and organize them in collections and environments.
-- Authorize with API key, OAuth 2.0, JWT, AWS Signature, Digest, Bearer or Basic, and inherit it from the folder or collection.
+- Authorize with API key, OAuth 2.0 and 1.0, JWT, AWS Signature, Digest, NTLM, Hawk, ASAP, Akamai EdgeGrid, Bearer or Basic, and inherit it from the folder or collection.
 - Run a whole collection from the app, with CSV or JSON data and a JUnit report.
 - Follow redirects, keep cookies between requests, open compressed responses and work with your company's proxy and certificates.
 - Import Postman collections, OpenAPI or Swagger contracts and cURL commands, and export to Postman v2.1.
@@ -91,7 +91,7 @@ The top bar switches between **Requests** and **Flows** and opens **Agents**, **
 - The editor has **Params**, **Headers**, **Body**, **Authorization**, **Scripts** and **Options**. The body can be **None**, JSON, **Text**, form-data, x-www-form-urlencoded, **Binary file** or GraphQL. Variables like `{{baseUrl}}` resolve from local, iteration data, environment, collection and global values, in that order.
 - Type `{{` in any field to pick a variable. More than 80 dynamic variables with Postman's names, such as `{{$guid}}`, `{{$randomEmail}}` or `{{$randomPrice}}`, generate a different test value each time. They also work in scripts and in the HTTP steps of flows.
 - **Response** shows JSON, HTML, images and PDF. The HTML preview runs no scripts and loads nothing from the internet until you click **Load external images and styles**. ⌘ + F searches the response.
-- **Code** writes the request in cURL, JavaScript (fetch), Python (requests) or Java (HttpClient), with resolved values and credentials. OAuth 2.0 and JWT read the token from the `TOKEN` environment variable. AWS Signature is only exported to cURL, and Digest to cURL and Python.
+- **Code** writes the request in cURL, JavaScript (fetch), Python (requests) or Java (HttpClient), with resolved values and credentials. OAuth 2.0 and JWT read the token from the `TOKEN` environment variable. So does ASAP. AWS Signature and NTLM are only exported to cURL, and Digest to cURL and Python. OAuth 1.0, Hawk and EdgeGrid aren't exported; a comment tells you what's missing.
 - With a GraphQL body, **Explore schema** lists the server's operations and builds the query from the arguments and fields you check.
 - A `text/event-stream` response shows each event as it arrives. **Stop** closes the connection and keeps what was received. The timeout only counts until the server starts responding.
 - For a WebSocket, choose the **WS** method or type a `ws://` or `wss://` address and click **Connect**. Send text, JSON or a binary file from **Message**. Connections use the request's headers, authorization and cookies, and your proxy and certificates. Live connections only work in the app; collection runs skip them.
@@ -113,8 +113,9 @@ Set **Authorization** in a request, a folder or a collection. **Inherit**, the d
 - **OAuth 2.0** requests the token when you send, reuses it while it's valid and renews it. For **Browser sign-in**, register the callback URL shown in the form with your provider, for example `http://127.0.0.1:4177/oauth/callback`, and click **Get token**. It uses PKCE. Tokens stay in the local server's memory and are lost when you close CuyMan.
 - What you type in secret fields lasts only for the session. To keep it, save it in a variable and use a reference like `{{token}}`.
 - Credentials are recomputed on each hop within the same server and never sent to another origin.
-
-OAuth 1.0, NTLM, Hawk, ASAP and Akamai EdgeGrid are not supported.
+- **OAuth 1.0** signs with HMAC, RSA or PLAINTEXT, in a header or in the URL. Get the token outside CuyMan. **Hawk** signs with SHA-256 or SHA-1. **ASAP** creates a short-lived JWT with your private key. **Akamai EdgeGrid** uses the client token, access token and client secret from your `.edgerc`.
+- **NTLM** answers a Windows server's challenge with NTLM v2, so each send makes three requests. It doesn't work with servers that require Extended Protection (EPA) or only accept Kerberos.
+- Digest and NTLM don't work with load tests or live connections.
 
 ## Run a collection
 

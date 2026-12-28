@@ -2,6 +2,18 @@
 
 Cambios de cada versión de CuyMan, de la más reciente a la más antigua. Las versiones anteriores a la 0.27.0 se describen en [GitHub Releases](https://github.com/0sw2ld0/CuyMan/releases).
 
+## Sin publicar
+
+### Cambios
+
+- **Autorización** añade OAuth 1.0, NTLM, Hawk, ASAP y Akamai EdgeGrid. Se heredan de la carpeta o colección, y ya no se pierden al importar o exportar en formato Postman.
+- **NTLM** usa la versión 2, también a través de un proxy. cURL lo importa y exporta con `--ntlm`.
+- Socket.IO y gRPC avisan si la autorización firma la URL, como AWS Signature, porque el protocolo la cambia y el servidor la rechazaría.
+
+### Al actualizar
+
+- Si usas flujos en segundo plano, ejecuta `cuyman background install`.
+
 ## 0.33.0 · 2026-12-26
 
 ### Cambios

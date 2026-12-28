@@ -8,6 +8,7 @@ import {callGrpc, describeGrpc} from './live-grpc.js'
 import {openMqtt} from './live-mqtt.js'
 import {maxMessage, openWebSocket} from './live-ws.js'
 import {explain} from './network.js'
+import {authName, challenged, signsUrl} from './public/auth.js'
 import {t} from './public/i18n.js'
 
 const MiB = 1024 * 1024
@@ -39,7 +40,8 @@ async function prepareTarget({kind, url, headers = [], auth, timeout, vault}, cl
   if (!protocol) throw Error(t('Acción desconocida.'))
   const {name} = protocol
   if (vault) throw Error(t('{name} no admite claves del Llavero. Usa una variable del entorno.', {name}))
-  if (auth?.type === 'digest') throw Error(t('{name} no admite autorización Digest.', {name}))
+  if (challenged.includes(auth?.type) || (['io', 'grpc'].includes(kind) && signsUrl.includes(auth?.type)))
+    throw Error(t('{name} no admite autorización {type}.', {name, type: authName(auth.type)}))
   const [, scheme, rest] = /^([a-z]+):\/\/(.+)$/i.exec(url) ?? []
   const secure = /^(https|wss|mqtts|grpcs)$/i.test(scheme)
   const plain = scheme?.toLowerCase().slice(0, secure ? -1 : undefined)

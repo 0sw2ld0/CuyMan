@@ -1,14 +1,13 @@
-// Autorizaciones que se calculan al enviar: Digest, AWS Signature v4, JWT y OAuth 2.0.
+// Autorizaciones que se calculan al enviar. OAuth 1.0, Hawk y EdgeGrid están en signatures.js, y NTLM en ntlm.js.
 import {execFile} from 'node:child_process'
-import {constants, createHash, createHmac, createPrivateKey, randomBytes, sign as signData} from 'node:crypto'
+import {constants, createHash, createHmac, randomBytes, randomUUID, sign as signData} from 'node:crypto'
 import {withToken} from './public/auth.js'
+import {privateKey, signEdgeGrid, signHawk, signOauth1, strict} from './signatures.js'
 import {t} from './public/i18n.js'
 
 const MiB = 1024 * 1024
 const hash = (algorithm, data) => createHash(algorithm).update(data).digest('hex')
 const hmac = (key, data) => createHmac('sha256', key).update(data).digest()
-const strict = text =>
-  encodeURIComponent(text).replace(/[!'()*]/g, c => '%' + c.charCodeAt(0).toString(16).toUpperCase())
 const withHeaders = (request, ...rows) => ({...request, headers: [...request.headers, ...rows]})
 
 // —— Digest (RFC 7616) ——
@@ -119,27 +118,19 @@ export function signAws(request, {user, secret, region, service, sessionToken}, 
 }
 
 // —— JWT ——
-// Una variable guarda la clave PEM en una sola línea. Se devuelven los saltos que necesita.
-function privateKey(text) {
-  const [, label, content] =
-    /-----BEGIN ([A-Z ]+)-----([\s\S]+)-----END \1-----/.exec(text.replaceAll('\\n', '\n')) ?? []
-  if (!label) throw Error('PEM')
-  const lines = content.replace(/\s+/g, '').match(/.{1,64}/g)
-  return createPrivateKey([`-----BEGIN ${label}-----`, ...lines, `-----END ${label}-----`].join('\n'))
-}
 const curves = {ES256: 'prime256v1', ES384: 'secp384r1', ES512: 'secp521r1'}
+function readObject(text, name) {
+  let value
+  try {
+    value = JSON.parse(text || '{}')
+  } catch {}
+  if (!value || typeof value !== 'object' || Array.isArray(value))
+    throw Error(t('JWT · {name} debe ser un objeto JSON.', {name}))
+  return value
+}
 export function signJwt({algorithm, secret, secretBase64, payload, header}) {
-  const read = (text, name) => {
-    let value
-    try {
-      value = JSON.parse(text || '{}')
-    } catch {}
-    if (!value || typeof value !== 'object' || Array.isArray(value))
-      throw Error(t('JWT · {name} debe ser un objeto JSON.', {name}))
-    return value
-  }
-  const head = {alg: algorithm, typ: 'JWT', ...read(header, t('la cabecera'))}
-  const data = [head, read(payload, t('el contenido'))]
+  const head = {alg: algorithm, typ: 'JWT', ...readObject(header, t('la cabecera'))}
+  const data = [head, readObject(payload, t('el contenido'))]
     .map(value => Buffer.from(JSON.stringify(value)).toString('base64url'))
     .join('.')
   const digest = 'sha' + algorithm.slice(2)
@@ -168,6 +159,18 @@ export function signJwt({algorithm, secret, secretBase64, payload, header}) {
     )
   }
   return data + '.' + signature.toString('base64url')
+}
+
+// ASAP es un JWT con campos fijos. Los datos adicionales tienen prioridad, como en Postman.
+export function signAsap({algorithm, kid, issuer, subject, audience, expires, secret, claims}, now = Date.now()) {
+  const iat = Math.floor(now / 1000)
+  const lifetime = Number(expires)
+  if (!Number.isSafeInteger(lifetime) || lifetime < 1)
+    throw Error(t('ASAP · la duración debe ser un número de segundos.'))
+  const extra = readObject(claims, t('los datos adicionales'))
+  const iss = extra.iss ?? issuer
+  const payload = {iss, sub: subject || iss, aud: audience, iat, exp: iat + lifetime, jti: randomUUID(), ...extra}
+  return signJwt({algorithm, secret, header: JSON.stringify({kid}), payload: JSON.stringify(payload)})
 }
 
 // —— OAuth 2.0 ——
@@ -261,7 +264,7 @@ export async function accessToken(auth, context, {renew = false} = {}) {
   return requesting.get(id)
 }
 
-// Añade a la solicitud lo que pide su autorización. Digest espera primero el reto del servidor.
+// Añade a la solicitud lo que pide su autorización. Digest y NTLM esperan primero el reto del servidor.
 export async function authorize(request, auth, context) {
   switch (auth.type) {
     case 'apikey': // Solo llega aquí con una clave del Llavero.
@@ -272,7 +275,16 @@ export async function authorize(request, auth, context) {
       return withToken(request, auth, signJwt(auth))
     case 'oauth2':
       return withToken(request, {...auth, key: 'access_token'}, (await accessToken(auth, context)).access)
+    case 'asap':
+      return withToken(request, {prefix: 'Bearer'}, signAsap(auth))
+    case 'oauth1':
+      return signOauth1(request, auth)
+    case 'hawk':
+      return signHawk(request, auth)
+    case 'edgegrid':
+      return signEdgeGrid(request, auth)
     case 'digest':
+    case 'ntlm':
       return request
     default:
       throw Error(t('Solicitud inválida.'))

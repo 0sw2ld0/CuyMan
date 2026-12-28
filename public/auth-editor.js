@@ -14,7 +14,11 @@ function label(type, id) {
     bearer: {secret: 'Token'},
     oauth2: {secret: 'Client secret'},
     jwt: {secret: t('Secreto o clave privada PEM'), key: t('Nombre del parámetro')},
-    awsv4: {user: 'Access key ID', secret: 'Secret access key'}
+    awsv4: {user: 'Access key ID', secret: 'Secret access key'},
+    oauth1: {user: 'Consumer key', secret: t('Consumer secret o clave PEM')},
+    hawk: {user: t('Identificador'), secret: t('Clave')},
+    asap: {secret: t('Clave privada PEM'), audience: 'Audience'},
+    edgegrid: {user: 'Client token', secret: 'Client secret'}
   }[type]?.[id]
   return (
     own ??
@@ -39,7 +43,28 @@ function label(type, id) {
       header: t('Cabecera adicional (JSON)'),
       region: t('Región'),
       service: t('Servicio'),
-      sessionToken: t('Session token, opcional')
+      sessionToken: t('Session token, opcional'),
+      method: t('Método de firma'),
+      token: t('Token, opcional'),
+      tokenSecret: t('Token secret, opcional'),
+      realm: t('Realm, opcional'),
+      callback: t('Callback URL, opcional'),
+      verifier: t('Verifier, opcional'),
+      bodyHash: t('Firmar el cuerpo'),
+      payloadHash: t('Firmar el cuerpo'),
+      domain: t('Dominio, opcional'),
+      workstation: t('Equipo, opcional'),
+      ext: t('Datos adicionales (ext), opcional'),
+      app: t('Aplicación (app), opcional'),
+      delegation: t('Delegado por (dlg), opcional'),
+      issuer: t('Emisor (iss)'),
+      kid: t('Identificador de la clave (kid)'),
+      subject: t('Sujeto (sub), opcional'),
+      expires: t('Duración en segundos'),
+      claims: t('Datos adicionales (JSON)'),
+      accessToken: 'Access token',
+      headersToSign: t('Cabeceras que se firman, separadas por comas'),
+      maxBody: t('Máximo del cuerpo que se firma, en bytes')
     }[id]
   )
 }
@@ -53,7 +78,9 @@ const optionName = (id, value) =>
     },
     clientAuth: {header: t('Cabecera Basic'), body: t('En el cuerpo')},
     secretBase64: {false: t('Texto'), true: 'Base64'}
-  })[id]?.[value] ?? value
+  })[id]?.[value] ??
+  {false: t('No'), true: t('Sí')}[value] ??
+  value
 
 const placeholders = {
   key: 'X-API-Key',
@@ -107,7 +134,7 @@ export function authEditor(el, {auth, inherited, resolve, onChange, notify, ids,
         auth[id] = input.value
         onChange()
         // Estos campos cambian cuáles se muestran.
-        if (['grant', 'algorithm', 'place'].includes(id)) {
+        if (['grant', 'algorithm', 'place', 'method'].includes(id)) {
           draw()
           el.querySelector(`[data-auth="${id}"]`)?.focus()
         }

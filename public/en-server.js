@@ -336,8 +336,17 @@ export const en = {
   'Sesión iniciada': 'Signed in',
   'Ya puedes cerrar esta pestaña y volver a CuyMan.': 'You can close this tab and go back to CuyMan.',
   'No se pudo iniciar sesión': "Couldn't sign in",
-  'La carga no admite Digest, que envía cada petición dos veces.':
-    "Load tests don't support Digest, which sends every request twice.",
+  'La carga no admite {name}, que repite cada petición.':
+    "Load tests don't support {name}, which repeats every request.",
+  'OAuth 1.0 · la firma {method} necesita una clave privada RSA en PEM.':
+    'OAuth 1.0 · the {method} signature needs an RSA private key in PEM format.',
+  'EdgeGrid · el máximo del cuerpo que se firma debe ser un número de bytes.':
+    'EdgeGrid · the maximum signed body size must be a number of bytes.',
+  'ASAP · la duración debe ser un número de segundos.': 'ASAP · the duration must be a number of seconds.',
+  'los datos adicionales': 'the additional claims',
+  'El servidor envió un reto NTLM que no se puede leer.': "The server sent an NTLM challenge that can't be read.",
+  'El servidor cerró la conexión antes de terminar la autorización.':
+    'The server closed the connection before authorization finished.',
   'Esta respuesta no tiene vista previa.': 'This response has no preview.',
   'El mensaje supera {n} MiB.': 'The message exceeds {n} MiB.',
   'El servidor respondió {status} en lugar de abrir el WebSocket.':
@@ -348,7 +357,7 @@ export const en = {
   'El servidor la cerró a medias.': 'The server closed it midway.',
   '{name} no admite claves del Llavero. Usa una variable del entorno.':
     "{name} doesn't support Keychain secrets. Use an environment variable.",
-  '{name} no admite autorización Digest.': "{name} doesn't support Digest authorization.",
+  '{name} no admite autorización {type}.': "{name} doesn't support {type} authorization.",
   'El servidor no ofrece HTTP/2, que gRPC necesita.': "The server doesn't offer HTTP/2, which gRPC needs.",
   'El servidor respondió HTTP {status}.': 'The server responded with HTTP {status}.',
   'El servidor cerró la llamada sin dar un estado.': 'The server closed the call without a status.',

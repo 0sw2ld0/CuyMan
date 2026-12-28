@@ -11,7 +11,7 @@ Cliente HTTP local de código abierto para probar APIs, encadenar servicios en f
 ## Qué puedes hacer con CuyMan
 
 - Enviar solicitudes HTTP con parámetros, cabeceras, JSON, formularios, GraphQL y archivos, y organizarlas en [colecciones y entornos](#solicitudes-y-colecciones).
-- [Autorizar](#autorización) con API key, OAuth 2.0, JWT, AWS Signature, Digest, Bearer o Basic, y heredar la autorización de la carpeta o la colección.
+- [Autorizar](#autorización) con API key, OAuth 2.0 y 1.0, JWT, AWS Signature, Digest, NTLM, Hawk, ASAP, Akamai EdgeGrid, Bearer o Basic, y heredar la autorización de la carpeta o la colección.
 - [Ejecutar una colección](#ejecutar-una-colección) entera desde la app, con datos de un CSV o JSON e informe JUnit.
 - Seguir [redirecciones y conservar cookies](#redirecciones-y-cookies) entre solicitudes, abrir respuestas comprimidas y trabajar con el [proxy y los certificados](#proxy-y-certificados) de tu empresa.
 - Importar [colecciones de Postman](#importar-y-exportar-en-formato-postman), [contratos OpenAPI o Swagger](#openapi-y-swagger) y [comandos cURL](#importar-curl), y exportar en formato Postman v2.1.
@@ -216,13 +216,17 @@ Abre **Autorización** en la solicitud, en las opciones de una carpeta o en las 
 | **OAuth 2.0** | Pide el token, lo reutiliza mientras vale y lo renueva |
 | **JWT Bearer** | Firma el contenido con un secreto (HS) o una clave privada PEM (RS, PS, ES y EdDSA) |
 | **AWS Signature** | Firma la solicitud con Signature v4 para la región y el servicio indicados |
+| **OAuth 1.0** | Firma con HMAC, RSA o PLAINTEXT, en la cabecera o en la URL. El token se obtiene fuera de CuyMan |
+| **NTLM** | Responde al reto de un servidor Windows con NTLM v2. Cada envío hace tres peticiones |
+| **Hawk** | Firma con SHA-256 o SHA-1. **Más opciones** permite firmar también el cuerpo |
+| **ASAP** | Crea un JWT de corta duración con tu clave privada para llamadas entre servicios |
+| **Akamai EdgeGrid** | Firma con el client token, el access token y el client secret de tu `.edgerc` |
 
 - **OAuth 2.0.** Con **Credenciales de cliente** o **Usuario y contraseña**, el token se pide solo al enviar. Con **Inicio de sesión en el navegador**, pulsa **Obtener token**, entra en la página del proveedor y vuelve a CuyMan. Se usa PKCE. Antes registra en tu proveedor la dirección de retorno que muestra el formulario, como `http://127.0.0.1:4177/oauth/callback`. En VS Code el puerto es 4178. **Más opciones** permite usar `localhost`, indicar una audience o enviar el Client ID en el cuerpo. **Olvidar token** borra el guardado.
 - **JWT.** El contenido admite variables, por ejemplo `{"sub": "ana", "iat": {{$timestamp}}}`. Una clave PEM guardada en una variable puede ir en una sola línea.
 - **Qué se guarda.** Lo que escribas en un campo secreto dura solo esta sesión. Para conservarlo usa una variable como `{{token}}`. Los tokens de OAuth 2.0 viven en la memoria del servidor local, no llegan a la interfaz y se pierden al cerrar CuyMan.
 - **Redirecciones.** Las credenciales se calculan de nuevo en cada salto del mismo servidor y no se envían a otro origen.
-
-No se admiten OAuth 1.0, NTLM, Hawk, ASAP ni Akamai EdgeGrid. Al importar una colección que los use, CuyMan lo avisa y deja la solicitud sin autorización.
+- **NTLM.** Escribe el dominio en su campo o como `EMPRESA\usuario`. No funciona con servidores que exigen protección ampliada (EPA) ni con los que solo aceptan Kerberos. Digest y NTLM no valen para las pruebas de carga ni las conexiones en vivo.
 
 ### Carpetas y ejemplos de respuesta
 
@@ -287,7 +291,7 @@ Pulsa **Código** en la barra de la solicitud y elige el lenguaje. CuyMan recuer
 | Python · requests | El paquete `requests` |
 | Java · HttpClient | Java 17 o posterior |
 
-El código incluye las variables resueltas y las credenciales, y representa la solicitud antes de los scripts. Revísalo antes de compartirlo. OAuth 2.0 y JWT se calculan al enviar, así que el código lee el token de la variable de entorno `TOKEN`. AWS Signature solo se exporta a cURL, y Digest a cURL y Python: en los demás, un comentario avisa de lo que falta. Coloca los archivos adjuntos en la carpeta donde lo ejecutes.
+El código incluye las variables resueltas y las credenciales, y representa la solicitud antes de los scripts. Revísalo antes de compartirlo. OAuth 2.0 y JWT se calculan al enviar, así que el código lee el token de la variable de entorno `TOKEN`. ASAP también usa `TOKEN`. AWS Signature y NTLM solo se exportan a cURL, y Digest a cURL y Python. OAuth 1.0, Hawk y EdgeGrid no se exportan. Un comentario avisa de lo que falta. Coloca los archivos adjuntos en la carpeta donde lo ejecutes.
 
 ## Explorar un esquema de GraphQL
 
@@ -318,7 +322,7 @@ Elige el método **WS**, o escribe una dirección `ws://` o `wss://`, y pulsa **
 2. Pulsa **Enviar mensaje** o ⌘ + Enter.
 3. Pulsa un mensaje de la lista para verlo completo, copiarlo o, si lo enviaste tú, **Editar y reenviar**.
 
-La conexión lleva los **Parámetros**, las **Cabeceras**, la **Autorización** y las cookies de la solicitud, y usa el proxy y los certificados de **Red**. Para pedir un subprotocolo añade la cabecera `Sec-WebSocket-Protocol`. Digest y las claves del Llavero no funcionan con WebSocket.
+La conexión lleva los **Parámetros**, las **Cabeceras**, la **Autorización** y las cookies de la solicitud, y usa el proxy y los certificados de **Red**. Para pedir un subprotocolo añade la cabecera `Sec-WebSocket-Protocol`. Digest, NTLM y las claves del Llavero no funcionan con WebSocket.
 
 Los mensajes viven en memoria: se conservan al volver a conectar y se pierden al cerrar la pestaña. **Descargar mensajes** los guarda en un JSON. La lista conserva los últimos 2000, hasta 8 MiB. Puede haber cuatro conexiones en vivo a la vez, contando todos los protocolos.
 
@@ -388,7 +392,7 @@ curl 'https://api.ejemplo.com/usuarios' \
   --json '{"nombre":"Ada"}'
 ```
 
-El importador interpreta un solo comando localmente, sin invocar la shell ni leer archivos. Admite métodos, cabeceras, autenticación Basic, Bearer, Digest (`--digest`) y AWS (`--aws-sigv4`), datos de texto, JSON y formularios. Para `-F archivo=@foto.png` y `--data-binary @foto.png` tendrás que elegir el archivo en **Solicitudes**. `-L` activa las redirecciones en los **Ajustes** de la solicitud. `-k` se omite: si el certificado falla, podrás permitir ese servidor. Revisa los avisos por opciones omitidas o no compatibles.
+El importador interpreta un solo comando localmente, sin invocar la shell ni leer archivos. Admite métodos, cabeceras, autenticación Basic, Bearer, Digest (`--digest`), NTLM (`--ntlm`) y AWS (`--aws-sigv4`), datos de texto, JSON y formularios. Para `-F archivo=@foto.png` y `--data-binary @foto.png` tendrás que elegir el archivo en **Solicitudes**. `-L` activa las redirecciones en los **Ajustes** de la solicitud. `-k` se omite: si el certificado falla, podrás permitir ese servidor. Revisa los avisos por opciones omitidas o no compatibles.
 
 En un paso HTTP del canvas pulsa **cURL** o pega el comando en el campo URL. **Aplicar al paso** sustituye método, URL, cabeceras y cuerpo. Usa variables como `{{token}}` para credenciales y configura su origen en el paso. Los formularios con archivos se importan desde **Solicitudes**.
 

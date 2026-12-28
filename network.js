@@ -269,6 +269,35 @@ export async function openRequest(target, {method, headers, signal}, config = cu
   })
 }
 
+// Una sola conexión para varias peticiones seguidas, porque NTLM autentica la conexión. Con proxy usa un túnel
+// también sin cifrar: así ningún intermediario reparte las peticiones entre conexiones distintas.
+export function singleConnection() {
+  const agent = new http.Agent({keepAlive: true, maxSockets: 1})
+  let socket
+  let used = false
+  // Si el servidor la cierra, el agente pide otra. Una conexión nueva no serviría, así que falla.
+  agent.createConnection = (options, done) => {
+    if (used) return void done(Error(t('El servidor cerró la conexión antes de terminar la autorización.')))
+    used = true
+    return socket
+  }
+  return {
+    async request(target, {headers, ...options}) {
+      socket ??= await openStream(target, options.signal)
+      return http.request({
+        ...options,
+        agent,
+        path: target.pathname + target.search,
+        headers: {...headers, host: target.host}
+      })
+    },
+    close() {
+      agent.destroy()
+      socket?.destroy()
+    }
+  }
+}
+
 // Lo que necesita un WebSocket para usar la misma ruta. Con proxy pide un túnel también sin cifrar.
 export async function connectionOptions(target, signal, config = currentNetwork()) {
   const security = target.protocol === 'https:' ? tlsOptions(target, config) : undefined

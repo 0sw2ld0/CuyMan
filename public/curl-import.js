@@ -51,7 +51,7 @@ function words(input) {
 }
 
 export function importCurl(text) {
-  const args = words(text)
+  const args = words(text.replace(/^(?:\s*#.*\n)+/, '')) // El código de CuyMan puede empezar con un aviso.
   if (!/^(?:\/usr\/bin\/)?curl(?:\.exe)?$/i.test(args.shift())) throw new Error(t('El comando debe comenzar con curl.'))
   const r = request(t('Solicitud cURL'))
   const data = [],
@@ -94,7 +94,7 @@ export function importCurl(text) {
       notes.add(t('Se omite {flag}. Si el certificado falla, podrás permitir ese servidor.', {flag}))
       continue
     }
-    if (flag === '--digest' || flag === '--basic') {
+    if (['--digest', '--basic', '--ntlm'].includes(flag)) {
       scheme = {type: flag.slice(2)}
       continue
     }
@@ -159,6 +159,8 @@ export function importCurl(text) {
   // El orden de -u y del esquema no importa en cURL.
   if (scheme && r.auth.type === 'basic') {
     r.auth = {...newAuth(scheme.type), ...scheme, user: r.auth.user, secret: r.auth.secret}
+    const [, domain, user] = (scheme.type === 'ntlm' && /^([^\\]+)\\(.+)$/s.exec(r.auth.user)) || []
+    if (domain) Object.assign(r.auth, {domain, user})
     if (scheme.type === 'awsv4')
       r.headers = r.headers.filter(({key, value}) => {
         if (key.toLowerCase() !== 'x-amz-security-token') return true

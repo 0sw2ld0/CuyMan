@@ -1109,7 +1109,7 @@ $('#address').onsubmit = event => {
 }
 $('#url').onpaste = e => {
   const text = e.clipboardData.getData('text/plain')
-  if (/^\s*(?:\/usr\/bin\/)?curl(?:\.exe)?\s/i.test(text)) {
+  if (/^\s*(?:#.*\n\s*)*(?:\/usr\/bin\/)?curl(?:\.exe)?\s/i.test(text)) {
     e.preventDefault()
     pasteCurl(text)
   }

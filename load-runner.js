@@ -3,13 +3,15 @@ import {runFlowLoad, validateFlowLoad} from './flow-load.js'
 export {summarize} from './load-session.js'
 import {accessToken} from './authorization.js'
 import {send, validateHttp} from './http.js'
+import {authName, challenged} from './public/auth.js'
 import {checkTarget, loadPlan} from './public/load-plan.js'
 import {t} from './public/i18n.js'
 
 export function validateLoad(payload, input) {
   checkTarget(payload)
   validateHttp(payload)
-  if (payload.auth?.type === 'digest') throw Error(t('La carga no admite Digest, que envía cada petición dos veces.'))
+  if (challenged.includes(payload.auth?.type))
+    throw Error(t('La carga no admite {name}, que repite cada petición.', {name: authName(payload.auth.type)}))
   if (!Number.isInteger(payload.timeout) || payload.timeout < 1 || payload.timeout > 120)
     throw Error(t('Solicitud inválida.'))
   if (Buffer.byteLength(JSON.stringify(payload)) > 256 * 1024) throw Error(t('La petición de carga supera 256 KiB.'))

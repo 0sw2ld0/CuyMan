@@ -14,7 +14,7 @@ import {fileURLToPath} from 'node:url'
 import {WebSocketServer} from 'ws'
 import {send} from '../http.js'
 import {liveConnections} from '../live.js'
-import {networkStore, normalize, proxyFor, readHost, readProxy, setNetwork} from '../network.js'
+import {networkStore, normalize, proxyFor, readHost, readProxy, setNetwork, singleConnection} from '../network.js'
 import {runScripts} from '../scripts.js'
 import {createServer} from '../server.js'
 
@@ -103,6 +103,25 @@ test('un certificado sin confianza se explica y se puede permitir solo para ese 
   assert.equal(await get(`https://localhost:${own}/ok`), 'sin certificado /ok')
   await assert.rejects(get(`https://localhost:${signed}/`), {certificate: 'localhost:' + signed})
   assert.deepEqual(store.view().insecure, ['localhost:' + own])
+})
+
+test('una conexión única sirve para varias peticiones HTTPS y comprueba el certificado', async () => {
+  const get = async (connection, path) => {
+    const target = new URL(`https://localhost:${signed}${path}`)
+    const request = await connection.request(target, {method: 'GET', headers: {}, signal: AbortSignal.timeout(5000)})
+    request.end()
+    const [response] = await once(request, 'response')
+    let body = ''
+    for await (const chunk of response) body += chunk
+    return {body, port: request.socket.localPort}
+  }
+  await assert.rejects(get(singleConnection(), '/a'))
+  configure({ca: at('ca.pem')})
+  const connection = singleConnection()
+  const [first, second] = [await get(connection, '/a'), await get(connection, '/b?c=1')]
+  connection.close()
+  assert.deepEqual([first.body, second.body], ['sin certificado /a', 'sin certificado /b?c=1'])
+  assert.equal(first.port, second.port)
 })
 
 test('acepta una autoridad propia sin dejar de comprobar el nombre del servidor', async () => {

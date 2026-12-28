@@ -163,7 +163,7 @@ export function openApi(text) {
         const key = Object.keys(security[0])[0]
         const auth = ref((v2 ? doc.securityDefinitions : doc.components?.securitySchemes)?.[key])
         const scheme = String(auth.scheme ?? auth.type).toLowerCase()
-        if (['bearer', 'basic', 'digest'].includes(scheme)) r.auth = newAuth(scheme)
+        if (['bearer', 'basic', 'digest', 'ntlm', 'hawk'].includes(scheme)) r.auth = newAuth(scheme)
         else if (auth.type === 'apiKey' && ['header', 'query'].includes(auth.in) && typeof auth.name === 'string')
           r.auth = {...newAuth('apikey'), key: auth.name, secret: variable(key), place: auth.in}
         else if (auth.type === 'oauth2') r.auth = oauth(auth, security[0][key])
