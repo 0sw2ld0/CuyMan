@@ -1,11 +1,12 @@
 import {agentSend} from './agent-access.js'
 import {answerDigest, authorize} from './authorization.js'
+import {ntlmExchange} from './ntlm.js'
 import http from 'node:http'
 import {pipeline} from 'node:stream'
 import {promisify} from 'node:util'
 import zlib from 'node:zlib'
 import {cookieHeader} from './cookies.js'
-import {explain, openRequest} from './network.js'
+import {explain, openRequest, singleConnection} from './network.js'
 import {sensitive} from './public/flow-vars.js'
 import {methods} from './public/model.js'
 import {t} from './public/i18n.js'
@@ -151,9 +152,9 @@ export async function send(payload, signal, limit, {jar, discard, live} = {}) {
   const start = performance.now()
   const hops = []
   // Cada envío pasa por la política de agentes, que decide si admite cookies guardadas.
-  const deliver = request =>
+  const deliver = (request, connection) =>
     agentSend(request, (p, open) =>
-      sendHttp(p, {jar: open ? jar : undefined, signal, limit, discard, live, deadline, seconds})
+      sendHttp(p, {jar: open ? jar : undefined, signal, limit, discard, live, deadline, seconds, connection})
     )
   let access = auth
   for (let request = first; ;) {
@@ -162,6 +163,14 @@ export async function send(payload, signal, limit, {jar, discard, live} = {}) {
     if (access?.type === 'digest' && response.status === 401 && response.headers) {
       const answer = answerDigest(request, access, response.headers)
       if (answer) response = await deliver(answer)
+    }
+    if (access?.type === 'ntlm' && response.status === 401 && response.headers) {
+      const connection = singleConnection()
+      try {
+        response = await ntlmExchange(request, access, response, r => deliver(r, connection))
+      } finally {
+        connection.close()
+      }
     }
     const next = redirects && !discard ? redirected(request, response) : undefined
     if (next && !sameService(url, next.url)) access = undefined
@@ -210,7 +219,7 @@ export function validateHttp({method, url, headers, body, vault}) {
   return {target, fields}
 }
 
-async function sendHttp(payload, {jar, signal, limit = 8 * MiB, discard = false, live, deadline, seconds}) {
+async function sendHttp(payload, {jar, signal, limit = 8 * MiB, discard = false, live, deadline, seconds, connection}) {
   const {target, fields} = validateHttp(payload)
   if (jar) {
     const cookie = cookieHeader(fields.cookie, jar.match(target))
@@ -223,11 +232,8 @@ async function sendHttp(payload, {jar, signal, limit = 8 * MiB, discard = false,
   if (deadline.aborted) expire()
   deadline.addEventListener('abort', expire)
   try {
-    const upstream = await openRequest(target, {
-      method,
-      headers: fields,
-      signal: AbortSignal.any([signal, late.signal])
-    })
+    const options = {method, headers: fields, signal: AbortSignal.any([signal, late.signal])}
+    const upstream = await (connection ? connection.request(target, options) : openRequest(target, options))
     const response = await new Promise((resolve, reject) => {
       upstream.on('response', resolve)
       upstream.on('error', reject)

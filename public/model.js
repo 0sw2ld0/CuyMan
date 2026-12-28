@@ -1,4 +1,4 @@
-import {appendQuery, applyAuth, cleanAuth, exportAuth, hasLiteral, importAuth, newAuth} from './auth.js'
+import {appendQuery, applyAuth, cleanAuth, exportAuth, hasLiteral, importAuth, newAuth, tokenPlace} from './auth.js'
 import {dynamicValue, fillDynamic} from './dynamic.js'
 import {folderKeys, outline} from './tree.js'
 import {t} from './i18n.js'
@@ -275,21 +275,22 @@ export function curl(input) {
   const verb = input.method === 'HEAD' ? '-I' : implied ? '' : '-X ' + input.method
   // Sin -g, cURL interpreta los corchetes y las llaves de la URL como rangos.
   const literal = /[[\]{}]/.test(input.url) ? '-g' : ''
-  const {type, user, secret, region, service, sessionToken, place, prefix, key: param} = input.auth ?? {}
+  const {type, user, secret, region, service, sessionToken, domain} = input.auth ?? {}
   // El token se calcula al enviar, así que el comando deja su sitio marcado.
-  const token = ['oauth2', 'jwt'].includes(type) ? place : undefined
+  const token = tokenPlace(input.auth)
   const address =
-    token === 'query'
-      ? quote(appendQuery(input.url.split('#')[0], param ?? 'access_token', '')) + '"$TOKEN"'
+    token?.place === 'query'
+      ? quote(appendQuery(input.url.split('#')[0], token.key, '')) + '"$TOKEN"'
       : quote(input.url)
   const args = [['curl', literal, input.redirects ? '-L' : '', verb, address].filter(Boolean).join(' ')]
   if (type === 'digest') args.push('--digest -u ' + quote(user + ':' + secret))
+  if (type === 'ntlm') args.push('--ntlm -u ' + quote((domain ? domain + '\\' : '') + user + ':' + secret))
   if (type === 'awsv4') {
     args.push('--aws-sigv4 ' + quote(`aws:amz:${region}:${service}`) + ' -u ' + quote(user + ':' + secret))
     if (sessionToken) args.push('-H ' + quote('X-Amz-Security-Token: ' + sessionToken))
   }
-  if (token && token !== 'query')
-    args.push('-H ' + quote(['Authorization:', prefix, ''].filter(v => v !== undefined).join(' ')) + '"$TOKEN"')
+  if (token?.place === 'header')
+    args.push('-H ' + quote('Authorization: ' + (token.prefix && token.prefix + ' ')) + '"$TOKEN"')
   for (const [key, value] of input.headers) args.push('-H ' + quote(key + ': ' + value))
   if (input.body) args.push('--data-raw ' + quote(input.body))
   if (input.file) args.push('--data-binary ' + quote('@' + input.file.name))

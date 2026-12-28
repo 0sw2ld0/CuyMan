@@ -6,6 +6,9 @@ import {t} from './i18n.js'
 const user = {id: 'user', postman: 'username'}
 const password = {id: 'secret', postman: 'password', secret: true}
 const prefix = {id: 'prefix', postman: 'headerPrefix', initial: 'Bearer'}
+const yesNo = {initial: 'false', options: ['false', 'true'], boolean: true}
+const pem = ({type, algorithm, method}) =>
+  (type === 'jwt' && !/^HS/.test(algorithm)) || (type === 'oauth1' && /^RSA/.test(method))
 const interactive = auth => auth.grant === 'authorization_code'
 export const authTypes = {
   apikey: {
@@ -69,8 +72,7 @@ export const authTypes = {
       {
         id: 'secretBase64',
         postman: 'isSecretBase64Encoded',
-        initial: 'false',
-        options: ['false', 'true'],
+        ...yesNo,
         when: auth => /^HS/.test(auth.algorithm)
       },
       {id: 'payload', postman: 'payload', initial: '{}', json: true, required: true},
@@ -95,10 +97,90 @@ export const authTypes = {
       {id: 'service', postman: 'service', initial: 'execute-api', required: true},
       {id: 'sessionToken', postman: 'sessionToken', secret: true}
     ]
+  },
+  oauth1: {
+    name: 'OAuth 1.0',
+    fields: [
+      {
+        id: 'method',
+        postman: 'signatureMethod',
+        initial: 'HMAC-SHA1',
+        options: ['HMAC', 'RSA']
+          .flatMap(kind => ['SHA1', 'SHA256', 'SHA512'].map(size => kind + '-' + size))
+          .concat('PLAINTEXT')
+      },
+      {id: 'user', postman: 'consumerKey', required: true},
+      {id: 'secret', postman: 'consumerSecret', secret: true, required: true},
+      {id: 'token', postman: 'token'},
+      {id: 'tokenSecret', postman: 'tokenSecret', secret: true, when: auth => !pem(auth)},
+      {id: 'place', postman: 'addParamsToHeader', initial: 'header', options: ['header', 'query'], advanced: true},
+      {id: 'realm', postman: 'realm', when: auth => auth.place !== 'query', advanced: true},
+      {id: 'callback', postman: 'callback', advanced: true},
+      {id: 'verifier', postman: 'verifier', advanced: true},
+      {id: 'bodyHash', postman: 'includeBodyHash', ...yesNo, advanced: true}
+    ]
+  },
+  ntlm: {
+    name: 'NTLM',
+    fields: [
+      {...user, required: true},
+      password,
+      {id: 'domain', postman: 'domain'},
+      {id: 'workstation', postman: 'workstation', advanced: true}
+    ]
+  },
+  hawk: {
+    name: 'Hawk',
+    fields: [
+      {id: 'user', postman: 'authId', required: true},
+      {id: 'secret', postman: 'authKey', secret: true, required: true},
+      {id: 'algorithm', postman: 'algorithm', initial: 'sha256', options: ['sha256', 'sha1']},
+      {id: 'ext', postman: 'extraData', advanced: true},
+      {id: 'app', postman: 'app', advanced: true},
+      {id: 'delegation', postman: 'delegation', advanced: true},
+      {id: 'payloadHash', postman: 'includePayloadHash', ...yesNo, advanced: true}
+    ]
+  },
+  asap: {
+    name: 'ASAP',
+    fields: [
+      {
+        id: 'algorithm',
+        postman: 'alg',
+        initial: 'RS256',
+        options: ['RS', 'PS', 'ES'].flatMap(kind => ['256', '384', '512'].map(size => kind + size))
+      },
+      {id: 'issuer', postman: 'iss', required: true},
+      {id: 'audience', postman: 'aud', required: true},
+      {id: 'kid', postman: 'kid', required: true},
+      {id: 'secret', postman: 'privateKey', secret: true, required: true},
+      {id: 'subject', postman: 'sub', advanced: true},
+      {id: 'expires', postman: 'exp', initial: '3600', required: true, advanced: true},
+      {id: 'claims', postman: 'claims', initial: '{}', json: true, advanced: true}
+    ]
+  },
+  edgegrid: {
+    name: 'Akamai EdgeGrid',
+    fields: [
+      {id: 'accessToken', postman: 'accessToken', required: true},
+      {id: 'user', postman: 'clientToken', required: true},
+      {id: 'secret', postman: 'clientSecret', secret: true, required: true},
+      {id: 'headersToSign', postman: 'headersToSign', advanced: true},
+      {id: 'maxBody', postman: 'maxBodySize', initial: '131072', required: true, advanced: true}
+    ]
   }
 }
 // El servidor calcula estas credenciales al enviar. Las demás se añaden al preparar la solicitud.
-const signed = ['digest', 'oauth2', 'jwt', 'awsv4']
+const signed = ['digest', 'oauth2', 'jwt', 'awsv4', 'oauth1', 'ntlm', 'hawk', 'asap', 'edgegrid']
+// Responden a un reto del servidor, así que repiten la petición.
+export const challenged = ['digest', 'ntlm']
+// La firma incluye la URL exacta. No sirve si el protocolo la cambia al conectar.
+export const signsUrl = ['awsv4', 'oauth1', 'hawk', 'edgegrid']
+// Dónde va el token que se calcula al enviar, o undefined si el tipo no usa uno.
+export function tokenPlace({type, place = 'header', prefix = '', key = 'access_token'} = {}) {
+  if (type === 'asap') return {place: 'header', prefix: 'Bearer'}
+  if (['oauth2', 'jwt'].includes(type)) return {place, prefix, key}
+}
 
 export const authName = type => authTypes[type]?.name ?? (type === 'inherit' ? t('Heredar') : t('Sin autorización'))
 export const visibleFields = auth => (authTypes[auth.type]?.fields ?? []).filter(f => !f.when || f.when(auth))
@@ -174,7 +256,10 @@ export function applyAuth(auth, expand, {url, headers}) {
   if (name && headers.some(([k]) => k.toLowerCase() === name.toLowerCase()))
     throw Error(t('La cabecera {name} ya existe.', {name}))
   const vault = vaultName(secret)
-  if ([values.password, values.sessionToken].some(vaultName) || (vault && (type === 'oauth2' || place === 'query')))
+  if (
+    [values.password, values.sessionToken, values.tokenSecret].some(vaultName) ||
+    (vault && (type === 'oauth2' || place === 'query'))
+  )
     throw Error(t('El Llavero no funciona con OAuth 2.0 ni con claves en la URL. Usa una variable.'))
   if (vault) {
     if (['basic', 'bearer'].includes(type))
@@ -194,14 +279,15 @@ const asText = v => (v == null ? '' : String(v))
 // Nombres de Postman que no coinciden con los de CuyMan.
 const fromPostman = {
   grant: {password_credentials: 'password', authorization_code_with_pkce: 'authorization_code'},
-  place: {queryParams: 'query', queryParam: 'query'}
+  place: {queryParams: 'query', queryParam: 'query', true: 'header', false: 'query'}
 }
 const toPostman = {
   oauth2: {
     grant: {password: 'password_credentials', authorization_code: 'authorization_code_with_pkce'},
     place: {query: 'queryParams'}
   },
-  jwt: {place: {query: 'queryParam'}}
+  jwt: {place: {query: 'queryParam'}},
+  oauth1: {place: {header: true, query: false}}
 }
 
 // Devuelve undefined si Postman usa un tipo que CuyMan no tiene.
@@ -221,7 +307,7 @@ export function importAuth(source) {
     const value = fromPostman[id]?.[get(postman)] ?? get(postman)
     if (value && (!options || options.includes(value))) auth[id] = value
   }
-  if (type === 'jwt' && !/^HS/.test(auth.algorithm)) auth.secret = get('privateKey') || auth.secret
+  if (pem(auth)) auth.secret = get('privateKey') || auth.secret
   return auth
 }
 
@@ -233,11 +319,11 @@ export function exportAuth(source) {
   const {type} = auth
   const rows = visibleFields(auth)
     .filter(f => f.postman)
-    .map(({id, postman}) => {
-      const key = type === 'jwt' && id === 'secret' && !/^HS/.test(auth.algorithm) ? 'privateKey' : postman
-      const value = toPostman[type]?.[id]?.[auth[id]] ?? auth[id] ?? ''
-      if (id === 'secretBase64') return {key, value: value === 'true', type: 'boolean'}
-      return {key, value, type: 'string'}
+    .map(({id, postman, boolean}) => {
+      const key = id === 'secret' && pem(auth) ? 'privateKey' : postman
+      const saved = toPostman[type]?.[id]?.[auth[id]] ?? auth[id] ?? ''
+      const value = boolean ? saved === 'true' : saved
+      return {key, value, type: typeof value}
     })
   return {auth: {type, [type]: rows}}
 }

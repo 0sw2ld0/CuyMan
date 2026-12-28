@@ -1,5 +1,5 @@
 // Código equivalente a una solicitud ya preparada: cURL, JavaScript, Python y Java.
-import {appendQuery} from './auth.js'
+import {appendQuery, authName, tokenPlace} from './auth.js'
 import {curl} from './model.js'
 import {t} from './i18n.js'
 
@@ -15,20 +15,26 @@ function lossless(text) {
   return numbers.every(n => String(Number(n)) === n)
 }
 
+// Autorizaciones que ningún lenguaje de la lista calcula por su cuenta.
+const unsigned = ['oauth1', 'hawk', 'edgegrid']
+const missing = ({type}) => t('Falta la autorización {name}: CuyMan la calcula al enviar.', {name: authName(type)})
+
 // Lo que comparten los tres lenguajes. `token` es la credencial que CuyMan calcula al enviar.
 function read(input) {
   if (input.vault) throw Error(t('Las credenciales del Llavero no se exportan a código.'))
   const {method, url, headers, body, parts, file, auth = {}, redirects, timeout} = input
   const out = {method, url, headers: [...headers], parts, file, redirects, timeout, notes: []}
-  if (['oauth2', 'jwt'].includes(auth.type)) {
-    if (auth.place === 'query') {
-      out.url = appendQuery(url.split('#')[0], auth.key ?? 'access_token', '')
+  const token = tokenPlace(auth)
+  if (token) {
+    if (token.place === 'query') {
+      out.url = appendQuery(url.split('#')[0], token.key, '')
       out.tokenInUrl = true
-    } else out.tokenHeader = auth.prefix ? auth.prefix + ' ' : ''
+    } else out.tokenHeader = token.prefix ? token.prefix + ' ' : ''
     out.notes.push(t('Define la variable de entorno TOKEN: CuyMan calcula ese token al enviar.'))
   }
   if (auth.type === 'digest') out.digest = [auth.user, auth.secret]
   if (auth.type === 'awsv4') out.notes.push(t('Falta la firma AWS Signature v4: CuyMan la calcula al enviar.'))
+  if ([...unsigned, 'ntlm'].includes(auth.type)) out.notes.push(missing(auth))
   if (!body) return out
   const type = headers.find(([k]) => k.toLowerCase() === 'content-type')?.[1] ?? ''
   if (/json/i.test(type)) {
@@ -266,8 +272,10 @@ function java(input) {
   ).replace(/ +\n/g, '\n')
 }
 
+const shell = input => (unsigned.includes(input.auth?.type) ? comments([missing(input.auth)], '#') : '') + curl(input)
+
 export const codeLanguages = [
-  {id: 'curl', name: 'cURL', write: curl},
+  {id: 'curl', name: 'cURL', write: shell},
   {id: 'js', name: 'JavaScript · fetch', write: javascript},
   {id: 'python', name: 'Python · requests', write: python},
   {id: 'java', name: 'Java · HttpClient', write: java}

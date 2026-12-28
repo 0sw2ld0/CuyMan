@@ -98,6 +98,39 @@ test('hereda la autorización de la carpeta o la colección y la aplica a las qu
   await expect(page.locator('#result')).toContainText('Bearer general')
 })
 
+test('firma con OAuth 1.0, Hawk y NTLM y muestra solo los campos que hacen falta', async ({page}) => {
+  await page.locator('#fields [data-id=Autorización]').click()
+  const type = page.locator('#auth')
+  const result = page.locator('#result')
+  await type.selectOption('OAuth 1.0')
+  await page.getByLabel('Consumer key').fill('cuy')
+  await page.getByLabel('Consumer secret o clave PEM').fill('secreto-escrito')
+  await expect(page.getByLabel('Token secret, opcional')).toBeVisible()
+  await page.locator('#send').click()
+  await expect(result).toContainText('oauth_signature_method=')
+  await expect(result).toContainText('HMAC-SHA1')
+  await page.getByLabel('Método de firma').selectOption('RSA-SHA256')
+  await expect(page.getByLabel('Token secret, opcional')).toHaveCount(0)
+
+  await type.selectOption('Hawk')
+  await page.getByLabel('Identificador').fill('cuy')
+  await page.getByLabel('Clave', {exact: true}).fill('secreto-escrito')
+  await page.getByText('Más opciones').click()
+  await page.getByLabel('Firmar el cuerpo').selectOption('Sí')
+  await page.locator('#send').click()
+  await expect(result).toContainText('Hawk id=')
+  await expect(result).toContainText('hash=')
+
+  // Este servidor no pide NTLM, así que la solicitud llega sin credenciales.
+  await type.selectOption('NTLM')
+  await page.getByLabel('Usuario').fill('ana')
+  await page.getByLabel('Contraseña').fill('secreto-escrito')
+  await page.getByLabel('Dominio, opcional').fill('EMPRESA')
+  await page.locator('#send').click()
+  await expect(result).not.toContainText('Hawk')
+  expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toContain('secreto-escrito')
+})
+
 test.describe('OAuth 2.0', () => {
   // El envío sin sesión y el permiso denegado responden 400 a propósito.
   test.use({expectedError: /status of 400/})

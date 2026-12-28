@@ -29,6 +29,8 @@ export function stageRuntime(dir) {
     'network.js',
     'cookies.js',
     'authorization.js',
+    'signatures.js',
+    'ntlm.js',
     'agent-access.js',
     'scripts.js',
     'public/model.js',

@@ -472,7 +472,7 @@ test('cada tipo se exporta a Postman y vuelve igual, sin las credenciales litera
   // Un token pegado en Postman sin dirección de renovación se usa como Bearer.
   const pasted = {type: 'oauth2', oauth2: [{key: 'accessToken', value: '{{t}}'}]}
   assert.deepEqual(importAuth(pasted), {...newAuth('bearer'), secret: '{{t}}'})
-  assert.equal(importAuth({type: 'ntlm'}), undefined)
+  assert.equal(importAuth({type: 'kerberos'}), undefined)
 })
 
 test('cURL importa y exporta Digest y AWS Signature, y deja sitio para los tokens calculados', () => {
