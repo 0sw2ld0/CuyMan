@@ -338,6 +338,18 @@ test('NTLM termina en una sola conexión y envía el cuerpo una vez aceptado', a
   const bad = await send({...post, auth: {...ana, secret: 'otra'}}, signal)
   assert.equal(bad.status, 401)
 
+  // VS Code cambia http.request y no respeta el agente. La conexión se tiene que conservar igual.
+  const {request: original} = http
+  http.request = (...args) =>
+    original(...args.map(arg => (arg?.agent && !(arg instanceof URL) ? {...arg, agent: false} : arg)))
+  try {
+    hits = []
+    assert.equal((await send({...post, auth: ana}, signal)).status, 200)
+    assert.equal(hits[1].port, hits[2].port)
+  } finally {
+    http.request = original
+  }
+
   // DOMINIO\usuario, la fecha que manda el servidor y el nombre Negotiate.
   mode = {scheme: 'Negotiate', info: Buffer.concat([row(7, Buffer.alloc(8, 1)), domainInfo])}
   const windows = await send({...post, auth: {type: 'ntlm', user: 'EMPRESA\\Ana', secret: 'clavé'}}, signal)

@@ -284,7 +284,8 @@ export function singleConnection() {
   return {
     async request(target, {headers, ...options}) {
       socket ??= await openStream(target, options.signal)
-      return http.request({
+      // VS Code sustituye http.request por una versión que cierra la conexión tras cada petición.
+      return new http.ClientRequest({
         ...options,
         agent,
         path: target.pathname + target.search,
