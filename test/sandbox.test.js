@@ -108,7 +108,7 @@ test('el tiempo de CPU se mide aunque el script alterne esperas y trabajo', asyn
     // Ningún tramo es largo: solo se detiene si se suma lo gastado entre una espera y otra.
     while (true) {
       await new Promise(r => setTimeout(r, 1))
-      for (let i = 0; i < 1e6; i++) {}
+      for (let i = 0; i < 6e6; i++) {}
     }
   `)
   assert.match(out.error, /tiempo/i)
