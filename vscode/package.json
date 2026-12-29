@@ -3,7 +3,7 @@
   "displayName": "CuyMan",
   "icon": "app/public/icon.png",
   "publisher": "cuycoders",
-  "version": "0.34.0",
+  "version": "0.34.1",
   "description": "%description%",
   "license": "MIT",
   "repository": {
