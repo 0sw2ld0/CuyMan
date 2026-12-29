@@ -39,6 +39,7 @@ def include(package):
 
 include('quickjs-emscripten')
 include('chai')
+include('crypto-js')
 include('croner')
 include('yaml')
 include('ws')

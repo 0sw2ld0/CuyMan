@@ -2,6 +2,13 @@
 
 Cambios de cada versión de CuyMan, de la más reciente a la más antigua. Las versiones anteriores a la 0.27.0 se describen en [GitHub Releases](https://github.com/0sw2ld0/CuyMan/releases).
 
+## Sin publicar
+
+### Cambios
+
+- Los scripts admiten `CryptoJS`, como en Postman.
+- **Corrección.** Los scripts con variables sin declarar, como `utils = {…}`, ya no fallan con «is not defined». Lo que asigna el script de la colección se puede usar en los de carpeta y solicitud, antes de enviar y después de responder.
+
 ## 0.34.0 · 2026-12-28
 
 ### Cambios

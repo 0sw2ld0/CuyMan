@@ -99,7 +99,7 @@ The top bar switches between **Requests** and **Flows** and opens **Agents**, **
 - **MQTT** 3.1.1 and 5, over `mqtt://`, `mqtts://`, `ws://` or `wss://`: list the topics in **Subscriptions**, and set the topic, QoS and retain flag in **Message**. Use Basic Auth for the username and password.
 - **gRPC** over `grpc://` or `grpcs://`: **Load services** asks the server through reflection, or reads your `.proto` files. Unary calls and all three kinds of streaming work, with messages written as JSON.
 - form-data accepts several files, up to 25 MiB per request. Files are only kept in the open tab, so pick them again after reopening a request.
-- **Scripts** runs JavaScript **Before sending** and **After the response**, in a QuickJS sandbox with Chai. Imported scripts stay off until you review them and turn on **Run scripts**. Results show in **Response → Tests**.
+- **Scripts** runs JavaScript **Before sending** and **After the response**, in a QuickJS sandbox with Chai and `CryptoJS`. As in Postman, anything assigned without `var`, `let` or `const`, like `utils = {…}` in the collection, is available to the request's later scripts. Imported scripts stay off until you review them and turn on **Run scripts**. Results show in **Response → Tests**.
 - Shortcuts (⌘ on Mac, Ctrl elsewhere): ⌘ + Enter sends or cancels, ⌘ + S saves, ⌘ + K searches requests, ⌘ + F searches the response and ⌘ + O opens a new request.
 - **Settings** also sets the **Timeout in seconds**, from 1 to 120, and turns **Follow redirects** and **Store and send cookies during the session** on or off for every request. **Options** in a request overrides both.
 

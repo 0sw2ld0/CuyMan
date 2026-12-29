@@ -1,3 +1,4 @@
+import {randomInt} from 'node:crypto'
 import {parentPort, workerData} from 'node:worker_threads'
 import {readFile} from 'node:fs/promises'
 import {getQuickJS} from 'quickjs-emscripten'
@@ -7,7 +8,7 @@ import {dynamicValue} from './public/dynamic.js'
 import {scriptRequest} from './script-http.js'
 
 // Esta función se convierte en código para el intérprete WebAssembly. Ningún
-// objeto de Node, función del anfitrión ni descriptor de archivo cruza el límite.
+// objeto de Node ni descriptor de archivo cruza el límite.
 /* global chai -- chai lo carga el intérprete aislado, no Node. */
 function sandbox(input, generate) {
   const {request, response, scopes, scripts, phase} = input
@@ -358,8 +359,57 @@ function sandbox(input, generate) {
     unsetGlobalVariable: pm.globals.unset,
     clearGlobalVariables: () => pm.globals.clear()
   }
+  // En Postman, lo que un script asigna sin var, let ni const sigue disponible en los siguientes, también en los
+  // de después de responder. Esa fase usa otro intérprete, así que los datos y las funciones viajan como código.
+  const builtIn = new Set(Object.getOwnPropertyNames(globalThis))
+  const evaluate = source => new Function('return (' + source + '\n)')()
+  function toSource(value, parents = []) {
+    if (typeof value === 'function') {
+      const source = Function.prototype.toString.call(value)
+      const method = '({' + source + '\n})[' + JSON.stringify(value.name) + ']'
+      for (const text of [source, method]) {
+        try {
+          new Function('return (' + text + '\n)')
+          return text
+        } catch {} // Las funciones nativas no tienen código y los métodos abreviados necesitan su objeto.
+      }
+      return
+    }
+    if (value === null || ['string', 'boolean'].includes(typeof value)) return JSON.stringify(value)
+    if (typeof value === 'number') return Object.is(value, -0) ? '-0' : String(value)
+    if (typeof value !== 'object' || parents.includes(value)) return
+    if (value instanceof Date) return 'new Date(' + value.getTime() + ')'
+    if (value instanceof RegExp) return String(value)
+    const inside = item => toSource(item, [...parents, value])
+    if (Array.isArray(value)) return '[' + value.map(item => inside(item) ?? 'undefined').join(',') + ']'
+    if (![Object.prototype, null].includes(Object.getPrototypeOf(value))) return
+    const rows = Object.keys(value).map(key => [key, inside(value[key])])
+    return (
+      '{' +
+      rows
+        .filter(([, source]) => source)
+        .map(([key, source]) => '[' + JSON.stringify(key) + ']:' + source)
+        .join(',') +
+      '}'
+    )
+  }
+  function sharedGlobals() {
+    const rows = []
+    let size = 0
+    for (const name of Object.getOwnPropertyNames(globalThis)) {
+      if (builtIn.has(name)) continue
+      try {
+        const source = toSource(globalThis[name])
+        if (!source || size + source.length > 256 * 1024) continue
+        size += source.length
+        rows.push([name, source])
+      } catch {} // Lo que no se puede copiar no pasa a la otra fase.
+    }
+    return rows
+  }
   let result
   async function runPhase() {
+    for (const [name, source] of input.shared ?? []) globalThis[name] = evaluate(source)
     const AsyncFunction = (async () => {}).constructor
     for (const script of scripts) {
       try {
@@ -374,7 +424,7 @@ function sandbox(input, generate) {
           'postman',
           'responseTime',
           'tests',
-          '"use strict";\n' + script.code
+          script.code
         )
         await run(
           pm,
@@ -412,7 +462,8 @@ function sandbox(input, generate) {
       encoded: request.encoded,
       graphql: request.graphql,
       skipped,
-      nextRequest
+      nextRequest,
+      shared: phase === 'prerequest' ? sharedGlobals() : undefined
     }
   }
   runPhase().then(
@@ -456,6 +507,26 @@ class EventTarget {
   }
 }
 `
+
+// CryptoJS solo recibe números al azar del sistema. PBKDF2 conserva los valores por defecto de la versión 3
+// que incluye Postman, para que las mismas llamadas den las mismas claves.
+async function loadCryptoJS(vm) {
+  const source = await readFile(new URL(import.meta.resolve('crypto-js/crypto-js.js')), 'utf8')
+  const load = vm.unwrapResult(
+    vm.evalCode(
+      '(function(random){const root={};(function(window){' +
+        source +
+        '\n}).call(root,{crypto:{getRandomValues(list){for(let i=0;i<list.length;i++)list[i]=random();return list}}});' +
+        'Object.assign(root.CryptoJS.algo.PBKDF2.cfg,{hasher:root.CryptoJS.algo.SHA1,iterations:1});' +
+        'globalThis.CryptoJS=root.CryptoJS})',
+      'crypto-js.js'
+    )
+  )
+  const random = vm.newFunction('random', () => vm.newNumber(randomInt(2 ** 32)))
+  vm.unwrapResult(vm.callFunction(load, vm.undefined, random)).dispose()
+  random.dispose()
+  load.dispose()
+}
 
 const {input, network, cookies, redirects} = workerData
 setNetwork(() => network)
@@ -568,6 +639,7 @@ try {
   } finally {
     chai.dispose()
   }
+  if (JSON.stringify([input.scripts, input.shared]).includes('CryptoJS')) await loadCryptoJS(vm)
   exchange = vm.unwrapResult(
     vm.evalCode(
       '(' +
