@@ -67,7 +67,7 @@ test('import dinámico no carga módulos de Node ni archivos', async () => {
 })
 
 test('agotar la memoria o la pila falla dentro del script y el siguiente funciona', async () => {
-  const memory = await run(`const a = []; while (true) a.push('x'.repeat(1 << 20))`)
+  const memory = await run(`const a = []; while (true) a.push('x'.repeat(1 << 20))`, {timeout: 120})
   assert.ok(memory.error, 'debería fallar por memoria')
   const stack = await run(`function f(n) { return f(n + 1) + 1 } f(0)`)
   assert.match(stack.error, /stack|pila|recurs/i)
@@ -105,10 +105,10 @@ test('no se pueden superar las cuotas de llamadas, consola ni tamaño del result
 
 test('el tiempo de CPU se mide aunque el script alterne esperas y trabajo', async () => {
   const out = await run(`
-    for (let i = 0; i < 5; i++) {
-      await new Promise(r => setTimeout(r, 10))
-      const end = Date.now() + 400
-      while (Date.now() < end) {}
+    // Ningún tramo es largo: solo se detiene si se suma lo gastado entre una espera y otra.
+    while (true) {
+      await new Promise(r => setTimeout(r, 1))
+      for (let i = 0; i < 1e6; i++) {}
     }
   `)
   assert.match(out.error, /tiempo/i)

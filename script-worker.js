@@ -532,10 +532,18 @@ const QuickJS = await getQuickJS()
 const vm = QuickJS.newContext()
 vm.runtime.setMemoryLimit(48 * 1024 * 1024)
 vm.runtime.setMaxStackSize(512 * 1024)
-// Solo se descuenta ejecución de JavaScript del presupuesto de CPU. Las esperas
-// de red y los temporizadores siguen sujetos al plazo total de scripts.js.
-let deadline = Date.now() + 1200
-vm.runtime.setInterruptHandler(() => Date.now() >= deadline)
+// Presupuesto de CPU de este hilo: con el equipo ocupado, un script normal no lo agota por esperar su turno. Las
+// esperas de red y los temporizadores siguen sujetos al plazo total de scripts.js.
+const budget = 1500
+const measured = typeof process.threadCpuUsage === 'function'
+function clock() {
+  if (!measured) return Date.now()
+  const {user, system} = process.threadCpuUsage()
+  return (user + system) / 1000
+}
+let deadline = Infinity // Preparar el intérprete no cuenta.
+const expired = () => clock() >= deadline
+vm.runtime.setInterruptHandler(expired)
 const controller = new AbortController()
 const pending = new Map()
 const timers = new Map()
@@ -580,7 +588,7 @@ function dispatch(action) {
 
 function drainJobs() {
   while (vm.runtime.hasPendingJob()) {
-    if (Date.now() >= deadline) throw new Error('Se agotó el tiempo del script.')
+    if (expired()) throw new Error('Se agotó el tiempo del script.')
     const result = vm.runtime.executePendingJobs(128)
     if (result.error) {
       const message = vm.dump(result.error)?.message
@@ -606,7 +614,7 @@ async function drive(exchange) {
     if (!pending.size) throw new Error('Promesa sin resolver. Comprueba si falta llamar a done().')
     const start = Date.now()
     const event = await Promise.race(pending.values())
-    deadline += Date.now() - start
+    if (!measured) deadline += Date.now() - start
     pending.delete(event.id)
     timers.delete(event.id)
     const message = vm.newString(JSON.stringify(event))
@@ -633,12 +641,13 @@ try {
     )
   )
   const libraryName = installLibraries(vm)
+  deadline = clock() + budget
   exchange = vm.unwrapResult(vm.callFunction(start, vm.undefined, libraryName))
   libraryName.dispose()
   start.dispose()
   parentPort.postMessage({...(await drive(exchange)), received})
 } catch (e) {
-  parentPort.postMessage({error: Date.now() >= deadline ? 'Se agotó el tiempo del script.' : e.message, received})
+  parentPort.postMessage({error: expired() ? 'Se agotó el tiempo del script.' : e.message, received})
 } finally {
   controller.abort()
   for (const timer of timers.values()) clearTimeout(timer)

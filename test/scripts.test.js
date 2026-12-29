@@ -54,6 +54,15 @@ test('interrumpe bucles sin bloquear el servidor', async () => {
   const out = await run('while(true){}')
   assert.match(out.error, /tiempo|interrupt/i)
 })
+test('muchos scripts a la vez no agotan su tiempo por esperar turno', async () => {
+  const code = `cheerio.load('<b>x</b>'); xml2Json('<a>1</a>'); _.last([1]); require('moment')(); new (require('ajv'))()
+    pm.test('listo', () => pm.expect(CryptoJS.SHA256('a').toString()).to.have.length(64))`
+  const results = await Promise.all(Array.from({length: 12}, () => run(code)))
+  assert.deepEqual(
+    results.map(r => r.error ?? r.tests[0].ok),
+    results.map(() => true)
+  )
+})
 test('mantiene la jerarquía de scripts de Postman al exportar', () => {
   const event = code => [{listen: 'test', script: {exec: [code]}}]
   const doc = {
