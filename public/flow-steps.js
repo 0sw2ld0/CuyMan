@@ -2,6 +2,9 @@
 import {routes, setRoute, sensitive} from './flow-vars.js'
 import {portName, $} from './flow-labels.js'
 import {curlDialog} from './curl-import.js'
+import {linkProblem, linkStep, syncRequests} from './flow-requests.js'
+import {activeScripts} from './runner.js'
+import {folderList, orderedItems} from './tree.js'
 import {nodeHeight, arrangeFlow, createsCycle} from './flow-view.js'
 import {parallelBlock, addBranch, nestBranch, branchSteps} from './flow-guides.js'
 import {html} from './html.js'
@@ -128,6 +131,140 @@ export function flowSteps(ctx) {
     ctx.viewport.focus(node(ctx.selected))
   }
 
+  // Elige solicitudes de las colecciones y las añade en orden, cada una conectada a la siguiente.
+  function pickRequests({collection, folder} = {}) {
+    const {db} = ctx
+    const groups = db.collections.filter(c => c.items.length).map(c => ({c, items: orderedItems(c)}))
+    if (!groups.length) return notify(t('Crea o importa una colección para usar sus solicitudes.'))
+    const from = node(ctx.selected)
+    const preset = new Set(
+      collection
+        ? (folder ? folderList(collection).find(f => f.key === folder).requests : orderedItems(collection)).map(
+            r => r.id
+          )
+        : []
+    )
+    const rows = groups.flatMap(({c, items}) =>
+      items.map(r => ({r, c, problem: linkProblem(r, c), scripts: activeScripts(r, c).length}))
+    )
+    dialog(
+      t('Usar solicitudes de tus colecciones'),
+      html`<div class="toolStack" id="reqPicker">
+      <input type="search" id="reqFilter" placeholder="${t('Buscar solicitudes')}" aria-label="${t('Buscar solicitudes')}">
+      <div id="reqList" class="specList">${groups.map(
+        ({
+          c
+        }) => html`<fieldset data-group="${c.id}"><legend><label class="toolCheck"><input type="checkbox" data-all="${c.id}"><strong>${c.name}</strong></label></legend>
+        ${rows.map((row, i) => (row.c === c ? html`<label class="toolCheck" title="${row.problem ?? ''}"><input type="checkbox" data-req="${i}" ${row.problem ? 'disabled' : preset.has(row.r.id) ? 'checked' : ''}><span class="verb ${row.r.method}">${row.r.method}</span><span class="grow">${[...(row.r.folders ?? []), row.r.name].join(' / ')}</span><small>${row.problem ?? (row.scripts ? t(row.scripts === 1 ? '{n} script' : '{n} scripts', {n: row.scripts}) : '')}</small></label>` : ''))}</fieldset>`
+      )}</div>
+      <label>${t('Dónde')}<select id="reqPlace">${html`<option value="here" ${collection ? '' : 'selected'}>${t('Después de «{name}»', {name: from.name})}</option><option value="new" ${collection ? 'selected' : ''}>${t('En un flujo nuevo')}</option>`}</select></label>
+      <label class="toolCheck" id="reqScriptsRow"><input type="checkbox" id="reqScripts">${t('Ejecutar sus scripts y pruebas')}</label>
+      <p id="reqWarning" class="notice" hidden>${t('Hay solicitudes importadas. Revisa sus scripts antes de activarlos: pueden leer variables y enviar peticiones a otros destinos.')}</p>
+      <p>${t('Cada paso conserva su cuerpo, su autorización y sus scripts, y comparte variables y cookies con los demás.')}</p></div>`,
+      t('Añadir'),
+      () => {
+        const chosen = picked()
+        if (!chosen.length) throw new Error(t('Elige al menos una solicitud.'))
+        const scripts = $('#reqScripts').checked
+        const fresh = $('#reqPlace').value === 'new'
+        if (chosen.length > 60) throw new Error(t('Cada flujo admite entre 1 y 60 pasos.'))
+        if (!fresh && !capacity(chosen.length)) return false
+        const steps = chosen.map(({r, c}, i) => {
+          const n = ctx.make('http', from.x + 300 * (i + 1), from.y)
+          linkStep(n, r, c, db, scripts)
+          return n
+        })
+        // El diálogo se cierra después de aplicar, y abrir otro flujo puede pedir confirmación.
+        setTimeout(() => (fresh ? newFlow(steps, chosen) : insertSteps(from, steps)), 0)
+      }
+    )
+    const box = $('#reqPicker')
+    const checks = () => [...box.querySelectorAll('[data-req]:not(:disabled)')]
+    const picked = () =>
+      checks()
+        .filter(el => el.checked)
+        .map(el => rows[el.dataset.req])
+    let touched = false
+    function refresh() {
+      const chosen = picked()
+      const withScripts = chosen.filter(row => row.scripts)
+      const imported = withScripts.some(row => row.c.imported)
+      $('#reqScriptsRow').hidden = !withScripts.length
+      $('#reqWarning').hidden = !imported
+      if (!touched) $('#reqScripts').checked = !imported
+      for (const all of box.querySelectorAll('[data-all]')) {
+        const own = checks().filter(el => rows[el.dataset.req].c.id === all.dataset.all)
+        const on = own.filter(el => el.checked).length
+        all.checked = !!on && on === own.length
+        all.indeterminate = !!on && on < own.length
+        all.disabled = !own.length
+      }
+      const submit = $('#dialogForm .primary')
+      submit.disabled = !chosen.length
+      submit.textContent = chosen.length
+        ? t(chosen.length === 1 ? 'Añadir {n} solicitud' : 'Añadir {n} solicitudes', {n: chosen.length})
+        : t('Añadir')
+    }
+    box.onchange = e => {
+      if (e.target.id === 'reqScripts') touched = true
+      const {all} = e.target.dataset
+      if (all)
+        for (const el of checks())
+          if (rows[el.dataset.req].c.id === all && !el.closest('label').hidden) el.checked = e.target.checked
+      refresh()
+    }
+    $('#reqFilter').oninput = e => {
+      const text = e.target.value.trim().toLowerCase()
+      for (const group of box.querySelectorAll('fieldset')) {
+        for (const el of group.querySelectorAll('[data-req]')) {
+          const {r, c} = rows[el.dataset.req]
+          const name = [c.name, ...(r.folders ?? []), r.name, r.method, r.url].join(' ').toLowerCase()
+          el.closest('label').hidden = !name.includes(text)
+        }
+        group.hidden = !group.querySelector('label:not([hidden]) [data-req]')
+      }
+    }
+    refresh()
+    box.querySelector('[data-req]:checked')?.closest('label').scrollIntoView({block: 'nearest'})
+  }
+  const chain = steps => {
+    for (const [i, n] of steps.entries()) if (i) steps[i - 1].success = n.id
+  }
+  function insertSteps(from, steps) {
+    if (from.type === 'parallel') {
+      // En un paralelo cada solicitud es una rama.
+      for (const n of steps) {
+        const own = addBranch(ctx.current, from, ctx.make)
+        Object.assign(own, {...n, id: own.id, success: own.success, x: own.x, y: own.y})
+      }
+      syncRequests(ctx.current, ctx.db)
+      return editBlock(from)
+    }
+    chain(steps)
+    steps.at(-1).success = from.success
+    from.success = steps[0].id
+    for (const n of steps) {
+      avoidOverlap(n)
+      ctx.current.nodes.push(n)
+    }
+    syncRequests(ctx.current, ctx.db)
+    ctx.selected = steps[0].id
+    ctx.link = null
+    mark()
+    ctx.draw()
+    ctx.inspector()
+    if (steps.length > 1) ctx.viewport.fit()
+    else ctx.viewport.focus(steps[0])
+  }
+  function newFlow(steps, chosen) {
+    chain(steps)
+    const names = [...new Set(chosen.map(({c}) => c.name))]
+    const flow = {...ctx.create(false), name: names.join(' + ').slice(0, 100), nodes: steps, entry: steps[0].id}
+    arrangeFlow(flow)
+    syncRequests(flow, ctx.db)
+    ctx.openDraft(flow)
+  }
+
   function arrange() {
     arrangeFlow(ctx.current)
     mark()
@@ -213,6 +350,7 @@ export function flowSteps(ctx) {
   return {
     arrange,
     add,
+    pickRequests,
     insertCondition,
     insertParallel,
     nested,

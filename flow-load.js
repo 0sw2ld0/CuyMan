@@ -42,7 +42,7 @@ function sampleResult(node, result) {
   const {status, ok, issue, slow} = result
   if (issue) return {ok, status: status === -1 ? issue : status, issue}
   if (node.type === 'bash') return {ok, status: 'exit ' + status}
-  return {ok, status, issue: slow && !ok && status < 400 ? 'threshold' : undefined}
+  return {ok, status: status === '' ? 'skipped' : status, issue: slow && !ok && status < 400 ? 'threshold' : undefined}
 }
 
 export async function runFlowLoad(source, input, {signal, onProgress, allowBash} = {}) {

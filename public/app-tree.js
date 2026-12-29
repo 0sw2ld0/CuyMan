@@ -238,6 +238,7 @@ export function collectionTree(ctx) {
       <div class="menu"><button type="button" data-folder="request">${icon('plus')}${t('Nueva solicitud')}</button>
       <button type="button" data-folder="folder">${icon('folder')}${t('Nueva carpeta')}</button>
       <button type="button" data-folder="run">${icon('play')}${t('Ejecutar')}</button>
+      <button type="button" data-folder="flow">${icon('flow')}${t('Crear flujo')}</button>
       <button type="button" class="danger" data-folder="remove">${icon('trash')}${t('Eliminar')}</button></div>
       ${move.markup}
       <div><strong>${t('Autorización')}</strong><div id="groupAuth"></div></div>`,
@@ -260,6 +261,10 @@ export function collectionTree(ctx) {
     })
     on('folder', () => newFolder(c, folder))
     on('run', () => ctx.runCollection(c, key))
+    on('flow', () => {
+      modal.close()
+      ctx.flows.fromCollection(c, key)
+    })
     on('remove', () =>
       ask(
         t('Eliminar carpeta'),

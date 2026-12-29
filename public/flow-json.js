@@ -77,7 +77,8 @@ export function loopControls(host, loop, change) {
 }
 
 // Probar una petición no ejecuta los demás pasos ni activa el cron.
-export function previewRequest(flow, n, samples) {
+// Valores de las variables vinculadas del paso, a partir de las respuestas de prueba de los anteriores.
+export function previewInputs(flow, n, samples) {
   const {needs, missing} = dependencies(flow).get(n.id)
   if (missing.length) throw new Error(t('Completa primero {keys}', {keys: missing.map(i => i.key).join(', ')}))
   const parents = flow.nodes.filter(p => destinations(p).includes(n.id))
@@ -89,7 +90,10 @@ export function previewRequest(flow, n, samples) {
   }
   const batch = n.forEach ? readList(n.forEach, samples) : null
   if (batch && !batch.items.length) throw new Error(t('La lista está vacía. No se envió la solicitud.'))
-  const vars = resolveInputs(needs, samples, previous, batch)
+  return resolveInputs(needs, samples, previous, batch)
+}
+export function previewRequest(flow, n, samples) {
+  const vars = previewInputs(flow, n, samples)
   const r = request(n.name, n.method, n.url)
   const headers = JSON.parse(n.headers || '{}')
   if (
@@ -124,7 +128,7 @@ export function bindFields(source, target, items) {
     if (mode === 'existing') {
       if (!needs.some(i => i.key === key)) throw new Error(t('Elige una variable del destino.'))
     } else {
-      if (target.type !== 'http' || !['query', 'header'].includes(mode) || !/^[\w.-]+$/.test(key))
+      if (target.type !== 'http' || target.request || !['query', 'header'].includes(mode) || !/^[\w.-]+$/.test(key))
         throw new Error(t('Usa letras, números, puntos, guiones o guiones bajos.'))
       if (['previousOutput', 'previousStatus'].includes(key) || needs.some(i => i.key === key))
         throw new Error(t('Ya existe la variable {key}. Elígela en la lista.', {key}))
@@ -283,7 +287,7 @@ export function openResponse({flow, source, sample, targetId, preferred, dialog,
     if (!selections.size) {
       box.innerHTML = html`<p>${t('Selecciona campos en el árbol para asignarlos a {name}.', {name: target.name})}</p>
         ${vars.map(i => html`<code class="jsonChip">${i.key}</code>`)}
-        ${!vars.length ? html`<p>${target.type === 'http' ? t('Puedes crear parámetros de URL o cabeceras.') : t('Usa $CUYMAN_VAR_nombre en el comando Bash para definir entradas.')}</p>` : ''}`
+        ${!vars.length ? html`<p>${target.request ? t('Esta solicitud no usa variables. Añádelas en tu colección para vincular campos.') : target.type === 'http' ? t('Puedes crear parámetros de URL o cabeceras.') : t('Usa $CUYMAN_VAR_nombre en el comando Bash para definir entradas.')}</p>` : ''}`
       return
     }
     for (const [id, item] of selections) {
@@ -292,8 +296,8 @@ export function openResponse({flow, source, sample, targetId, preferred, dialog,
       const path = loopField({from: source.id, field: 'json', path: item.keys}, loop) || pathLabel(pathFor(item.keys))
       row.innerHTML = html`<div><code>${path}</code><button type="button" class="square" aria-label="${t('Quitar {path}', {path})}">${icon('close', 14)}</button></div>
         <select aria-label="${t('Asignar {path}', {path})}"><option value="">${t('Elige una variable')}</option>
-          ${vars.map((v, i) => html`<option value="v${i}">${v.key} · ${v.fields.join(', ')}${v.ready ? ' (' + t('reemplazar') + ')' : ''}</option>`)}
-          ${target.type === 'http' ? html`<option value="query">+ ${t('Parámetro de URL')}</option><option value="header">+ ${t('Cabecera HTTP')}</option>` : ''}
+          ${vars.map((v, i) => html`<option value="v${i}">${v.key} · ${v.fields.join(', ')}${v.binding ? ' (' + t('reemplazar') + ')' : ''}</option>`)}
+          ${target.type === 'http' && !target.request ? html`<option value="query">+ ${t('Parámetro de URL')}</option><option value="header">+ ${t('Cabecera HTTP')}</option>` : ''}
         </select>
         <input aria-label="${t('Nombre para {path}', {path})}" placeholder="${t('Nombre en el destino')}">
         <p hidden>${t('Evita enviar datos sensibles en la URL.')}</p>`
@@ -338,7 +342,7 @@ export function openResponse({flow, source, sample, targetId, preferred, dialog,
     )
     const match =
       vars.find(i => i.key === preferred && target.id === targetId) ??
-      vars.find(i => i.key === item.keys.at(-1) && !i.ready)
+      vars.find(i => i.key === item.keys.at(-1) && (i.optional ? !i.binding : !i.ready))
     item.mode = match ? 'existing' : ''
     item.key = match?.key ?? ''
   }

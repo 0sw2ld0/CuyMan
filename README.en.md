@@ -173,9 +173,11 @@ In the Mac app, **Authorization → Keychain** stores a Bearer token or Basic pa
 
 ## Flows
 
-Open **Flows** to see the **API monitor** example. The toolbar has **New**, **Share**, **Schedule**, **Save** and **Run**, and the canvas tools are **+ HTTP**, **+ Bash**, **+ Condition**, **+ Parallel**, **Examples**, **Debug**, **Load** and **Arrange**.
+Open **Flows** to see the **API monitor** example. The toolbar has **New**, **Share**, **Schedule**, **Save** and **Run**, and the canvas tools are **Requests**, **+ HTTP**, **+ Bash**, **+ Condition**, **+ Parallel**, **Examples**, **Debug**, **Load** and **Arrange**.
 
 - **Canvas.** Drag the green success dot or the red error dot onto another step to connect them, or drop it on empty space to create a step. Zoom with the buttons, a pinch or ⌘ + scroll. Press **1** to fit the flow and **0** for 100%. **Expand** fills the window. Undo and redo with ⌘Z and ⇧⌘Z.
+- **Collection requests.** **Requests**, or **Create flow** in the options of a collection or folder, adds whole requests as steps with their body, authorization and scripts. Steps share variables and cookies, so a token saved by one script works in the next steps. Scripts from imported collections stay off until you check them. A step updates from the collection when you save, test or run the flow. Attached files, the Keychain and non-HTTP protocols aren't supported.
+- **Run history.** **Delete** removes the runs of this flow or of every flow. Open a row and click **Delete this run** to remove just one.
 - **Variables.** Use `{{name}}` in HTTP steps or `"$CUYMAN_VAR_name"` in Bash. Assign each variable a fixed value, a copy from an environment, or a field from an earlier step: click **Test service** or **View JSON**, check the fields and click **Link fields**.
 - **Conditions.** **+ Condition** offers **Decide by status code or JSON**, **Refresh token on 401** (refreshes the token and repeats the request once) and **Retry after an error** (1 to 5 retries with a doubling delay).
 - **Parallel branches.** **+ Parallel** adds branches that meet at a **Join**. Use **Add branch** or **Nest** for more, and choose **All branches succeed** or **At least one succeeds**. **Concurrent branches** limits how many run at once, **Automatic retries** repeats a failed branch, and **Retry failed branches** reruns only the ones that failed.

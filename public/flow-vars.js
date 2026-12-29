@@ -33,6 +33,29 @@ export function nextBranch(n) {
   }
 }
 
+// Textos de una solicitud de colección que pueden llevar variables, con el sitio donde están.
+function requestTexts(r) {
+  const on = rows => (rows ?? []).filter(row => row.enabled)
+  const pairs = (rows, field) => on(rows).flatMap(row => [row.key, row.value].map(text => [text, field]))
+  const own = {
+    Texto: [r.body],
+    JSON: [r.body],
+    graphql: [r.body, r.graphVars, r.operationName]
+  }[r.format]
+  return [
+    [r.url, 'URL'],
+    ...on(r.pathVars).map(row => [row.value, 'URL']),
+    ...pairs(r.headers, t('Cabeceras')),
+    ...(['GET', 'HEAD'].includes(r.method)
+      ? []
+      : [
+          ...(own ?? []).map(text => [text, t('Cuerpo')]),
+          ...pairs({urlencoded: r.encoded, 'form-data': r.parts}[r.format], t('Cuerpo'))
+        ]),
+    ...Object.values(r.auth ?? {}).map(text => [text, t('Autorización')])
+  ].filter(([text]) => typeof text === 'string')
+}
+
 // El editor y el ejecutor comparten las mismas reglas de dependencias.
 export function requirements(n) {
   if (!['http', 'bash'].includes(n.type) && !(n.type === 'condition' && n.mode === 'refresh')) return []
@@ -41,7 +64,13 @@ export function requirements(n) {
     if (!keys.has(key)) keys.set(key, new Set())
     keys.get(key).add(field)
   }
-  if (n.type === 'bash') {
+  // Los datos de prueba como {{$guid}} se generan al enviar: no hay que darles un valor.
+  function scan(text, field) {
+    for (const [, key] of text.matchAll(/{{\s*([^{}]+?)\s*}}/g)) if (!dynamicNames.includes(key)) add(key, field)
+  }
+  if (n.request) {
+    for (const [text, field] of requestTexts(n.request.item)) scan(text, field)
+  } else if (n.type === 'bash') {
     for (const [, key] of n.command.matchAll(/\$\{?CUYMAN_(PREVIOUS_OUTPUT|PREVIOUS_STATUS|VAR_[a-zA-Z0-9_]+)\b/g)) {
       add(
         key === 'PREVIOUS_OUTPUT' ? 'previousOutput' : key === 'PREVIOUS_STATUS' ? 'previousStatus' : key.slice(4),
@@ -49,10 +78,6 @@ export function requirements(n) {
       )
     }
   } else {
-    function scan(text, field) {
-      // Los datos de prueba como {{$guid}} se generan al enviar: no hay que darles un valor.
-      for (const [, key] of text.matchAll(/{{\s*([^{}]+?)\s*}}/g)) if (!dynamicNames.includes(key)) add(key, field)
-    }
     scan(n.url, 'URL')
     let headers
     try {
@@ -64,7 +89,9 @@ export function requirements(n) {
   return [...keys].map(([key, fields]) => ({
     key,
     fields: [...fields],
-    automatic: ['previousOutput', 'previousStatus'].includes(key)
+    automatic: ['previousOutput', 'previousStatus'].includes(key),
+    // Una solicitud de colección puede tomarla del entorno, de la colección o de un script anterior.
+    ...(n.request ? {optional: true} : {})
   }))
 }
 
@@ -117,13 +144,17 @@ export function dependencies(flow) {
                   (Array.isArray(binding.path)
                     ? binding.path.length > 0 && binding.path.every(key => typeof key === 'string')
                     : typeof binding.path === 'string' && binding.path.trim() !== '')))
-            : typeof binding?.value === 'string' && binding.value !== ''
+            : binding || !item.optional
+              ? typeof binding?.value === 'string' && binding.value !== ''
+              : true
         const origin = automatic
           ? parents
               .get(n.id)
               .map(p => p.name)
               .join(' / ')
-          : (provider?.name ?? (typeof binding?.label === 'string' ? binding.label : t('Valor fijo')))
+          : !binding && item.optional
+            ? t('Entorno, colección o script')
+            : (provider?.name ?? (typeof binding?.label === 'string' ? binding.label : t('Valor fijo')))
         return {...item, binding, ready, origin}
       })
       return [n.id, {sources, needs, missing: needs.filter(i => !i.ready)}]
@@ -212,7 +243,8 @@ export function editedInputs(node, vars, item) {
   return {...vars, ...changed}
 }
 
-export function resolveInputs(needs, results, previous, batch, index = 0) {
+export function resolveInputs(inputs, results, previous, batch, index = 0) {
+  const needs = inputs.filter(i => i.binding || i.automatic || !i.optional)
   return Object.fromEntries(
     needs.map(({key, automatic, binding: b}) => {
       if (automatic) return [key, String(key === 'previousOutput' ? previous.output : previous.status)]

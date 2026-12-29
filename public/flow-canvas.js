@@ -2,6 +2,7 @@
 import {$, title, modeLabel, controlHint, portName} from './flow-labels.js'
 import {routes, dependencies, listLabel} from './flow-vars.js'
 import {dragConnection, createsCycle} from './flow-view.js'
+import {requestParts} from './flow-requests.js'
 import {serviceGrade} from './load-plan.js'
 import {gradeMarks, gradeLabels} from './testing.js'
 import {html} from './html.js'
@@ -48,7 +49,7 @@ export function flowCanvas(ctx) {
       el.dataset.kind = n.type
       const position = () => ctx.viewport.position(el, n)
       positions.push(position)
-      el.innerHTML = html`<div class="wfHandle"><span class="wfKind ${n.type}">${icon(n.type === 'bash' ? 'terminal' : n.type === 'http' ? 'code' : 'layers', 16)} ${title(n)}</span>
+      el.innerHTML = html`<div class="wfHandle"><span class="wfKind ${n.type}">${icon(n.request ? 'folder' : n.type === 'bash' ? 'terminal' : n.type === 'http' ? 'code' : 'layers', 16)} ${title(n)}</span>
       ${ctx.current.entry === n.id ? html`<small>${t('Inicio')}</small>` : ''}<span class="grow"></span><button class="breakpoint ${points().has(n.id) ? 'marked' : ''}" title="${t('Alternar punto de interrupción')}" aria-label="${t('Punto de interrupción en {name}', {name: n.name})}" aria-pressed="${points().has(n.id)}">●</button><b class="wfTiming"></b>
       <button hidden class="wfJson" title="${t('Ver respuesta JSON')}" aria-label="${t('Ver JSON de {name}', {name: n.name})}">${icon('braces', 14)}</button></div>
       <strong class="clip">${n.name}</strong>
@@ -74,7 +75,9 @@ export function flowCanvas(ctx) {
             listLabel(n.forEach.path) +
             '[*]' +
             (needs.length ? ' · ' + needs.map(i => i.key).join(', ') : '')
-          : controlHint(n) || (needs.length ? '↳ ' + needs.map(i => i.key).join(', ') : t('Sin variables'))
+          : n.request
+            ? [n.request.collection, ...requestParts(n.request)].join(' · ')
+            : controlHint(n) || (needs.length ? '↳ ' + needs.map(i => i.key).join(', ') : t('Sin variables'))
       hint.title = needs
         .map(i => i.key + ' · ' + i.fields.join(', ') + ' · ' + (i.ready ? i.origin : t('Falta asignar')))
         .join('\n')

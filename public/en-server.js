@@ -108,7 +108,7 @@ export const en = {
   'Revisa el origen de {variable}.': 'Check the source of {variable}.',
   'Ruta JSON inválida.': 'Invalid JSON path.',
   'Revisa la profundidad del JSON.': 'Check the JSON nesting depth.',
-  'Selecciona un flujo CuyMan JSON de versión 1.': 'Select a version 1 CuyMan JSON flow.',
+  'Selecciona un flujo CuyMan JSON de versión 1 o 2.': 'Select a version 1 or 2 CuyMan JSON flow.',
   'Configuración de flujo no válida.': 'Invalid flow configuration.',
   'Horario no válido.': 'Invalid schedule.',
 
@@ -409,5 +409,12 @@ export const en = {
   retenido: 'retained',
   'El servidor rechazó la conexión: {reason}.': 'The server refused the connection: {reason}.',
   'MQTT 3.1.1 no admite contraseña sin usuario.': "MQTT 3.1.1 doesn't allow a password without a username.",
-  'MQTT {version} · cliente {id}': 'MQTT {version} · client {id}'
+  'MQTT {version} · cliente {id}': 'MQTT {version} · client {id}',
+  'Revisa las variables del flujo.': "Check the flow's variables.",
+  'Actualiza el agente de cron con cuyman background install para usar solicitudes de tus colecciones.':
+    'Update the cron agent with cuyman background install to use requests from your collections.',
+  'Actualiza el agente de cron con cuyman background install para borrar el historial.':
+    'Update the cron agent with cuyman background install to delete the history.',
+  'Elige un flujo.': 'Choose a flow.',
+  'Espera a que termine la ejecución o detenla.': 'Wait for the run to finish or stop it.'
 }

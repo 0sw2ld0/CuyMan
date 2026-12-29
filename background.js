@@ -12,9 +12,50 @@ import {
 } from 'node:fs'
 import {createServer} from 'node:net'
 import {once} from 'node:events'
-import {dirname, join} from 'node:path'
+import {dirname, join, relative} from 'node:path'
+import {fileURLToPath} from 'node:url'
 import {setTimeout as wait} from 'node:timers/promises'
 import {connectScheduler, dataDir, label, plist, ports} from './scheduler.js'
+
+// Módulos que usan el cron y los scripts de las solicitudes. Los de los scripts coinciden con script-libraries.js.
+const packages = [
+  'croner',
+  'quickjs-emscripten',
+  'chai',
+  'ajv',
+  'buffer',
+  'cheerio',
+  'crypto-js',
+  'csv-parse',
+  'events',
+  'lodash',
+  'moment',
+  'tv4',
+  'uuid',
+  'xml2js'
+]
+function copyPackages(dir) {
+  const root = fileURLToPath(new URL('.', import.meta.url))
+  const done = new Set()
+  function include(name, from) {
+    // Como Node, busca primero la copia propia de quien lo pide y luego la compartida.
+    let base = from
+    while (!existsSync(join(base, 'node_modules', name, 'package.json'))) {
+      if (base === root) throw new Error('Falta el módulo ' + name + '. Reinstala CuyMan.')
+      base = base.includes('node_modules') ? dirname(base) : root
+    }
+    const source = join(base, 'node_modules', name)
+    if (done.has(source)) return
+    done.add(source)
+    cpSync(source, join(dir, relative(root, source)), {
+      recursive: true,
+      filter: path => path !== join(source, 'node_modules') && !/\.(map|md|[cm]?ts)$/.test(path)
+    })
+    const {dependencies = {}} = JSON.parse(readFileSync(join(source, 'package.json'), 'utf8'))
+    for (const dep of Object.keys(dependencies)) include(dep, source)
+  }
+  for (const name of packages) include(name, root)
+}
 
 export function stageRuntime(dir) {
   // No depender del acceso de launchd a Documentos ni del directorio de desarrollo.
@@ -24,6 +65,7 @@ export function stageRuntime(dir) {
     'workflows.js',
     'flow-control.js',
     'retry-queue.js',
+    'flow-request.js',
     'client.js',
     'http.js',
     'network.js',
@@ -33,6 +75,9 @@ export function stageRuntime(dir) {
     'ntlm.js',
     'agent-access.js',
     'scripts.js',
+    'script-worker.js',
+    'script-http.js',
+    'script-libraries.js',
     'public/model.js',
     'public/auth.js',
     'public/tree.js',
@@ -45,11 +90,11 @@ export function stageRuntime(dir) {
     'public/en-app.js',
     'public/en-flows.js',
     'public/en-tools.js',
-    'public/en-server.js',
-    'node_modules/croner'
+    'public/en-server.js'
   ]) {
     cpSync(new URL(name, import.meta.url), join(dir, name), {recursive: true})
   }
+  copyPackages(dir)
   execFileSync(process.execPath, ['--input-type=module', '-e', "await import('./scheduler.js')"], {cwd: dir})
 }
 

@@ -151,7 +151,9 @@ const statusLabels = {
   timeout: t('Tiempo agotado'),
   input: t('Datos de entrada'),
   token: t('Token inválido'),
-  threshold: t('Umbral superado')
+  threshold: t('Umbral superado'),
+  tests: t('Pruebas fallidas'),
+  skipped: t('Omitido por un script')
 }
 const label = status =>
   statusLabels[status] ??

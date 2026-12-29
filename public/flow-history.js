@@ -145,6 +145,27 @@ export function flowHistory(ctx) {
     show()
   }
 
+  // Borra lo registrado en esta Mac. No cambia el flujo ni su programación.
+  function clearHistory() {
+    const own = ctx.events.filter(e => e.flow === ctx.current.id).length
+    const waiting = failedGroups().length + branchGroups().length
+    if (!ctx.events.length && !waiting) return notify(t('No hay ejecuciones que borrar.'))
+    dialog(
+      t('Borrar historial'),
+      html`<label>${t('Qué borrar')}<select id="wfClearScope"><option value="" ${own || waiting ? 'selected' : ''}>${t('Las ejecuciones de «{name}»', {name: ctx.current.name})}</option>
+        <option value="all" ${own || waiting ? '' : 'selected'}>${t('Las de todos los flujos')}</option></select></label>
+      <label class="wfCheck"><input type="checkbox" id="wfClearPending">${t('Borrar también los fallidos pendientes de reejecutar')}</label>
+      <p>${t('Se borran los estados, tiempos, cuerpos y respuestas guardados. No se puede deshacer. Los flujos y sus horarios no cambian.')}</p>`,
+      t('Borrar'),
+      () => {
+        command('clearHistory', {
+          all: $('#wfClearScope').value === 'all',
+          pending: $('#wfClearPending').checked
+        })
+      }
+    )
+  }
+
   const failedGroups = () => ctx.status.pending?.filter(g => g.flow === ctx.current.id) ?? []
 
   function retryDialog(preferred) {
@@ -197,6 +218,7 @@ export function flowHistory(ctx) {
             ? '   ·   ' + t('Cron local')
             : '')
     const history = ctx.events.filter(e => e.flow === ctx.current.id)
+    $('#wfClear').disabled = active
     const count = new Set(history.map(e => e.run)).size
     $('#wfCount').textContent = t(count === 1 ? '{n} ejecución' : '{n} ejecuciones', {n: count})
     const box = $('#wfEvents')
@@ -241,6 +263,13 @@ export function flowHistory(ctx) {
                 [t('Umbral'), e.threshold ? e.threshold + ' ms' : null],
                 [t('Estado'), e.status],
                 [t('Elemento'), progress(e)],
+                [
+                  t('Pruebas'),
+                  details?.tests?.length
+                    ? of(details.tests.filter(row => row.ok).length, details.tests.filter(row => !row.skipped).length)
+                    : null
+                ],
+                [t('Consola'), details?.logs?.join('\n')],
                 [t('Servicio'), details?.request && details.request.method + ' ' + details.request.url],
                 [t('Ramas ejecutadas'), details?.executed?.join(', ')],
                 [t('Ejecución'), e.concurrency ? modeLabel(e.concurrency) : null],
@@ -259,6 +288,7 @@ export function flowHistory(ctx) {
               dialog(
                 e.step || e.name,
                 html`<p>${description(e)}</p>
+            <button type="button" class="outline" id="wfClearRun">${icon('trash')}${t('Borrar esta ejecución')}</button>
             ${group ? html`<button type="button" class="outline" id="wfRetryGroup">${t('Reejecutar fallidos de este servicio ({n})', {n: group.count})}</button>` : ''}
             ${['http', 'join'].includes(node(e.node)?.type) && typeof details?.response?.body === 'object' && details.response.body !== null ? html`<button type="button" class="outline" id="wfHistoryJson">${icon('braces')}${t('Ver JSON y vincular campos')}</button>` : ''}
             <div class="wfDetails">${fields
@@ -276,6 +306,10 @@ export function flowHistory(ctx) {
               )
               if ($('#wfHistoryJson'))
                 $('#wfHistoryJson').onclick = () => ctx.showResponse(node(e.node), undefined, undefined, e)
+              $('#wfClearRun').onclick = () => {
+                $('#modal').close()
+                command('clearHistory', {run: e.run})
+              }
               if ($('#wfRetryGroup')) $('#wfRetryGroup').onclick = () => retryDialog(group.id)
             } catch (e) {
               notify(e.message)
@@ -286,5 +320,5 @@ export function flowHistory(ctx) {
     timings()
   }
 
-  return {refresh, cron, retryDialog, retryBranches, timings, refreshBranchButtons}
+  return {refresh, cron, clearHistory, retryDialog, retryBranches, timings, refreshBranchButtons}
 }

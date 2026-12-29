@@ -1,6 +1,6 @@
 import {language, t} from './i18n.js'
 // Panel lateral del paso seleccionado: campos, variables, prueba del servicio y respuesta JSON.
-import {openResponse, previewRequest, loopControls} from './flow-json.js'
+import {openResponse, previewInputs, previewRequest, loopControls} from './flow-json.js'
 import {$, title, portName} from './flow-labels.js'
 import {
   dependencies,
@@ -14,6 +14,7 @@ import {
   maxRetryDelay,
   setRoute
 } from './flow-vars.js'
+import {linkStep, outdated, requestParts, scriptList, sourceOf, syncRequests, variableOrigin} from './flow-requests.js'
 import {withAuth} from './auth.js'
 import {methods} from './model.js'
 import {createsCycle} from './flow-view.js'
@@ -81,13 +82,16 @@ export function flowInspector(ctx) {
 
   async function testService(n) {
     if (ctx.testing) return ctx.testing.abort()
+    ctx.syncRequests()
     const controller = new AbortController()
     const original = JSON.stringify(n)
     try {
-      const payload = previewRequest(ctx.current, n, samples)
+      const payload = n.request
+        ? {flow: ctx.current, id: n.id, vars: previewInputs(ctx.current, n, samples), changes: ctx.changes}
+        : previewRequest(ctx.current, n, samples)
       ctx.testing = controller
       ctx.timings()
-      const res = await fetch('/send', {
+      const res = await fetch(n.request ? '/flow-step' : '/send', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -100,11 +104,21 @@ export function flowInspector(ctx) {
       const result = await res.json()
       if (!res.ok) throw new Error(result.error)
       if (controller.signal.aborted || node(n.id) !== n || original !== JSON.stringify(n)) return
+      if (result.changes) ctx.changes = result.changes
+      const failed = result.tests?.filter(row => row.ok === false).map(row => row.name) ?? []
+      if (failed.length) notify(t('Pruebas fallidas: {names}', {names: failed.join(', ')}))
+      if (result.skipped) throw new Error(t('Un script omitió el envío.'))
       const text = unpack(result).text
       try {
         JSON.parse(text)
       } catch {
-        throw new Error('HTTP ' + result.status + ' · ' + t('La respuesta no contiene JSON válido.'))
+        throw new Error(
+          'HTTP ' +
+            result.status +
+            ' · ' +
+            t('La respuesta no contiene JSON válido.') +
+            (failed.length ? ' ' + t('Pruebas fallidas: {names}', {names: failed.join(', ')}) : '')
+        )
       }
       samples.delete(n.id)
       samples.set(n.id, {
@@ -148,7 +162,7 @@ export function flowInspector(ctx) {
     ]
     box.innerHTML = html`<b>${t('Variables del paso · {n}', {n: needs.length})}</b>`
     if (!needs.length)
-      box.innerHTML += html`<p>${n.type !== 'bash' ? t('Escribe {{nombre}} en la URL, las cabeceras o el cuerpo.', {nombre: '{' + t('nombre') + '}'}) : t('Usa "$CUYMAN_VAR_nombre" en tu comando.')}</p>`
+      box.innerHTML += html`<p>${n.request ? t('Esta solicitud no usa variables.') : n.type !== 'bash' ? t('Escribe {{nombre}} en la URL, las cabeceras o el cuerpo.', {nombre: '{' + t('nombre') + '}'}) : t('Usa "$CUYMAN_VAR_nombre" en tu comando.')}</p>`
     if (n.forEach) {
       const source = sources.find(s => s.id === n.forEach.from)
       box.innerHTML += html`<div class="wfLoop"><strong>↻ ${t('Por cada elemento')}</strong>
@@ -174,21 +188,23 @@ export function flowInspector(ctx) {
         inspector()
       }
     }
-    for (const {key, fields, automatic, binding: b, ready, origin} of needs) {
+    for (const {key, fields, automatic, binding: b, ready, origin, optional} of needs) {
+      const source = optional && !b && !automatic ? variableOrigin(ctx.current, n, key) : undefined
+      const lost = optional && !b && !automatic && !source
       const row = document.createElement('div')
       row.className = 'wfInput'
-      row.innerHTML = html`<div><code>${key}</code><span class="${ready ? 'success' : 'error'}">${ready ? t('Vinculada') : t('Falta')}</span></div>
+      row.innerHTML = html`<div><code>${key}</code><span class="${ready && !lost ? 'success' : 'error'}">${source ?? (lost ? t('Sin valor') : ready ? t('Vinculada') : t('Falta'))}</span></div>
         <small>${fields.join(', ')}${automatic ? html` · ${origin || t('Requiere un paso anterior')}` : ''}</small>`
       box.append(row)
       if (automatic) continue
-      const copies = scopes.flatMap(([rows, label]) => {
+      const copies = (optional ? [] : scopes).flatMap(([rows, label]) => {
         const r = rows?.findLast(r => r.enabled && r.key === key && r.value !== '')
         return r ? [{label, value: String(r.value)}] : []
       })
       const chosen = !b ? '' : b.from ? 'step:' + b.from : 'fixed'
       const dynamic = b && loopField(b, n.forEach)
       row.innerHTML += html`<select aria-label="${t('Origen de {key}', {key})}">
-        <option value="">${t('Elegir origen')}</option>
+        <option value="">${optional ? t('Entorno, colección o script') : t('Elegir origen')}</option>
         ${option('fixed', b?.label ? t('Copia · {label}', {label: b.label}) : t('Valor fijo'), chosen)}
         ${joinHtml(copies.map((c, i) => option('copy:' + i, t('Copiar de {label}', {label: c.label}), chosen)))}
         ${joinHtml(sources.map(p => option('step:' + p.id, t('Paso · {name}', {name: p.name}), chosen)))}</select>`
@@ -281,6 +297,97 @@ export function flowInspector(ctx) {
     }
   }
 
+  // Panel de una solicitud de colección: qué se envía, sus scripts y el entorno del flujo.
+  function linkedPanel(n, {field, check}) {
+    const {item, collection, scripts} = n.request
+    const source = sourceOf(n, db)
+    const env = ctx.current.scope?.environment
+    const envs = db.envs.some(e => e.id === env?.id) || !env ? db.envs : [env, ...db.envs]
+    return html`<div class="wfLinked"><small>${collection}</small><code>${n.method} ${n.url}</code>
+        <span>${requestParts(n.request).join(' · ')}</span>
+        ${!source ? html`<p>${t('Ya no está en tus colecciones. El flujo usa su última copia.')}</p>` : outdated(n, db) ? html`<p>${t('Cambió en la colección. Se actualizará al guardar, probar o ejecutar.')}</p>` : ''}
+        <div class="menu">${source ? button('wfOpenRequest', 'edit', t('Abrir solicitud')) : ''}${button('wfUnlink', 'copy', t('Separar de la colección'), '')}</div></div>
+      ${
+        item.events.length
+          ? html`<label class="wfCheck"><input type="checkbox" id="wfScripts" ${scripts ? 'checked' : ''}>${t('Ejecutar sus scripts y pruebas')}</label>
+        ${scripts ? '' : html`<p>${t('Revisa los scripts antes de activarlos. Pueden leer y cambiar variables y enviar peticiones a otros destinos.')}</p>`}
+        <details><summary>${t('Ver scripts')}</summary>${scriptList(n.request)}</details>`
+          : ''
+      }
+      <label>${t('Entorno del flujo')}<select id="wfEnv">${joinHtml(envs.map(e => option(e.id, e.name, env?.id)))}</select></label>
+      <div class="wfTestBar">${button('wfTest', 'send', t('Probar servicio'))}${button('wfResponse', 'braces', t('Ver JSON'))}</div>
+      <div id="wfVars"></div>
+      <p>${t('Lo que un script guarda en una variable lo usan los pasos siguientes. No cambia tu entorno.')}</p>
+      ${field('threshold', t('Umbral de respuesta lenta (ms)'), 'number')}
+      ${check('slowAsError', t('Usar la ruta de error si supera el umbral'))}
+      ${check('recordBody', t('Guardar cuerpos en el historial'))}`
+  }
+  function bindLinked(n) {
+    $('#wfUnlink').onclick = () => {
+      const {r, c} = sourceOf(n, db) ?? {r: n.request.item}
+      try {
+        copyRequest(n, r, c)
+      } catch (e) {
+        notify(e.message)
+      }
+    }
+    if ($('#wfOpenRequest'))
+      $('#wfOpenRequest').onclick = () => {
+        const {r, c} = sourceOf(n, db)
+        ctx.openRequest(r, c.id)
+      }
+    if ($('#wfScripts'))
+      $('#wfScripts').onchange = e => {
+        n.request.scripts = e.target.checked
+        samples.delete(n.id)
+        mark()
+        inspector()
+      }
+    $('#wfEnv').onchange = e => {
+      samples.clear()
+      ctx.changes = []
+      syncRequests(ctx.current, db, e.target.value)
+      mark()
+      ctx.draw()
+      inspector()
+    }
+  }
+
+  // Copia los campos de una solicitud simple para editarlos en el flujo.
+  function copyRequest(n, r, c = {}) {
+    if (['form-data', 'urlencoded', 'graphql', 'binary'].includes(r.format) || r.pathVars?.some(v => v.enabled)) {
+      throw new Error(t('Para copiar al canvas usa una URL sin variables de ruta y un cuerpo de texto o JSON.'))
+    }
+    if (
+      withAuth(r, c).auth.type !== 'none' ||
+      r.events?.length ||
+      c.events?.length ||
+      (r.folders?.length && Object.values(c.folderEvents ?? {}).some(v => v.length))
+    ) {
+      throw new Error(t('Copia solo solicitudes simples sin scripts ni autorización automática.'))
+    }
+    const headers = r.headers.filter(h => h.enabled && (h.key || h.value)).map(h => [h.key.trim(), h.value])
+    samples.delete(n.id)
+    const body = r.format === 'Ninguno' || ['GET', 'HEAD'].includes(r.method) ? '' : r.body
+    if (body && !headers.some(([k]) => k.toLowerCase() === 'content-type'))
+      headers.push(['Content-Type', r.format === 'JSON' ? 'application/json' : 'text/plain; charset=utf-8'])
+    delete n.request
+    Object.assign(n, {
+      name: r.name,
+      method: r.method,
+      url: r.url.trim(),
+      body,
+      headers: JSON.stringify(Object.fromEntries(headers), null, 2),
+      bindings: n.bindings ?? {},
+      collectionId: c.id
+    })
+    syncRequests(ctx.current, db)
+    mark()
+    ctx.draw()
+    inspector()
+    notify(t('Solicitud copiada. Revisa sus variables antes de guardar.'))
+  }
+
   function inspector() {
     const n = node(ctx.selected)
     const services = db.collections.flatMap(c => c.items.map(r => ({r, c})))
@@ -294,7 +401,8 @@ export function flowInspector(ctx) {
       html`<label>${label}<select data-prop="${prop}">${joinHtml(choices.map(([k, v]) => option(k, v, n[prop])))}</select></label>`
     const condition = n.type === 'condition',
       refreshing = condition && n.mode === 'refresh'
-    const request = n.type === 'http' || refreshing
+    const linked = n.request
+    const request = !linked && (n.type === 'http' || refreshing)
     const standalone = !condition && n.type !== 'join'
     const incoming = ctx.current.nodes.filter(p => destinations(p).includes(n.id))
     const canRecover =
@@ -315,7 +423,7 @@ export function flowInspector(ctx) {
     }
     const fork = n.type === 'join' && ctx.current.nodes.find(p => p.type === 'parallel' && p.join === n.id)
     const edit = $('#wfEdit')
-    edit.innerHTML = html`<div class="wfEditTitle"><strong>${n.type === 'http' ? t('Servicio HTTP') : title(n)}</strong><span class="grow"></span>
+    edit.innerHTML = html`<div class="wfEditTitle"><strong>${linked ? t('Solicitud de colección') : n.type === 'http' ? t('Servicio HTTP') : title(n)}</strong><span class="grow"></span>
       ${ctx.current.entry === n.id ? html`<small>${t('Inicio')}</small>` : !standalone ? '' : html`<button id="wfStart">${t('Hacer inicial')}</button>`}
       ${button('wfRemove', 'trash', '', 'square')}</div>
       <div class="wfNodeActions">${standalone ? button('wfRunFrom', 'send', t('Ejecutar desde aquí'), 'outline') : ''}${request ? button('wfCurl', 'code', 'cURL', '') : ''}</div>
@@ -402,9 +510,12 @@ export function flowInspector(ctx) {
         n.type === 'bash'
           ? html`${area('command', t('Comando Bash'))}<div id="wfVars"></div>${field('cwd', t('Directorio de trabajo (opcional)'))}
         <p>${t('Usa "$CUYMAN_PREVIOUS_OUTPUT" y "$CUYMAN_PREVIOUS_STATUS" para leer el paso anterior o "$CUYMAN_VAR_id" para asignar una variable.')}</p>`
-          : !request
-            ? ''
-            : html`<label>${t('Copiar solicitud de')}<select id="wfCopy"><option value="">${t('Mis colecciones')}</option>${joinHtml(services.map(({r, c}, i) => option(i, c.name + ' / ' + r.name)))}</select></label>
+          : linked
+            ? linkedPanel(n, {field, check})
+            : !request
+              ? ''
+              : html`<label>${refreshing ? t('Copiar solicitud de') : t('Usar una solicitud de')}<select id="wfCopy"><option value="">${t('Mis colecciones')}</option>${joinHtml(services.map(({r, c}, i) => option(i, [c.name, ...(r.folders ?? []), r.name].join(' / '))))}</select></label>
+      <p id="wfCopyError" class="error" role="alert" hidden></p>
       <div class="wfUrl"><select aria-label="${t('Método')}" data-prop="method">${joinHtml(methods.map(m => option(m, m, n.method)))}</select>
         <input data-prop="url" aria-label="${t('URL del servicio')}" value="${n.url}"></div>
       ${
@@ -546,6 +657,7 @@ export function flowInspector(ctx) {
       $('#wfResponse').onclick = () => showResponse(n)
       ctx.timings()
     }
+    if (linked) bindLinked(n)
     if ($('#wfStart'))
       $('#wfStart').onclick = () => {
         ctx.current.entry = n.id
@@ -576,39 +688,21 @@ export function flowInspector(ctx) {
         const service = services[e.target.value]
         if (!service) return
         const {r, c} = service
+        $('#wfCopyError').hidden = true
         try {
-          if (['form-data', 'urlencoded', 'graphql', 'binary'].includes(r.format) || r.pathVars?.some(v => v.enabled)) {
-            throw new Error(t('Para copiar al canvas usa una URL sin variables de ruta y un cuerpo de texto o JSON.'))
-          }
-          if (
-            withAuth(r, c).auth.type !== 'none' ||
-            r.events?.length ||
-            c.events?.length ||
-            (r.folders?.length && Object.values(c.folderEvents ?? {}).some(v => v.length))
-          ) {
-            throw new Error(t('Copia solo solicitudes simples sin scripts ni autorización automática.'))
-          }
-          const headers = r.headers.filter(h => h.enabled && (h.key || h.value)).map(h => [h.key.trim(), h.value])
+          if (refreshing) return copyRequest(n, r, c)
+          linkStep(n, r, c, db, !c.imported)
           samples.delete(n.id)
-          const body = r.format === 'Ninguno' || ['GET', 'HEAD'].includes(r.method) ? '' : r.body
-          if (body && !headers.some(([k]) => k.toLowerCase() === 'content-type'))
-            headers.push(['Content-Type', r.format === 'JSON' ? 'application/json' : 'text/plain; charset=utf-8'])
-          Object.assign(n, {
-            name: r.name,
-            method: r.method,
-            url: r.url.trim(),
-            body,
-            headers: JSON.stringify(Object.fromEntries(headers), null, 2),
-            bindings: {},
-            forEach: null,
-            collectionId: c.id
-          })
+          syncRequests(ctx.current, db)
           mark()
           ctx.draw()
           inspector()
-          notify(t('Solicitud copiada. Revisa sus variables antes de guardar.'))
+          if (c.imported && n.request.item.events.length)
+            notify(t('Colección importada: revisa los scripts y actívalos en este panel.'))
         } catch (e) {
-          notify(e.message)
+          // El motivo se queda a la vista: un aviso breve parece que no ha pasado nada.
+          $('#wfCopyError').textContent = e.message
+          $('#wfCopyError').hidden = false
         }
       }
   }

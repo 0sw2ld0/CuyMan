@@ -93,7 +93,15 @@ export function attachBody(r, file) {
   r.file = binaryFile(file.name, [file])
 }
 
-async function runOne(r, c, scopes, {timeout = 30, signal, scripts, redirects, jar: saved, iteration}, output) {
+// Envía una solicitud con sus scripts. `r` se modifica. `bearer` sustituye su autorización, `onChange` recibe las
+// variables que cambian los scripts y `onSend`, la petición ya resuelta.
+export async function runRequest(
+  r,
+  c,
+  scopes,
+  {timeout = 30, signal, scripts, redirects, jar: saved, iteration, bearer, limit, onChange, onSend},
+  output
+) {
   const options = sendOptions(r, {redirects, cookies: !!saved})
   const jar = options.cookies ? saved : undefined
   const events = scripts ? activeScripts(r, c) : []
@@ -102,14 +110,14 @@ async function runOne(r, c, scopes, {timeout = 30, signal, scripts, redirects, j
     if (!selected.length) return
     const input = scriptInput({r, scopes, scripts: selected, timeout, prepared, result, iteration})
     const out = await runScripts(input, signal, {jar, redirects: options.redirects})
-    applyScript(out, r, scopes, prepared)
+    applyScript(out, r, scopes, prepared, onChange)
     output.tests.push(...out.tests)
     output.logs.push(...out.logs)
     if (out.nextRequest !== undefined) output.nextRequest = out.nextRequest
     return out.skipped
   }
   if (isLive(r)) {
-    if (c.singleSelection)
+    if (c?.singleSelection)
       throw new Error('WebSocket, Socket.IO, MQTT y gRPC solo están disponibles en la app de CuyMan.')
     output.logs.push('WebSocket, Socket.IO, MQTT y gRPC solo se abren en la app.')
     output.skipped = output.ok = true
@@ -120,7 +128,13 @@ async function runOne(r, c, scopes, {timeout = 30, signal, scripts, redirects, j
     output.ok = !output.tests.some(t => t.ok === false)
     return
   }
+  if (bearer) {
+    r.auth = {type: 'none'}
+    r.headers = r.headers.filter(h => h.key.trim().toLowerCase() !== 'authorization')
+  }
   const payload = prepare(withAuth(r, c), {vars: Object.values(scopes).flat()}, timeout)
+  if (bearer) payload.headers.push(['Authorization', 'Bearer ' + bearer])
+  onSend?.(payload)
   if (payload.parts) {
     const form = multipart(payload.parts)
     payload.headers.push(['Content-Type', form.headers.get('content-type')])
@@ -129,7 +143,7 @@ async function runOne(r, c, scopes, {timeout = 30, signal, scripts, redirects, j
     payload.body = Buffer.from(await payload.file.arrayBuffer())
     delete payload.file
   }
-  const res = await send({...payload, redirects: options.redirects}, signal, undefined, {jar})
+  const res = await send({...payload, redirects: options.redirects}, signal, limit, {jar})
   const text = Buffer.from(res.data, 'base64').toString('utf8')
   Object.assign(output, res)
   await phase('test', payload, {...res, text})
@@ -176,7 +190,7 @@ export async function runCollection(c, options = {}, onResult) {
     (source, report, {row, ...iteration}) => {
       if (row) shared.data = structuredClone(row)
       const r = {...source, headers: structuredClone(source.headers)}
-      return runOne(r, c, shared, {timeout, signal, scripts, redirects, jar, iteration}, report)
+      return runRequest(r, c, shared, {timeout, signal, scripts, redirects, jar, iteration}, report)
     },
     onResult
   )

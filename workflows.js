@@ -24,6 +24,7 @@ import {
   sensitive
 } from './public/flow-vars.js'
 import {single} from './client.js'
+import {flowState, requestStep, validateRequest} from './flow-request.js'
 import {t} from './public/i18n.js'
 
 const preview = value => String(value ?? '').slice(0, 8192)
@@ -125,7 +126,10 @@ export function validateFlow(flow, {partial = false} = {}) {
       if (n.threshold != null && (!Number.isInteger(n.threshold) || n.threshold < 0 || n.threshold > 3600000)) {
         throw new Error(t('El umbral debe ser un número entero de milisegundos. Usa 0 para desactivarlo.'))
       }
-      if (
+      if (n.request !== undefined) {
+        if (n.type !== 'http') throw new Error(t('Revisa la solicitud de {name}', {name: n.name}))
+        validateRequest(n, flow)
+      } else if (
         !methods.includes(n.method) ||
         typeof n.url !== 'string' ||
         !/^(https?:\/\/|{{[^{}]+}})/i.test(n.url) ||
@@ -293,7 +297,7 @@ export async function executeFlow(
   flow,
   signal,
   report,
-  {replay, onItem, resume, beforeNode, parallel, measure, responseLimit} = {}
+  {replay, onItem, resume, beforeNode, parallel, measure, responseLimit, state = flowState(flow)} = {}
 ) {
   parallel ??= {blocks: new Map()}
   const nodes = validateFlow(flow, {partial: !!resume})
@@ -319,6 +323,49 @@ export async function executeFlow(
     return measure ? measure(n, iteration, invoke) : invoke()
   }
 
+  // Solicitud de una colección. Comparte variables y cookies con los demás pasos de la ejecución.
+  async function savedStep(n, vars, step, bearer, onRequest) {
+    const record = n.recordBody !== false
+    function onSend({method, url, headers, body, parts, credentials = []}) {
+      const hidden = new Set(credentials.map(name => name.toLowerCase()))
+      const form = parts && Object.fromEntries(parts.map(p => [p.key, p.value]))
+      onRequest({
+        method,
+        url: publicUrl(url),
+        headers: redact(Object.fromEntries(headers.map(([k, v]) => [k, hidden.has(k.toLowerCase()) ? '***' : v]))),
+        body: record ? (form ? redact(form) : bodyLog(body)) : undefined
+      })
+    }
+    const options = {timeout: flow.timeout, signal: step, bearer, limit: responseLimit, onSend}
+    const report = await requestStep(n, vars, state, options)
+    const {tests} = report
+    const details = {tests, logs: record ? report.logs.slice(0, 100).map(line => bodyLog(preview(line))) : undefined}
+    if (report.skipped)
+      return {ok: report.ok, status: '', output: '', details: {...details, reason: t('Un script omitió el envío.')}}
+    const clean = s => (bearer ? s.replaceAll(bearer, '***') : s)
+    const text = clean(Buffer.from(report.data, 'base64').toString('utf8'))
+    const failed = tests.filter(row => row.ok === false).map(row => row.name)
+    return {
+      ok: report.ok,
+      status: report.status,
+      ms: report.ms,
+      output: preview(text),
+      jsonText: text,
+      issue: failed.length && report.status < 400 ? 'tests' : undefined,
+      details: {
+        ...details,
+        error: failed.length ? t('Pruebas fallidas: {names}', {names: failed.join(', ')}) : undefined,
+        response: {
+          status: report.status,
+          reason: clean(report.reason),
+          bytes: report.size,
+          headers: report.headers.map(([k, v]) => [clean(k), sensitive.test(k) ? '***' : clean(v)]),
+          body: record ? bodyLog(text) : undefined
+        }
+      }
+    }
+  }
+
   async function performStep(n, batch, index, iteration, row, previous, bearer) {
     const started = Date.now(),
       clock = performance.now()
@@ -328,7 +375,9 @@ export async function executeFlow(
     const step = AbortSignal.any([signal, deadline])
     try {
       const vars = (row.vars ??= resolveInputs(plan.get(n.id).needs, results, previous, batch, index))
-      if (n.type === 'http') {
+      if (n.request) {
+        result = await savedStep(n, vars, step, bearer, sent => (request = sent))
+      } else if (n.type === 'http') {
         // Los datos de prueba se generan una vez, para que el historial muestre lo que se envió.
         const {url, headers = '{}', body = ''} = n
         const sent = {
@@ -663,7 +712,8 @@ export function workflows({dir = join(homedir(), '.cuyman'), port, notify = macN
   const flows = new Map(),
     jobs = new Map(),
     running = new Map(),
-    details = new Map()
+    details = new Map(),
+    memory = new Map() // Variables y cookies de la última ejecución. No se guardan: pueden contener tokens.
   const sizes = new Map()
   let detailBytes = 0
   function removeDetail(id) {
@@ -778,7 +828,7 @@ export function workflows({dir = join(homedir(), '.cuyman'), port, notify = macN
       }
     }
   }
-  function launch(flow, source, groupId, selection, resume, branchRequest) {
+  function launch(flow, source, {groupId, selection, resume, branchRequest, changes} = {}) {
     checkInputs(flow, resume?.reachable)
     const run = randomUUID()
     if (running.has(flow.id)) {
@@ -788,6 +838,10 @@ export function workflows({dir = join(homedir(), '.cuyman'), port, notify = macN
     const parallel = groupId ? undefined : queue.beginBranches(flow, run, branchRequest)
     if (resume && parallel) for (const [id, result] of resume.results) parallel.results.set(id, result)
     const session = queue.begin(flow, run, groupId, selection)
+    // Al continuar una ejecución se conserva lo que guardaron los scripts de los pasos anteriores.
+    const past = ['partial', 'retry', 'branches'].includes(source) ? memory.get(flow.id) : undefined
+    const state = flowState(flow, {changes: [...(past?.changes ?? []), ...(changes ?? [])], jar: past?.jar})
+    memory.set(flow.id, state)
     const controller = new AbortController()
     running.set(flow.id, controller)
     const originalRun = session.replay?.run ?? parallel?.retry?.run
@@ -805,10 +859,31 @@ export function workflows({dir = join(homedir(), '.cuyman'), port, notify = macN
       running.delete(flow.id)
       emit(state, null, {started, ms: Date.now() - started, output: error?.message})
     }
-    executeFlow(flow, controller.signal, emit, {...session, resume, parallel}).then(
+    executeFlow(flow, controller.signal, emit, {...session, resume, parallel, state}).then(
       state => finish(state),
       error => finish('error', error)
     )
+  }
+  // Borra una ejecución, las de un flujo o las de todos, con los datos de cada paso.
+  function clearHistory({id, run, all, pending}) {
+    if (!all && !validId(id)) throw new Error(t('Elige un flujo.'))
+    if (all ? running.size : running.has(id)) throw new Error(t('Espera a que termine la ejecución o detenla.'))
+    const before = {events, details: [...details]}
+    const gone = events.filter(e => all || (e.flow === id && (!run || e.run === run)))
+    const ids = new Set(gone.map(e => e.id))
+    const groups = pending && !run ? [...(all ? new Set([...flows.keys(), ...queue.flows()]) : [id])] : []
+    events = events.filter(e => !ids.has(e.id))
+    for (const event of ids) removeDetail(event)
+    try {
+      persist(groups)
+    } catch (e) {
+      events = before.events
+      for (const [key, value] of before.details) if (!details.has(key)) remember(key, value)
+      throw e
+    }
+    for (const flow of groups) queue.removeFlow(flow)
+    if (all) memory.clear()
+    else if (!run) memory.delete(id)
   }
   function plan(flow) {
     jobs.get(flow.id)?.stop()
@@ -841,7 +916,29 @@ export function workflows({dir = join(homedir(), '.cuyman'), port, notify = macN
       for (const job of jobs.values()) job.stop()
       for (const controller of running.values()) controller.abort()
     },
-    handle({action, id, flow, since, group, position, positions, selection, start, samples, expectedSources}) {
+    handle({
+      action,
+      id,
+      flow,
+      since,
+      group,
+      position,
+      positions,
+      selection,
+      start,
+      samples,
+      expectedSources,
+      changes,
+      run,
+      all,
+      pending
+    }) {
+      const cleared = action === 'clearHistory'
+      if (cleared) {
+        clearHistory({id, run, all, pending})
+        since = undefined
+        action = 'status'
+      }
       if (action === 'failures') return queue.inspect(id, group, position, positions)
       if (action === 'detail') {
         const event = events.find(e => e.id === id)
@@ -871,6 +968,7 @@ export function workflows({dir = join(homedir(), '.cuyman'), port, notify = macN
         if (action === 'save') plan(flow)
         else {
           queue.removeFlow(id)
+          memory.delete(id)
           jobs.get(id)?.stop()
           jobs.delete(id)
         }
@@ -883,14 +981,16 @@ export function workflows({dir = join(homedir(), '.cuyman'), port, notify = macN
         if (expectedSources && JSON.stringify(expectedSources) !== JSON.stringify(resume.sources)) {
           throw new Error(t('Han cambiado las respuestas anteriores. Revisa de nuevo la ejecución.'))
         }
-        launch(manual, 'partial', undefined, undefined, resume)
+        if (changes !== undefined && !(Array.isArray(changes) && changes.every(Array.isArray)))
+          throw new Error(t('Acción inválida.'))
+        launch(manual, 'partial', {resume, changes})
       } else if (action === 'retryBranches') {
         if (!flows.has(id) || !validId(group) || !validId(start))
           throw Error(t('Elige un paralelo y una ejecución pendiente.'))
-        launch(flows.get(id), 'branches', undefined, undefined, undefined, {group, node: start, selection})
+        launch(flows.get(id), 'branches', {branchRequest: {group, node: start, selection}})
       } else if (action === 'retry') {
         if (!flows.has(id) || !validId(group)) throw new Error(t('Elige un lote de fallidos.'))
-        launch(flows.get(id), 'retry', group, selection)
+        launch(flows.get(id), 'retry', {groupId: group, selection})
       } else if (action === 'run') {
         if (!flows.has(id)) throw new Error(t('Guarda el flujo primero.'))
         launch(flows.get(id), 'manual')
@@ -906,6 +1006,8 @@ export function workflows({dir = join(homedir(), '.cuyman'), port, notify = macN
         branchRetries: queue.branchSummaries(),
         next: Object.fromEntries([...jobs].map(([id, job]) => [id, job.nextRun()])),
         events: index >= 0 && since ? events.slice(0, index) : events,
+        // La interfaz ya no tiene de dónde continuar: debe quedarse solo con esta lista.
+        reset: cleared || (!!since && index < 0),
         flows: action === 'status' ? undefined : [...flows.values()]
       }
     }
@@ -914,9 +1016,9 @@ export function workflows({dir = join(homedir(), '.cuyman'), port, notify = macN
 
 // Una ejecución parcial usa únicamente entradas anteriores que consume su rama.
 function signature(n) {
-  const {type, method, url, body, headers, command, cwd, bindings, forEach} = n
+  const {type, method, url, body, headers, command, cwd, bindings, forEach, request} = n
   return createHash('sha256')
-    .update(JSON.stringify({type, method, url, body, headers, command, cwd, bindings, forEach}))
+    .update(JSON.stringify({type, method, url, body, headers, command, cwd, bindings, forEach, request}))
     .digest('hex')
 }
 function resumeInputs(flow, start, samples, events, details) {

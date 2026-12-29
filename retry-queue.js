@@ -87,7 +87,7 @@ function selectRows(original, node, selection) {
 
 // No repetir datos de una ejecución antigua contra un destino modificado.
 function fingerprint(n) {
-  const {id, type, method, url, headers, body, command, cwd, bindings, forEach} = n
+  const {id, type, method, url, headers, body, command, cwd, bindings, forEach, request} = n
   return createHash('sha256')
     .update(
       JSON.stringify({
@@ -101,7 +101,8 @@ function fingerprint(n) {
         cwd,
         bindings,
         from: forEach?.from,
-        path: forEach?.path
+        path: forEach?.path,
+        request
       })
     )
     .digest('hex')
@@ -278,8 +279,10 @@ export function retryQueue(dir, port, warn) {
       }
     }
   }
+  const without = removed => new Set([removed].flat())
   return {
     beginBranches,
+    flows: () => [...branches.values(), ...groups.values()].map(g => g.group.flow),
     branchSummaries: () =>
       [...branches.values()].reverse().flatMap(({group: g}) =>
         g.blocks.flatMap(([node, block]) => {
@@ -301,7 +304,7 @@ export function retryQueue(dir, port, warn) {
       ),
     serializeBranches: removed =>
       [...branches.values()]
-        .filter(g => g.group.flow !== removed)
+        .filter(g => !without(removed).has(g.group.flow))
         .map(g => g.encoded)
         .filter(Boolean),
     restore(records, branchRecords) {
@@ -322,7 +325,7 @@ export function retryQueue(dir, port, warn) {
     },
     serialize: removed =>
       [...groups.values()]
-        .filter(g => g.group.flow !== removed)
+        .filter(g => !without(removed).has(g.group.flow))
         .map(g => g.encoded)
         .filter(Boolean),
     summaries: () =>

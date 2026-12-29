@@ -12,12 +12,15 @@ import {flowInspector} from './flow-inspector.js'
 import {flowSharing} from './flow-sharing.js'
 import {flowHistory} from './flow-history.js'
 import {flowSteps} from './flow-steps.js'
+import {syncRequests} from './flow-requests.js'
 import {flowCanvas} from './flow-canvas.js'
 import {html, joinHtml} from './html.js'
 
-export function setupFlows({db, dialog, notify, esc, icon, environment, unpack, download}) {
+export function setupFlows({db, dialog, notify, esc, icon, environment, unpack, download, openRequest}) {
   const root = $('#flows')
   const samples = new Map()
+  // Variables que cambiaron los scripts al probar pasos sueltos. Se pierden al cambiar de flujo.
+  let tried = []
   const breakpoints = new Map()
   function points() {
     if (!breakpoints.has(current.id)) breakpoints.set(current.id, new Set())
@@ -78,6 +81,12 @@ export function setupFlows({db, dialog, notify, esc, icon, environment, unpack, 
     get button() {
       return button
     },
+    get changes() {
+      return tried
+    },
+    set changes(value) {
+      tried = value
+    },
     get choices() {
       return choices
     },
@@ -86,6 +95,9 @@ export function setupFlows({db, dialog, notify, esc, icon, environment, unpack, 
     },
     get connect() {
       return connect
+    },
+    get create() {
+      return create
     },
     get current() {
       return current
@@ -159,6 +171,12 @@ export function setupFlows({db, dialog, notify, esc, icon, environment, unpack, 
     get notify() {
       return notify
     },
+    get openDraft() {
+      return openDraft
+    },
+    get openRequest() {
+      return openRequest
+    },
     get option() {
       return option
     },
@@ -201,6 +219,9 @@ export function setupFlows({db, dialog, notify, esc, icon, environment, unpack, 
     get stored() {
       return stored
     },
+    get syncRequests() {
+      return refreshRequests
+    },
     get syncControls() {
       return syncControls
     },
@@ -222,10 +243,11 @@ export function setupFlows({db, dialog, notify, esc, icon, environment, unpack, 
   }
   const {inspector, showResponse, available} = flowInspector(ctx)
   const {share, importFlow, reviewFlow} = flowSharing(ctx)
-  const {refresh, cron, retryDialog, retryBranches, timings, refreshBranchButtons} = flowHistory(ctx)
+  const {refresh, cron, clearHistory, retryDialog, retryBranches, timings, refreshBranchButtons} = flowHistory(ctx)
   const {
     arrange,
     add,
+    pickRequests,
     insertCondition,
     insertParallel,
     nested,
@@ -239,6 +261,7 @@ export function setupFlows({db, dialog, notify, esc, icon, environment, unpack, 
 
   function apply(data, initial = false) {
     if (data.flows) saved = data.flows
+    if (data.reset) events = []
     const ids = new Set(events.map(e => e.id))
     const fresh = data.events.filter(e => !ids.has(e.id))
     for (const e of fresh) {
@@ -250,7 +273,8 @@ export function setupFlows({db, dialog, notify, esc, icon, environment, unpack, 
       e =>
         !e.node || (e.slow && e.state !== 'retrying' && !(e.slowCount > 1)) || (e.state === 'error' && !(e.errors > 1))
     )
-    if (!initial && announcements.length) {
+    // Con la lista completa llegan otra vez registros que ya se anunciaron.
+    if (!initial && !data.reset && announcements.length) {
       const text = announcements.reverse().map(description).join(' · ')
       notify(text)
     }
@@ -394,6 +418,7 @@ export function setupFlows({db, dialog, notify, esc, icon, environment, unpack, 
     testing?.abort()
     if (flow.id !== current?.id) closeFlowLoad()
     samples.clear()
+    tried = []
     const draft = restore && drafts.list().find(d => d.flow?.id === flow.id)
     const original = saved.find(f => f.id === flow.id)
     base = JSON.stringify(original ?? (draft ? null : flow))
@@ -407,6 +432,23 @@ export function setupFlows({db, dialog, notify, esc, icon, environment, unpack, 
     render()
     redrawFlowLoad()
     if (draft) notify(t('Borrador local recuperado. Guardar aplicará los cambios al flujo.'))
+  }
+  // Las solicitudes vinculadas y su entorno se toman de lo que hay guardado en este momento.
+  function refreshRequests() {
+    if (!syncRequests(current, db)) return
+    mark()
+    draw()
+    inspector()
+  }
+  // Abre un flujo que todavía no se ha guardado.
+  function openDraft(flow) {
+    activate()
+    switchTo(flow)
+    if (current?.id !== flow.id) return false
+    base = null
+    updateDraft()
+    viewport.fit()
+    return true
   }
   function mark(key) {
     changes.record(current, selected, key)
@@ -493,7 +535,7 @@ export function setupFlows({db, dialog, notify, esc, icon, environment, unpack, 
       <div id="wfInfo"></div>
       <div class="wfMain">
         <div class="wfPane">
-          <div class="wfTools">${button('wfHttp', 'plus', 'HTTP')}${button('wfBash', 'plus', 'Bash')}${button('wfCondition', 'plus', t('Condición'))}${button('wfParallel', 'plus', t('Paralelo'))}
+          <div class="wfTools">${button('wfRequests', 'folder', t('Solicitudes'))}${button('wfHttp', 'plus', 'HTTP')}${button('wfBash', 'plus', 'Bash')}${button('wfCondition', 'plus', t('Condición'))}${button('wfParallel', 'plus', t('Paralelo'))}
             ${button('wfGuides', 'layers', t('Ejemplos'), '')}${button('wfDebug', 'code', t('Depurar'))}${button('wfLoad', 'sliders', t('Carga'))}
             <span id="wfHint"></span><span class="grow"></span>${button('wfArrange', 'layers', t('Ordenar'), '')}
             <div id="wfView" role="group" aria-label="${t('Vista del canvas')}"></div></div>
@@ -504,6 +546,7 @@ export function setupFlows({db, dialog, notify, esc, icon, environment, unpack, 
       </div>
       <div class="wfHistory"><div><strong>${t('Historial de ejecución')}</strong> <small id="wfCount"></small>
         <span class="grow"></span><span>${t('Selecciona un paso para ver los detalles')}</span>
+        <button id="wfClear" title="${t('Borrar historial')}">${icon('trash', 14)}${t('Borrar')}</button>
         <button id="wfRetryBranches" hidden>${t('↻ Ramas fallidas')}</button><button id="wfRetry" hidden></button></div>
         <div id="wfEvents"></div></div>`
     $('#wfPick').onchange = e => {
@@ -529,9 +572,11 @@ export function setupFlows({db, dialog, notify, esc, icon, environment, unpack, 
     $('#wfShare').onclick = share
     $('#wfSave').onclick = () => save(false)
     $('#wfRetry').onclick = () => retryDialog()
+    $('#wfClear').onclick = clearHistory
     $('#wfRetryBranches').onclick = () => retryBranches()
     $('#wfRun').onclick = () => (status.running.includes(current.id) ? command('stop') : save(true))
     $('#wfLoad').onclick = () => {
+      refreshRequests()
       const flow = structuredClone(current)
       if (!validateSteps(flow, true)) return
       flowLoadDialog({
@@ -554,6 +599,7 @@ export function setupFlows({db, dialog, notify, esc, icon, environment, unpack, 
     }
     $('#wfDebug').onclick = () => {
       if (status.running.includes(current.id)) return notify(t('Espera a que finalice la ejecución en curso.'))
+      refreshRequests()
       debugDialog({dialog, flow: structuredClone(current), points: points(), redraw: draw})
     }
     $('#wfCron').onclick = cron
@@ -567,6 +613,7 @@ export function setupFlows({db, dialog, notify, esc, icon, environment, unpack, 
           command('delete')
         }
       )
+    $('#wfRequests').onclick = () => pickRequests()
     $('#wfHttp').onclick = () => add('http')
     $('#wfBash').onclick = () => add('bash')
     $('#wfCondition').onclick = () => {
@@ -617,12 +664,7 @@ export function setupFlows({db, dialog, notify, esc, icon, environment, unpack, 
           (b.onclick = () => {
             const flow = guideFlow(make, create(false), b.dataset.guide, location.origin)
             $('#modal').close()
-            switchTo(flow)
-            if (current.id === flow.id) {
-              base = null
-              updateDraft()
-              viewport.fit()
-            }
+            openDraft(flow)
           })
       )
     }
@@ -694,6 +736,7 @@ export function setupFlows({db, dialog, notify, esc, icon, environment, unpack, 
     return true
   }
   function save(run) {
+    refreshRequests()
     if (!validateSteps(current, run || current.enabled)) return
     const shell = current.nodes.filter(n => n.type === 'bash')
     if ((run || current.enabled) && shell.length) {
@@ -709,12 +752,15 @@ export function setupFlows({db, dialog, notify, esc, icon, environment, unpack, 
       )
     } else commit(run)
   }
-  async function runFrom(n) {
+  async function runFrom({id}) {
+    refreshRequests()
+    const n = node(id)
     const ids = downstream(current, n.id)
     const payload = {
       id: current.id,
       flow: structuredClone(current),
       start: n.id,
+      changes: tried.length ? tried : undefined,
       samples: [...samples]
         .filter(([id]) => !ids.has(id))
         .map(([id, s]) => ({id, time: s.time, status: s.status, jsonText: s.jsonText}))
@@ -770,12 +816,7 @@ export function setupFlows({db, dialog, notify, esc, icon, environment, unpack, 
         nodes: [fork, a, b, join],
         entry: fork.id
       }
-      activate()
-      switchTo(flow)
-      if (current?.id === flow.id) {
-        base = null
-        updateDraft()
-        viewport.fit()
+      if (openDraft(flow))
         notify(
           t(
             retries === 1
@@ -784,7 +825,6 @@ export function setupFlows({db, dialog, notify, esc, icon, environment, unpack, 
             {n: retries}
           )
         )
-      }
     } catch (e) {
       notify(e.message)
     }
@@ -794,5 +834,16 @@ export function setupFlows({db, dialog, notify, esc, icon, environment, unpack, 
     saved = data.flows
     return choices()
   }
-  return {restartWarning, share, importFlow, reviewFlow, mockFlow, catalog}
+  // Crea un flujo con las solicitudes de una colección o carpeta.
+  async function fromCollection(collection, folder) {
+    try {
+      apply(await api('list'), true)
+      activate()
+      if (!current) load(drafts.list()[0]?.flow ?? saved[0] ?? create(true))
+      pickRequests({collection, folder})
+    } catch (e) {
+      notify(e.message)
+    }
+  }
+  return {fromCollection, restartWarning, share, importFlow, reviewFlow, mockFlow, catalog}
 }

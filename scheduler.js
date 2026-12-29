@@ -51,6 +51,11 @@ export function connectScheduler(port, dir = dataDir) {
         if ((auto && !status.branchAutoRetry) || !Array.isArray(status.branchRetries))
           throw Error(t('Actualiza el agente de cron con cuyman background install para limitar y reintentar ramas.'))
       }
+      // Un agente anterior ignoraría la solicitud vinculada y enviaría solo su URL.
+      if (command.flow?.nodes?.some(n => n?.request) && !(await this.handle({action: 'status'})).savedRequests)
+        throw Error(
+          t('Actualiza el agente de cron con cuyman background install para usar solicitudes de tus colecciones.')
+        )
       return new Promise((resolve, reject) => {
         const req = http.request(
           {socketPath: socketPath(dir), method: 'POST', path: '/' + port, agent: false},
@@ -70,6 +75,8 @@ export function connectScheduler(port, dir = dataDir) {
               ) {
                 throw Error(t('Actualiza el agente de cron con cuyman background install para ejecutar estos nodos.'))
               }
+              if (command.action === 'clearHistory' && ['Acción inválida.', t('Acción inválida.')].includes(data.error))
+                throw Error(t('Actualiza el agente de cron con cuyman background install para borrar el historial.'))
               if (data.error) throw new Error(data.error)
               freeCanvas = data.freeCanvas === true
               data.flows?.forEach(restoreCanvas)
@@ -111,7 +118,8 @@ export function startAgent(dir = dataDir) {
           ...schedulers.get(port).handle(command),
           background: true,
           freeCanvas: true,
-          branchAutoRetry: true
+          branchAutoRetry: true,
+          savedRequests: true
         })
       )
     } catch (error) {

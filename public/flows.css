@@ -1697,3 +1697,75 @@ dialog:has(#retryEditor) {
   line-height: 14px;
   font-size: 10px;
 }
+
+/* Solicitudes de colección en el flujo */
+.wfLinked {
+  display: grid;
+  gap: 5px;
+  margin: 10px 0;
+  padding: 11px 13px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--side);
+  font-size: 12px;
+}
+.wfLinked code {
+  font: 12px/1.5 var(--mono);
+  overflow-wrap: anywhere;
+}
+.wfLinked :is(small, span) {
+  color: var(--mid);
+}
+.wfLinked small {
+  justify-self: start;
+}
+.wfLinked .menu {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-top: 4px;
+}
+.wfLinked .menu button {
+  padding: 6px 9px;
+  font-size: 12px;
+}
+#reqFilter {
+  padding: 9px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+#reqList {
+  max-height: 42dvh;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+#reqList fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0 0 8px;
+  border: 0;
+}
+#reqList legend {
+  width: 100%;
+  padding: 0;
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--side);
+}
+#reqList .toolCheck {
+  padding: 6px 12px;
+  font-weight: 400;
+}
+#reqList fieldset > .toolCheck {
+  flex-wrap: wrap;
+  padding-left: 30px;
+}
+#reqList .grow {
+  flex: 1 1 130px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+#reqList .toolCheck:has(:disabled) {
+  opacity: 0.6;
+}
