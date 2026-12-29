@@ -26,6 +26,104 @@ export const en = {
   'Descartar borrador': 'Discard draft',
   'Deshacer (⌘Z)': 'Undo (⌘Z)',
   Deshacer: 'Undo',
+  Comando: 'Command',
+  'Sin respuesta': 'No response',
+  'No se llegó a enviar': 'Not sent',
+  Doctor: 'Doctor',
+  'Debía guardarla el script previo de esta solicitud. Revisa su consola.':
+    "This request's pre-request script should have saved it. Check its console.",
+  'La guarda el script previo de esta solicitud, que está desactivado. Actívalo en el panel del paso.':
+    "This request's pre-request script saves it, but it's turned off. Turn it on in the step panel.",
+  'Debía guardarla el script de «{name}». Comprueba que ese paso terminó bien.':
+    'The “{name}” script should have saved it. Check that the step finished successfully.',
+  'La guarda el script de «{name}», que está desactivado. Actívalo en ese paso.':
+    "The “{name}” script saves it, but it's turned off. Turn it on in that step.",
+  'La guarda el script de «{name}», que no va antes de este paso. Conéctalo antes.':
+    "The “{name}” script saves it, but that step doesn't run before this one. Connect it first.",
+  'Está desactivada en el entorno «{name}». Actívala.': "It's turned off in the “{name}” environment. Turn it on.",
+  'La guarda el script de «{name}» ({collection}). Añade esa solicitud antes de este paso.':
+    'The “{name}” script ({collection}) saves it. Add that request before this step.',
+  'Tiene valor en el entorno «{name}». Elígelo en Entorno del flujo o copia la variable.':
+    'It has a value in the “{name}” environment. Pick it in Flow environment or copy the variable.',
+  'Escribe su valor en el entorno «{name}» o vincúlala a un campo de un paso anterior.':
+    'Enter its value in the “{name}” environment or link it to a field from a previous step.',
+  'Elige un entorno que la tenga o vincúlala a un campo de un paso anterior.':
+    'Pick an environment that has it or link it to a field from a previous step.',
+  'La variable «{key}» está vacía.': 'The variable “{key}” is empty.',
+  'Falta la variable «{key}» en el entorno «{name}».': 'The variable “{key}” is missing from the “{name}” environment.',
+  'Falta la variable «{key}».': 'The variable “{key}” is missing.',
+  'Sus scripts están desactivados.': 'Its scripts are turned off.',
+  'Si preparan variables, firmas o tokens, marca «Ejecutar sus scripts y pruebas» en el panel del paso.':
+    'If they prepare variables, signatures or tokens, check “Run its scripts and tests” in the step panel.',
+  'No se encontró el servidor. Revisa el dominio de la URL, la VPN o el proxy.':
+    "Server not found. Check the URL's domain, the VPN or the proxy.",
+  'Nadie responde en esa dirección. Revisa el puerto y que el servicio esté encendido.':
+    'Nothing answers at that address. Check the port and that the service is running.',
+  'El servidor cortó la conexión. Revisa si pide VPN, proxy o un certificado de cliente.':
+    'The server closed the connection. Check whether it needs a VPN, a proxy or a client certificate.',
+  'Revisa la VPN o el proxy, o aumenta el tiempo máximo por paso en Programar.':
+    'Check the VPN or the proxy, or raise the maximum time per step in Schedule.',
+  'Pide menos datos, por ejemplo con paginación.': 'Request less data, for example with pagination.',
+  'El servidor rechazó la credencial (401).': 'The server rejected the credential (401).',
+  'El token puede haber caducado o ser de otro entorno. Ejecuta antes el paso que lo obtiene.':
+    'The token may have expired or belong to another environment. Run the step that gets it first.',
+  'Se envió sin autorización (401).': 'Sent without authorization (401).',
+  'Configura la pestaña Autorización de la solicitud o de su colección.':
+    'Set up the Authorization tab of the request or its collection.',
+  'La credencial no tiene permiso (403).': "The credential doesn't have permission (403).",
+  'Revisa los permisos, el usuario y el entorno elegido.':
+    'Check the permissions, the user and the selected environment.',
+  'La dirección no existe (404).': "The address doesn't exist (404).",
+  'Revisa la ruta y las variables que forman la URL.': 'Check the path and the variables that make up the URL.',
+  'El servicio no admite este método (405).': "The service doesn't support this method (405).",
+  'Comprueba si espera GET, POST u otro.': 'Check whether it expects GET, POST or another one.',
+  'El proxy pide credenciales (407).': 'The proxy requires credentials (407).',
+  'Añádelas en Red, en la barra inferior.': 'Add them in Network, in the bottom bar.',
+  'El servicio no admite este tipo de contenido (415).': "The service doesn't support this content type (415).",
+  'Revisa el formato del cuerpo y la cabecera Content-Type.': 'Check the body format and the Content-Type header.',
+  'Demasiadas peticiones (429).': 'Too many requests (429).',
+  'Reduce las ejecuciones simultáneas o espera antes de repetir.':
+    'Lower the number of concurrent runs or wait before retrying.',
+  'El servidor falló al procesar la llamada ({status}).': 'The server failed to process the call ({status}).',
+  'Suele ser un problema del servicio. Mira el detalle de la respuesta.':
+    'This is usually a problem in the service. Check the response details.',
+  'El servicio rechazó los datos ({status}).': 'The service rejected the data ({status}).',
+  'Compara el cuerpo y los parámetros con lo que espera. La respuesta suele indicar el campo.':
+    'Compare the body and params with what it expects. The response usually names the field.',
+  'Respondió con una redirección que no se siguió ({status}).':
+    "It answered with a redirect that wasn't followed ({status}).",
+  'Actívalas en los ajustes de la solicitud o usa la dirección final.':
+    'Turn them on in the request settings or use the final address.',
+  'El comando terminó con el código {status}.': 'The command exited with code {status}.',
+  'Lee la salida de error.': 'Read the error output.',
+  'Añade su autoridad de certificación en Red, en la barra inferior.':
+    'Add its certificate authority in Network, in the bottom bar.',
+  'Falló la prueba «{name}».': 'The test “{name}” failed.',
+  'El cuerpo es JSON, pero no se indica en la cabecera Content-Type.':
+    "The body is JSON, but the Content-Type header doesn't say so.",
+  'Añade Content-Type: application/json si el servicio no lo entiende.':
+    "Add Content-Type: application/json if the service doesn't understand it.",
+  'Respondió una página web, no datos.': 'It answered with a web page, not data.',
+  'Puede ser la pantalla de acceso o la de un proxy. Revisa la URL si esperabas JSON.':
+    'It may be a sign-in or proxy page. Check the URL if you expected JSON.',
+  'Tardó {ms} ms y el umbral es de {threshold} ms.': 'It took {ms} ms and the threshold is {threshold} ms.',
+  'Falta asignar «{key}».': "“{key}” isn't set.",
+  'Dale un valor fijo o vincúlala a un campo de un paso anterior en el panel del paso.':
+    'Give it a fixed value or link it to a field from a previous step in the step panel.',
+  'No se detectó ningún problema de configuración.': 'No configuration problems found.',
+  'Datos de la ejecución': 'Run data',
+  'Todo listo para ejecutar. Las variables tienen valor o las guarda un paso anterior.':
+    'Ready to run. The variables have a value or a previous step saves them.',
+  'Revisa la configuración sin enviar nada. Después de ejecutar, abre un paso en el historial para ver el diagnóstico de su llamada.':
+    'Checks the configuration without sending anything. After a run, open a step in the history to see the diagnosis of its call.',
+  '{n} paso más tiene sus scripts desactivados.': '{n} more step has its scripts turned off.',
+  '{n} pasos más tienen sus scripts desactivados.': '{n} more steps have their scripts turned off.',
+  'Activar en todos los pasos': 'Turn on in every step',
+  'Quitar paso (Suprimir)': 'Remove step (Delete)',
+  'El flujo necesita al menos un paso.': 'The flow needs at least one step.',
+  'La unión se quita junto con su paralelo.': 'The join is removed together with its parallel.',
+  'Conexión quitada. Puedes deshacer el cambio.': 'Connection removed. You can undo the change.',
+  'Se quitó «{name}». Puedes deshacer el cambio.': 'Removed “{name}”. You can undo the change.',
   'Rehacer (⇧⌘Z)': 'Redo (⇧⌘Z)',
   Rehacer: 'Redo',
   'Compartir flujo': 'Share flow',
@@ -42,7 +140,16 @@ export const en = {
   'Vista del canvas': 'Canvas view',
   'Prueba de carga en el canvas': 'Load test on the canvas',
   'Historial de ejecución': 'Run history',
-  'Selecciona un paso para ver los detalles': 'Select a step to see its details',
+  'Selecciona una fila para ver las respuestas': 'Select a row to see the responses',
+  'Se muestra el principio. Descarga el JSON para ver el resto.':
+    'Showing the beginning. Download the JSON to see the rest.',
+  'El detalle de este paso ya no está guardado.': 'The details of this step are no longer stored.',
+  'Este paso no guarda cuerpos. Activa «Guardar cuerpos en el historial» en su panel.':
+    "This step doesn't store bodies. Turn on “Save bodies in history” in its panel.",
+  'Sin contenido.': 'No content.',
+  'Registro completo en JSON': 'Full JSON record',
+  'Respuestas de los pasos': 'Step responses',
+  Salida: 'Output',
   '↻ Ramas fallidas': '↻ Failed branches',
   'Se descartarán los cambios locales de este flujo.': "This flow's local changes will be discarded.",
   'Espera a que finalice la ejecución en curso.': 'Wait for the current run to finish.',

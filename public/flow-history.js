@@ -3,6 +3,9 @@ import {$, progress, time, modeLabel, originLabel, states} from './flow-labels.j
 import {routes} from './flow-vars.js'
 import {branchSteps} from './flow-guides.js'
 import {retryEditor} from './retry-editor.js'
+import {bindCall, callView, doctorView} from './flow-call.js'
+import {diagnose} from './flow-doctor.js'
+import {sourceOf} from './flow-requests.js'
 import {html, joinHtml} from './html.js'
 import {t} from './i18n.js'
 
@@ -263,14 +266,6 @@ export function flowHistory(ctx) {
                 [t('Umbral'), e.threshold ? e.threshold + ' ms' : null],
                 [t('Estado'), e.status],
                 [t('Elemento'), progress(e)],
-                [
-                  t('Pruebas'),
-                  details?.tests?.length
-                    ? of(details.tests.filter(row => row.ok).length, details.tests.filter(row => !row.skipped).length)
-                    : null
-                ],
-                [t('Consola'), details?.logs?.join('\n')],
-                [t('Servicio'), details?.request && details.request.method + ' ' + details.request.url],
                 [t('Ramas ejecutadas'), details?.executed?.join(', ')],
                 [t('Ejecución'), e.concurrency ? modeLabel(e.concurrency) : null],
                 [t('Terminadas'), e.completed],
@@ -285,16 +280,35 @@ export function flowHistory(ctx) {
                   steps?.map(s => s.event.step + (progress(s.event) ? ' ' + progress(s.event) : '')).join(' → ')
                 ]
               ]
+              const doctor = row =>
+                diagnose(row.event, row.details, {flow: ctx.current, node: node(row.event.node), db: ctx.db})
+              const source = node(e.node)?.request && sourceOf(node(e.node), ctx.db)
               dialog(
                 e.step || e.name,
-                html`<p>${description(e)}</p>
-            <button type="button" class="outline" id="wfClearRun">${icon('trash')}${t('Borrar esta ejecución')}</button>
+                html`<div class="wideTool"></div><p>${description(e)}</p>
             ${group ? html`<button type="button" class="outline" id="wfRetryGroup">${t('Reejecutar fallidos de este servicio ({n})', {n: group.count})}</button>` : ''}
             ${['http', 'join'].includes(node(e.node)?.type) && typeof details?.response?.body === 'object' && details.response.body !== null ? html`<button type="button" class="outline" id="wfHistoryJson">${icon('braces')}${t('Ver JSON y vincular campos')}</button>` : ''}
-            <div class="wfDetails">${fields
+            ${
+              e.state === 'start'
+                ? ''
+                : e.node
+                  ? html`${details ? doctorView([{issues: doctor({event: e, details})}], t('No se detectó ningún problema de configuración.')) : ''}${callView(e, details, node(e.node))}`
+                  : steps?.length
+                    ? html`${doctorView(
+                        steps.map(row => ({name: row.event.step, issues: doctor(row)})),
+                        t('No se detectó ningún problema de configuración.')
+                      )}<section class="wfExchange"><h3>${t('Respuestas de los pasos')}</h3>${steps.map(
+                        row =>
+                          html`<details class="wfStepAnswer"><summary><b>${row.event.step}${progress(row.event) ? ' ' + progress(row.event) : ''}</b> <span>${row.event.status ?? '—'}</span> <strong class="${row.event.state}">${states[row.event.state]}</strong></summary>${callView(row.event, row.details, node(row.event.node))}</details>`
+                      )}</section>`
+                    : ''
+            }
+            <details><summary>${t('Datos de la ejecución')}</summary><div class="wfDetails">${fields
               .filter(([, v]) => v != null && v !== '')
-              .map(([k, v]) => html`<span>${k}</span><b>${v}</b>`)}</div>
-            <textarea readonly id="preview" aria-label="${t('Detalle de ejecución')}">${info}</textarea>`,
+              .map(([k, v]) => html`<span>${k}</span><b>${v}</b>`)}</div></details>
+            <details><summary>${t('Registro completo en JSON')}</summary><textarea readonly id="preview" aria-label="${t('Detalle de ejecución')}">${info}</textarea></details>
+            ${source ? html`<button type="button" class="outline" id="wfCallOpen">${icon('edit')}${t('Abrir solicitud')}</button>` : ''}
+            <button type="button" class="outline" id="wfClearRun">${icon('trash')}${t('Borrar esta ejecución')}</button>`,
                 t('Descargar JSON'),
                 () => {
                   const a = document.createElement('a')
@@ -304,6 +318,12 @@ export function flowHistory(ctx) {
                   setTimeout(() => URL.revokeObjectURL(a.href), 1000)
                 }
               )
+              bindCall($('#dialogForm'))
+              if ($('#wfCallOpen'))
+                $('#wfCallOpen').onclick = () => {
+                  $('#modal').close()
+                  ctx.openRequest(source.r, source.c.id)
+                }
               if ($('#wfHistoryJson'))
                 $('#wfHistoryJson').onclick = () => ctx.showResponse(node(e.node), undefined, undefined, e)
               $('#wfClearRun').onclick = () => {

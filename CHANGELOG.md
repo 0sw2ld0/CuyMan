@@ -2,6 +2,20 @@
 
 Cambios de cada versión de CuyMan, de la más reciente a la más antigua. Las versiones anteriores a la 0.27.0 se describen en [GitHub Releases](https://github.com/0sw2ld0/CuyMan/releases).
 
+## Sin publicar
+
+### Cambios
+
+- En el canvas de flujos, **Suprimir** o **Retroceso** quita el paso seleccionado. Con una salida elegida, quita su conexión. Los dos cambios se pueden deshacer.
+- **Doctor** revisa el flujo antes de ejecutarlo. Avisa de las variables que faltan o están vacías en el entorno y de qué solicitud las guarda con sus scripts.
+- Cada llamada del historial se ve como una solicitud normal, con su respuesta, sus pruebas y la consola, y con un diagnóstico de lo que falló. La fila del flujo reúne las respuestas de todos sus pasos.
+- En la pestaña **Scripts** de una colección importada, **Activar en toda la colección** evita revisar el permiso solicitud por solicitud. Vale también para la ejecución de la colección y los flujos nuevos.
+- En un flujo, **Activar en todos los pasos** activa los scripts de las demás solicitudes.
+
+### Al actualizar
+
+- Si usas flujos en segundo plano, ejecuta `cuyman background install` para que sus llamadas tengan el diagnóstico completo.
+
 ## 0.37.0 · 2026-12-29
 
 ### Cambios

@@ -102,6 +102,8 @@ export function flowCanvas(ctx) {
       el.onpointerdown = e => {
         if (e.target.closest('button') || e.button !== 0 || !e.isPrimary) return
         e.preventDefault()
+        // Sin esto el teclado seguiría en el campo que se editaba antes.
+        document.activeElement?.blur()
         if (ctx.link) {
           ctx.connect(node(ctx.link.id), ctx.link.route, n.id)
           return

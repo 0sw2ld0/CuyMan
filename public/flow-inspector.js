@@ -16,6 +16,7 @@ import {
 } from './flow-vars.js'
 import {linkStep, outdated, requestParts, scriptList, sourceOf, syncRequests, variableOrigin} from './flow-requests.js'
 import {withAuth} from './auth.js'
+import {needsReview} from './runner.js'
 import {methods} from './model.js'
 import {createsCycle} from './flow-view.js'
 import {html, joinHtml} from './html.js'
@@ -298,6 +299,8 @@ export function flowInspector(ctx) {
   }
 
   // Panel de una solicitud de colección: qué se envía, sus scripts y el entorno del flujo.
+  // Solicitudes del flujo que se envían sin ejecutar sus scripts.
+  const silent = () => ctx.current.nodes.filter(n => n.request?.item.events.length && !n.request.scripts)
   function linkedPanel(n, {field, check}) {
     const {item, collection, scripts} = n.request
     const source = sourceOf(n, db)
@@ -311,6 +314,7 @@ export function flowInspector(ctx) {
         item.events.length
           ? html`<label class="wfCheck"><input type="checkbox" id="wfScripts" ${scripts ? 'checked' : ''}>${t('Ejecutar sus scripts y pruebas')}</label>
         ${scripts ? '' : html`<p>${t('Revisa los scripts antes de activarlos. Pueden leer y cambiar variables y enviar peticiones a otros destinos.')}</p>`}
+        ${scripts && silent().length ? html`<p>${t(silent().length === 1 ? '{n} paso más tiene sus scripts desactivados.' : '{n} pasos más tienen sus scripts desactivados.', {n: silent().length})}</p>${button('wfScriptsAll', 'check', t('Activar en todos los pasos'))}` : ''}
         <details><summary>${t('Ver scripts')}</summary>${scriptList(n.request)}</details>`
           : ''
       }
@@ -340,6 +344,15 @@ export function flowInspector(ctx) {
       $('#wfScripts').onchange = e => {
         n.request.scripts = e.target.checked
         samples.delete(n.id)
+        mark()
+        inspector()
+      }
+    if ($('#wfScriptsAll'))
+      $('#wfScriptsAll').onclick = () => {
+        for (const step of silent()) {
+          step.request.scripts = true
+          samples.delete(step.id)
+        }
         mark()
         inspector()
       }
@@ -665,24 +678,10 @@ export function flowInspector(ctx) {
         ctx.draw()
         inspector()
       }
-    $('#wfRemove').disabled =
-      ctx.current.nodes.length < 2 || (n.type === 'join' && ctx.current.nodes.some(t => t.join === n.id))
-    $('#wfRemove').title = t('Quitar paso')
-    $('#wfRemove').onclick = () => {
-      samples.delete(n.id)
-      const removed = new Set([n.id])
-      if (n.type === 'parallel') removed.add(n.join)
-      ctx.current.nodes = ctx.current.nodes.filter(t => !removed.has(t.id))
-      for (const t of ctx.current.nodes)
-        for (const [k, id] of Object.entries(routes(t)))
-          if (removed.has(id)) setRoute(t, k, condition ? n[k] || '' : '')
-      if (ctx.current.entry === n.id) ctx.current.entry = ctx.current.nodes[0].id
-      ctx.selected = ctx.current.entry
-      ctx.link = null
-      mark()
-      ctx.draw()
-      inspector()
-    }
+    $('#wfRemove').disabled = !!ctx.keepReason(n)
+    $('#wfRemove').title = ctx.keepReason(n) || t('Quitar paso (Suprimir)')
+    $('#wfRemove').setAttribute('aria-label', t('Quitar paso'))
+    $('#wfRemove').onclick = () => ctx.removeStep(n)
     if ($('#wfCopy'))
       $('#wfCopy').onchange = e => {
         const service = services[e.target.value]
@@ -691,13 +690,13 @@ export function flowInspector(ctx) {
         $('#wfCopyError').hidden = true
         try {
           if (refreshing) return copyRequest(n, r, c)
-          linkStep(n, r, c, db, !c.imported)
+          linkStep(n, r, c, db, !needsReview(c))
           samples.delete(n.id)
           syncRequests(ctx.current, db)
           mark()
           ctx.draw()
           inspector()
-          if (c.imported && n.request.item.events.length)
+          if (needsReview(c) && n.request.item.events.length)
             notify(t('Colección importada: revisa los scripts y actívalos en este panel.'))
         } catch (e) {
           // El motivo se queda a la vista: un aviso breve parece que no ha pasado nada.

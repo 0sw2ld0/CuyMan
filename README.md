@@ -408,7 +408,7 @@ El contenido de cada archivo solo se utiliza en la pestaña activa. Se guarda el
 
 ## Scripts
 
-Abre **Scripts** para editar JavaScript de la solicitud en dos fases. Los scripts importados requieren activación por pestaña. Revisa ambas fases, incluidos los scripts heredados, antes de activarlos. También puedes omitirlos. Los eventos se ejecutan en orden de colección, carpetas y solicitud en cada fase, como en el [orden de ejecución de Postman](https://learning.postman.com/docs/tests-and-scripts/write-scripts/intro-to-scripts/).
+Abre **Scripts** para editar JavaScript de la solicitud en dos fases. Los scripts importados requieren activación por pestaña. Si confías en la colección, pulsa **Activar en toda la colección** y no se volverá a pedir en sus solicitudes ni al ejecutarla o crear flujos con ella. **Volver a pedir revisión** lo deshace. Revisa ambas fases, incluidos los scripts heredados, antes de activarlos. También puedes omitirlos. Los eventos se ejecutan en orden de colección, carpetas y solicitud en cada fase, como en el [orden de ejecución de Postman](https://learning.postman.com/docs/tests-and-scripts/write-scripts/intro-to-scripts/).
 
 Ejemplo para **Antes de enviar**.
 
@@ -657,6 +657,8 @@ Pulsa **Ampliar** para ocupar la ventana y **Restaurar** o **Esc** para volver. 
 | Recuperar el 100 % | Pulsa el porcentaje o la tecla **0** |
 | Ver todo el flujo | Pulsa el icono de encuadre o la tecla **1** |
 | Desplazar la vista | Arrastra el fondo o desliza dos dedos sobre el trackpad |
+| Quitar el paso seleccionado | **Suprimir** o **Retroceso** |
+| Quitar una conexión | Pulsa su punto de salida y después **Suprimir** |
 
 El encuadre y el zoom conservan las posiciones de los servicios. **Ordenar** sí reorganiza los pasos del flujo.
 
@@ -680,7 +682,7 @@ Una solicitud de Postman puede ser un paso del flujo sin copiar sus campos. El p
 
 1. En **Flujos** pulsa **Solicitudes**, o abre las opciones de una colección o carpeta y pulsa **Crear flujo**.
 2. Marca las solicitudes en el orden en que aparecen en la colección. En **Dónde** elige añadirlas después del paso seleccionado o en un flujo nuevo. Cada una queda conectada por **Éxito** con la siguiente. Si el paso seleccionado es un paralelo, cada solicitud será una rama.
-3. Decide si quieres **Ejecutar sus scripts y pruebas**. En una colección importada la opción empieza desactivada: revisa antes el código en **Ver scripts**.
+3. Decide si quieres **Ejecutar sus scripts y pruebas**. En una colección importada la opción empieza desactivada: revisa antes el código en **Ver scripts**. Empieza activada si antes pulsaste **Activar en toda la colección** en la pestaña **Scripts**. En los pasos que ya existen, activa uno y pulsa **Activar en todos los pasos**.
 4. Elige el **Entorno del flujo** en el panel y pulsa **Ejecutar**.
 
 - **Variables.** Salen del entorno del flujo, la colección y las globales. Lo que un script guarda con `pm.environment.set` lo usan los pasos siguientes, por ejemplo un token. El cambio dura esa ejecución y no modifica tu entorno. También se comparten las cookies.
@@ -856,11 +858,20 @@ La Mac debe estar despierta y tu sesión iniciada. Los servicios que invoques ta
 
 Los avisos aparecen en CuyMan al iniciar, finalizar, fallar o superar el umbral. Para los avisos del sistema, permite las notificaciones de Editor de Scripts en macOS. CuyMan usa `osascript` y envía solo los nombres y el estado o el tiempo, según el evento.
 
+### Doctor del flujo
+
+Pulsa **Doctor** en el canvas para revisar la configuración sin enviar nada. Por cada variable que falta o está vacía indica en qué entorno la busca y cómo resolverlo:
+
+- Si la guarda un script de otra solicitud, dice cuál es y si está desactivado, si va después o si aún no está en el flujo.
+- Si está desactivada en el entorno, o si solo tiene valor en otro.
+
+Tras ejecutar, abre una fila del historial para ver el diagnóstico de lo que se envió: autorización ausente o rechazada, URL que no existe, pruebas fallidas, scripts desactivados, fallos de red o certificados y respuestas lentas. El doctor reconoce los nombres escritos en el script, como `pm.environment.set('token', …)`. No puede reconocer un nombre que el script construye al ejecutarse.
+
 ### Historial y datos de cada paso
 
 **Borrar** elimina las ejecuciones del flujo abierto o las de todos los flujos, con sus cuerpos y respuestas. Los fallidos pendientes de reejecutar se conservan salvo que marques la opción. Para quitar una sola, abre una de sus filas y pulsa **Borrar esta ejecución**. No se puede deshacer.
 
-Selecciona una fila del **Historial de ejecución** para consultar el origen manual o cron, zona horaria, inicio, fin, duración, umbral, rama tomada y resultado. Las filas del flujo agrupan los pasos de la ejecución. Las filas HTTP incluyen URL, método, cabeceras, cuerpos, estado y bytes. Para Bash se muestran directorio, comando, salida estándar, errores y código de salida. Puedes descargar el registro como JSON.
+Selecciona una fila del **Historial de ejecución** para ver la llamada como una solicitud normal: dirección, estado, tiempo y tamaño, con pestañas para el cuerpo, los parámetros, las cabeceras, las pruebas y la consola. **Abrir solicitud** la abre en el editor si viene de una colección. En la fila del flujo, **Respuestas de los pasos** las reúne todas. El detalle incluye también el origen manual o cron, zona horaria, inicio, fin, duración, umbral, rama tomada y resultado. Las filas del flujo agrupan los pasos de la ejecución. Las filas HTTP incluyen URL, método, cabeceras, cuerpos, estado y bytes. Para Bash se muestran directorio, comando, salida estándar, errores y código de salida. Puedes descargar el registro como JSON.
 
 Los flujos y las últimas 200 entradas se almacenan por puerto en `~/.cuyman/flows-<puerto>.json` con permisos de lectura y escritura para tu usuario. Los detalles conservan hasta 24 MiB en total. La salida Bash se limita a 8192 caracteres por canal. En el historial se enmascaran claves sensibles habituales, pero puede haber otros secretos. Puedes desactivar **Guardar cuerpos en el historial**. Los datos necesarios para ejecutar los pasos se guardan en texto plano.
 
@@ -1091,6 +1102,7 @@ La interfaz escribe todo el HTML con la plantilla `` html`…` `` de [public/htm
 | `public/flows.js` | Vista de flujos: estado, borradores, guardar y ejecutar |
 | `public/flow-canvas.js`, `public/flow-steps.js` | Dibujo del canvas y edición de pasos y ramas |
 | `public/flow-inspector.js` | Panel del paso, variables y prueba del servicio |
+| `public/flow-doctor.js`, `public/flow-call.js` | Doctor del flujo y vista de cada llamada del historial |
 | `flow-request.js`, `public/flow-requests.js` | Solicitudes de colección como pasos de un flujo |
 | `public/flow-history.js`, `public/flow-sharing.js` | Historial, reintentos, cron, compartir e importar flujos |
 | `public/flow-labels.js` | Textos y etiquetas del canvas |

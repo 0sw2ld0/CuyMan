@@ -323,6 +323,11 @@ export async function executeFlow(
     return measure ? measure(n, iteration, invoke) : invoke()
   }
 
+  const reportDetails = (n, {tests, logs, setup}) => ({
+    tests,
+    setup,
+    logs: n.recordBody === false ? undefined : logs.slice(0, 100).map(line => bodyLog(preview(line)))
+  })
   // Solicitud de una colección. Comparte variables y cookies con los demás pasos de la ejecución.
   async function savedStep(n, vars, step, bearer, onRequest) {
     const record = n.recordBody !== false
@@ -339,7 +344,7 @@ export async function executeFlow(
     const options = {timeout: flow.timeout, signal: step, bearer, limit: responseLimit, onSend}
     const report = await requestStep(n, vars, state, options)
     const {tests} = report
-    const details = {tests, logs: record ? report.logs.slice(0, 100).map(line => bodyLog(preview(line))) : undefined}
+    const details = reportDetails(n, report)
     if (report.skipped)
       return {ok: report.ok, status: '', output: '', details: {...details, reason: t('Un script omitió el envío.')}}
     const clean = s => (bearer ? s.replaceAll(bearer, '***') : s)
@@ -405,7 +410,12 @@ export async function executeFlow(
         ok: false,
         status: -1,
         output: preview(e.message),
-        details: {error: preview(e.message), response: n.type === 'http' ? {error: preview(e.message)} : undefined}
+        details: {
+          ...(e.report ? reportDetails(n, e.report) : {}),
+          code: e.code,
+          error: preview(e.message),
+          response: n.type === 'http' ? {error: preview(e.message)} : undefined
+        }
       }
       if (measure)
         result.issue = !row.vars
