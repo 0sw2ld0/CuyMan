@@ -4,6 +4,7 @@ import {homedir} from 'node:os'
 import {join} from 'node:path'
 import {executeFlow, restoreCanvas, validateFlow} from './workflows.js'
 import {shareFlow} from './flow-share.js'
+import {assign} from './public/runner.js'
 import {dependencies, requirements, routes} from './public/flow-vars.js'
 import {importEnv} from './public/model.js'
 import {t} from './public/i18n.js'
@@ -74,7 +75,10 @@ export async function getFlow(ref, port, loadFile) {
   return {...matches[0], enabled: false, mac: false}
 }
 
-export function prepareFlow(source, {env, variables = {}, timeout} = {}) {
+export const hasScripts = flow => flow.nodes.some(n => n.request?.item.events.length)
+
+// `scripts` activa o desactiva los de todas las solicitudes de colección. Sin indicarlo se conserva cada paso.
+export function prepareFlow(source, {env, variables = {}, timeout, scripts} = {}) {
   const flow = structuredClone(source)
   flow.enabled = false
   flow.mac = false
@@ -83,7 +87,17 @@ export function prepareFlow(source, {env, variables = {}, timeout} = {}) {
   const vars = new Map()
   if (env) for (const row of importEnv(env).vars) if (row.enabled) vars.set(row.key, row.value)
   for (const [k, v] of Object.entries(variables)) vars.set(k, v)
+  // Las solicitudes de colección leen las variables del entorno, para que un script pueda cambiarlas.
+  if (flow.nodes.some(n => n.request)) {
+    const scope = (flow.scope ??= {})
+    scope.environment = {...scope.environment, vars: scope.environment?.vars ?? []}
+    for (const [key, value] of vars) assign(scope.environment.vars, key, String(value))
+  }
   for (const n of flow.nodes) {
+    if (n.request) {
+      n.request.scripts = scripts ?? n.request.scripts
+      continue
+    }
     for (const {key, automatic} of requirements(n)) {
       if (automatic || !vars.has(key) || n.bindings?.[key]?.from) continue
       n.bindings = {...n.bindings, [key]: {value: vars.get(key)}}
@@ -99,12 +113,15 @@ export function describeFlow(flow) {
     entry: flow.entry,
     timeout: flow.timeout,
     hasBash: flow.nodes.some(n => n.type === 'bash'),
+    hasScripts: hasScripts(flow),
     missing: [...new Set([...plan.values()].flatMap(p => p.missing.map(m => m.key)))],
     steps: flow.nodes.map(n => ({
       id: n.id,
       name: n.name,
       type: n.type,
       method: n.method,
+      collection: n.request?.collection,
+      scripts: n.request ? n.request.item.events.length : undefined,
       mode: n.mode,
       rule: n.rule,
       join: n.join,
@@ -137,6 +154,7 @@ function reason(state, info, node) {
     return info.details?.error?.startsWith(t('No se pudo leer'))
       ? info.details.error
       : t('Error de conexión o de ejecución')
+  if (info.details?.tests?.some(row => row.ok === false)) return info.details.error
   return node.type === 'bash' ? t('Código de salida {code}', {code: info.status}) : 'HTTP ' + info.status
 }
 

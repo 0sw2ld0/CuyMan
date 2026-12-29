@@ -181,6 +181,10 @@ export function appActions(ctx) {
     close: closeTab,
     tab: id => openTab(tabs.find(t => t.id === id).r),
     runGroup: id => ctx.runCollection(collection(id)),
+    flowGroup: id => {
+      ctx.modal.close()
+      ctx.flows.fromCollection(collection(id))
+    },
     newFolder: id => ctx.newFolder(collection(id)),
     itemMenu: ctx.itemMenu,
     folderMenu: ctx.folderMenu,

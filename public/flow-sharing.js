@@ -2,15 +2,19 @@
 import {$} from './flow-labels.js'
 import {html} from './html.js'
 import {readableNode} from './flow-format.js'
+import {scriptList, syncRequests} from './flow-requests.js'
 import {t} from './i18n.js'
 
 export function flowSharing(ctx) {
   const {activate, api, apply, choices, dialog, download, icon, load, notify, syncControls} = ctx
-  function summary(flow, missing) {
+  function summary(flow, missing, external = []) {
     const bash = flow.nodes.filter(n => n.type === 'bash')
+    const scripts = flow.nodes.filter(n => n.request?.item.events.length)
     return html`<div class="flowSummary"><strong>${flow.name}</strong>
       <p>${flow.nodes.filter(n => n.type === 'http').length} HTTP · ${bash.length} Bash · ${t(flow.nodes.length === 1 ? '{n} paso' : '{n} pasos', {n: flow.nodes.length})} · ${t('Ejecución manual')}</p></div>
       ${missing.length ? html`<p>${t('Variables por completar')} · ${missing.join(', ')}</p>` : ''}
+      ${external.length ? html`<p>${t('Variables que usan sus solicitudes')} · ${external.join(', ')}</p>` : ''}
+      ${scripts.length ? html`<details class="sharedCommands"><summary>${t('Scripts de sus solicitudes')} · ${scripts.length}</summary>${scripts.map(n => html`<strong>${n.name}</strong>${scriptList(n.request)}`)}</details>` : ''}
       ${
         bash.length
           ? html`<details class="sharedCommands" open><summary>${t('Revisa los comandos Bash antes de ejecutar')}</summary>
@@ -21,13 +25,15 @@ export function flowSharing(ctx) {
 
   async function share() {
     try {
-      const {document: pkg, missing} = await api('exportFlow', {flow: ctx.current})
+      ctx.syncRequests()
+      const {document: pkg, missing, external} = await api('exportFlow', {flow: ctx.current})
       const {flow} = pkg
       const {schedule, ...manual} = pkg
       let text
       dialog(
         t('Compartir flujo'),
-        html`${summary(flow, missing)}${html`
+        html`${summary(flow, missing, external)}${html`
+        ${flow.nodes.some(n => n.request) ? html`<p>${t('Las solicitudes de tus colecciones viajan con sus scripts y sin los valores de tu entorno.')}</p>` : ''}
         <p>${t('Se omiten respuestas, historial y valores fijos. Revisa el JSON antes de compartirlo. Las URL, los cuerpos y los comandos pueden contener datos privados.')}</p>
         ${schedule ? html`<label class="updateChoice"><input type="checkbox" id="wfShareSchedule">${t('Incluir horario inactivo')} · ${schedule.cron} · ${schedule.zone}</label>` : ''}
         <label>${t('Vista previa del archivo')}<textarea id="preview" readonly spellcheck="false"></textarea></label>
@@ -84,7 +90,7 @@ export function flowSharing(ctx) {
 
   async function reviewFlow(pkg) {
     try {
-      const {draft, missing, hasSchedule} = await api('importFlow', {document: pkg})
+      const {draft, missing, external, hasSchedule} = await api('importFlow', {document: pkg})
       const data = await api('list')
       apply(data, true)
       const names = new Set(choices().map(f => f.name))
@@ -92,7 +98,8 @@ export function flowSharing(ctx) {
       for (let i = 2; names.has(draft.name); i++) draft.name = original.slice(0, 88) + ' (' + i + ')'
       dialog(
         t('Revisar flujo'),
-        html`${summary(draft, missing)}${html`
+        html`${summary(draft, missing, external)}${html`
+        ${draft.nodes.some(n => n.request?.item.events.length) ? html`<label class="updateChoice"><input type="checkbox" id="wfImportScripts">${t('He revisado los scripts y quiero ejecutarlos con el flujo')}</label>` : ''}
         <p>${t('Se abrirá una copia como borrador. Revisa los destinos y comandos antes de pulsar Ejecutar.')}</p>
         ${hasSchedule ? html`<p>${t('Horario incluido · {cron} · {zone}. Solo se activará si lo eliges en Programar y guardas.', {cron: draft.cron, zone: draft.zone})}</p>` : ''}
         <details><summary>${t('Configuración de los pasos')}</summary>
@@ -101,6 +108,8 @@ export function flowSharing(ctx) {
         () => {
           if (ctx.dirty && !ctx.stored)
             throw new Error(t('Guarda primero el flujo actual. No hay espacio para su borrador.'))
+          for (const n of draft.nodes) if (n.request) n.request.scripts = !!$('#wfImportScripts')?.checked
+          syncRequests(draft, ctx.db)
           if (!ctx.drafts.put(draft.id, {flow: draft, selected: draft.entry})) return false
           activate()
           load(draft, false)

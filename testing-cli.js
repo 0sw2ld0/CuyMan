@@ -1,6 +1,6 @@
 import {maxRequests} from './public/load-plan.js'
 import {resolve} from 'node:path'
-import {flowPort, getFlow, prepareFlow} from './flow-client.js'
+import {flowPort, getFlow, hasScripts, prepareFlow} from './flow-client.js'
 import {runFlowLoad, validateFlowLoad} from './flow-load.js'
 import {parseArgs} from 'node:util'
 import {readFile, stat} from 'node:fs/promises'
@@ -55,7 +55,10 @@ async function loadCanvas(file, v, env, variables, input) {
   const source = await getFlow(file, flowPort(v.port), async path =>
     JSON.parse(await document(resolve(v.dir ?? '.', path)))
   )
+  if (hasScripts(source) && !!v.scripts === !!v['skip-scripts'])
+    throw Error('Las solicitudes del flujo tienen scripts. Revísalos y elige --scripts o --skip-scripts.')
   const flow = prepareFlow(source, {
+    scripts: v.scripts ? true : v['skip-scripts'] ? false : undefined,
     env,
     variables: Object.fromEntries(variables),
     timeout: v.timeout === undefined ? undefined : Number(v.timeout)
@@ -70,7 +73,15 @@ async function loadCanvas(file, v, env, variables, input) {
 
 export async function loadCommand(args, {flowLoad = false} = {}) {
   const {file, values: v} = parse(args, {
-    ...(flowLoad ? {port: str, dir: str, 'allow-bash': {type: 'boolean'}} : {request: {...str, short: 'r'}}),
+    ...(flowLoad
+      ? {
+          port: str,
+          dir: str,
+          'allow-bash': {type: 'boolean'},
+          scripts: {type: 'boolean'},
+          'skip-scripts': {type: 'boolean'}
+        }
+      : {request: {...str, short: 'r'}}),
     env: {...str, short: 'e'},
     var: {...str, multiple: true, default: []},
     confirm: {type: 'boolean'},

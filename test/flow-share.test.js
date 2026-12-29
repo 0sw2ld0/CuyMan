@@ -77,7 +77,7 @@ test('se eliminan valores privados y se conservan las referencias entre pasos', 
 })
 test('se rechazan formatos, destinos, ciclos y rutas JSON inválidas', () => {
   const {document} = send(example())
-  assert.throws(() => receive({...document, version: 2}), /versión/)
+  assert.throws(() => receive({...document, version: 3}), /versión/)
   assert.throws(() => receive({flows: [example()]}), /Selecciona/)
   const b = document.flow.nodes[1]
   b.error = 'missing'

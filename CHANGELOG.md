@@ -2,6 +2,22 @@
 
 Cambios de cada versión de CuyMan, de la más reciente a la más antigua. Las versiones anteriores a la 0.27.0 se describen en [GitHub Releases](https://github.com/0sw2ld0/CuyMan/releases).
 
+## Sin publicar
+
+### Cambios
+
+- Los flujos usan solicitudes completas de tus colecciones, con su autorización, sus formularios y sus scripts. Añádelas con **Solicitudes** en el canvas o crea un flujo entero desde las opciones de una colección o carpeta.
+- Los pasos comparten variables y cookies durante la ejecución. Un script puede guardar un token y los pasos siguientes lo usan.
+- Las pruebas fallidas de una solicitud siguen la ruta de **Error**, y el historial muestra las pruebas y la consola.
+- **Borrar** elimina el historial de un flujo o de todos. También puedes borrar una sola ejecución.
+- Al elegir una solicitud en un paso, si no se puede usar, el motivo queda escrito en el panel.
+- En la terminal, `cuyman flow run` pide `--scripts` o `--skip-scripts` si las solicitudes del flujo tienen scripts. En MCP se usa `scripts`.
+
+### Al actualizar
+
+- Si usas flujos en segundo plano, ejecuta `cuyman background install`.
+- Un flujo compartido con solicitudes de colección necesita esta versión o una posterior para abrirse.
+
 ## 0.36.0 · 2026-12-29
 
 ### Cambios

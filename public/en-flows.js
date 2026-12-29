@@ -396,5 +396,68 @@ export const en = {
   'Servicios detectados': 'Detected services',
   'Usa una URL base HTTP o HTTPS sin credenciales ni parámetros.':
     'Use an HTTP or HTTPS base URL without credentials or parameters.',
-  'Selecciona al menos una ruta.': 'Select at least one route.'
+  'Selecciona al menos una ruta.': 'Select at least one route.',
+  'No hay ejecuciones que borrar.': 'There are no runs to delete.',
+  'Borrar historial': 'Delete history',
+  'Qué borrar': 'What to delete',
+  'Las ejecuciones de «{name}»': 'Runs of “{name}”',
+  'Las de todos los flujos': 'Runs of every flow',
+  'Borrar también los fallidos pendientes de reejecutar': 'Also delete failed items waiting to be rerun',
+  'Se borran los estados, tiempos, cuerpos y respuestas guardados. No se puede deshacer. Los flujos y sus horarios no cambian.':
+    "Saved statuses, times, bodies and responses are deleted. This can't be undone. Flows and their schedules don't change.",
+  Borrar: 'Delete',
+  'Borrar esta ejecución': 'Delete this run',
+  'Pruebas fallidas: {names}': 'Failed tests: {names}',
+  'Un script omitió el envío.': 'A script skipped the request.',
+  'Esta solicitud no usa variables.': "This request doesn't use variables.",
+  'Sin valor': 'No value',
+  'Entorno, colección o script': 'Environment, collection or script',
+  'Ya no está en tus colecciones. El flujo usa su última copia.':
+    'It is no longer in your collections. The flow uses its last copy.',
+  'Cambió en la colección. Se actualizará al guardar, probar o ejecutar.':
+    'It changed in the collection. It will update when you save, test or run.',
+  'Separar de la colección': 'Detach from collection',
+  'Ejecutar sus scripts y pruebas': 'Run their scripts and tests',
+  'Revisa los scripts antes de activarlos. Pueden leer y cambiar variables y enviar peticiones a otros destinos.':
+    'Review the scripts before turning them on. They can read and change variables and send requests to other destinations.',
+  'Ver scripts': 'View scripts',
+  'Entorno del flujo': 'Flow environment',
+  'Lo que un script guarda en una variable lo usan los pasos siguientes. No cambia tu entorno.':
+    "The next steps use what a script saves in a variable. Your environment doesn't change.",
+  'Solicitud de colección': 'Collection request',
+  'Usar una solicitud de': 'Use a request from',
+  'Colección importada: revisa los scripts y actívalos en este panel.':
+    'Imported collection: review its scripts and turn them on in this panel.',
+  'Esta solicitud no usa variables. Añádelas en tu colección para vincular campos.':
+    "This request doesn't use variables. Add them in your collection to link fields.",
+  'Los flujos admiten solo solicitudes HTTP.': 'Flows only support HTTP requests.',
+  'Le falta la URL.': 'It has no URL.',
+  'Los flujos no guardan archivos adjuntos.': "Flows don't store attached files.",
+  'Los flujos no usan el Llavero. Guarda la credencial en una variable.':
+    "Flows don't use the Keychain. Save the credential in a variable.",
+  'Script de {name}': 'Script in {name}',
+  '{n} script': '{n} script',
+  '{n} scripts': '{n} scripts',
+  'Variables que usan sus solicitudes': 'Variables its requests use',
+  'Scripts de sus solicitudes': 'Scripts in its requests',
+  'Las solicitudes de tus colecciones viajan con sus scripts y sin los valores de tu entorno.':
+    'Requests from your collections travel with their scripts and without your environment values.',
+  'He revisado los scripts y quiero ejecutarlos con el flujo':
+    'I have reviewed the scripts and want to run them with the flow',
+  'Crea o importa una colección para usar sus solicitudes.': 'Create or import a collection to use its requests.',
+  'Usar solicitudes de tus colecciones': 'Use requests from your collections',
+  Dónde: 'Where',
+  'Después de «{name}»': 'After “{name}”',
+  'En un flujo nuevo': 'In a new flow',
+  'Hay solicitudes importadas. Revisa sus scripts antes de activarlos: pueden leer variables y enviar peticiones a otros destinos.':
+    'Some requests are imported. Review their scripts before turning them on: they can read variables and send requests to other destinations.',
+  'Cada paso conserva su cuerpo, su autorización y sus scripts, y comparte variables y cookies con los demás.':
+    'Each step keeps its body, authorization and scripts, and shares variables and cookies with the others.',
+  Añadir: 'Add',
+  'Elige al menos una solicitud.': 'Choose at least one request.',
+  'Añadir {n} solicitud': 'Add {n} request',
+  'Añadir {n} solicitudes': 'Add {n} requests',
+  'Omitido por un script': 'Skipped by a script',
+  'Pruebas fallidas': 'Failed tests',
+  'Crear flujo': 'Create flow'
 }

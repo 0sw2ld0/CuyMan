@@ -10,7 +10,16 @@ import {readData} from './public/run-data.js'
 import {junit} from './public/run-report.js'
 import {checkPlan} from './public/run-steps.js'
 
-import {describeFlow, flowPort, flowSuffix, getFlow, listFlows, prepareFlow, runFlow} from './flow-client.js'
+import {
+  describeFlow,
+  flowPort,
+  flowSuffix,
+  getFlow,
+  hasScripts,
+  listFlows,
+  prepareFlow,
+  runFlow
+} from './flow-client.js'
 
 const usage = `CuyMan · Cliente HTTP, flujos y colecciones Postman
 
@@ -20,9 +29,10 @@ const usage = `CuyMan · Cliente HTTP, flujos y colecciones Postman
              [--iterations 3 | --iteration-data datos.csv] [--delay-ms 0] [--junit informe.xml]
   cuyman flow list [--dir directorio] [--port 4177] [--json]
   cuyman flow describe ID|NOMBRE|archivo.cuyman.flow.json
-  cuyman flow run ID|NOMBRE|archivo.cuyman.flow.json [--var K=V] [--json]
+  cuyman flow run ID|NOMBRE|archivo.cuyman.flow.json [--var K=V] [--scripts | --skip-scripts] [--json]
   cuyman flow load ID|NOMBRE|archivo.cuyman.flow.json [-e entorno.json] [--var K=V]
               [--users 3] [--iterations 5] [--pause-ms 250] [--p95-ms 1000] [--confirm] [--allow-bash]
+              [--scripts | --skip-scripts]
   cuyman export [MÉTODO] URL [opciones] > colección.postman_collection.json
   cuyman serve [--port 4177] [--open]
   cuyman background install|status|uninstall
@@ -48,7 +58,7 @@ const usage = `CuyMan · Cliente HTTP, flujos y colecciones Postman
       --pre ARCHIVO.js     Script previo de una solicitud individual
       --test ARCHIVO.js    Script posterior de una solicitud individual
       --scripts            Ejecutar scripts de confianza (pueden repetir solicitudes)
-      --skip-scripts       Ejecutar la colección omitiendo sus scripts
+      --skip-scripts       Ejecutar la colección o el flujo omitiendo sus scripts
       --timeout SEGUNDOS   De 1 a 120 por fase (30 por defecto)
       --fail-fast          Detener la colección al primer fallo
   -L, --location           Seguir redirecciones (10 como máximo)
@@ -191,8 +201,6 @@ async function flowCommand(args, v) {
     v.form.length ||
     v['body-file'] ||
     v.data !== undefined ||
-    v.scripts ||
-    v['skip-scripts'] ||
     v.pre ||
     v.test ||
     v.request ||
@@ -221,7 +229,11 @@ async function flowCommand(args, v) {
     throw new Error('Usa cuyman flow list o cuyman flow describe|run ID|NOMBRE|archivo.cuyman.flow.json.')
   }
   const source = await getFlow(ref, port, file => load(resolve(v.dir ?? '.', file)))
+  if (v.scripts && v['skip-scripts']) throw new Error('Elige --scripts o --skip-scripts.')
+  if (action === 'run' && hasScripts(source) && !v.scripts && !v['skip-scripts'])
+    throw new Error('Las solicitudes del flujo tienen scripts. Revísalos y elige --scripts o --skip-scripts.')
   const flow = prepareFlow(source, {
+    scripts: v.scripts ? true : v['skip-scripts'] ? false : undefined,
     env: v.env ? await load(v.env) : undefined,
     variables: Object.fromEntries(v.var.map(s => split(s, '='))),
     timeout: v.timeout === undefined ? undefined : Number(v.timeout)

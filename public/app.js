@@ -1207,7 +1207,20 @@ if (recovered.length) {
   render()
   notify(t('Borradores recuperados. Revisa las credenciales, archivos y scripts antes de enviar.'))
 }
-const flows = setupFlows({db, dialog, notify, esc, icon, variables, environment, unpack, download})
+const flows = setupFlows({
+  db,
+  dialog,
+  notify,
+  esc,
+  icon,
+  environment,
+  unpack,
+  download,
+  openRequest(r, group) {
+    $('#showHttp').click()
+    openTab(r, group)
+  }
+})
 window.cuymanRestartWarning = () => {
   const warnings = [flows.restartWarning()]
   if (tabs.some(tab => tab.controller)) warnings.push(t('Se interrumpirán las solicitudes en curso.'))

@@ -50,7 +50,7 @@ Cliente HTTP local de código abierto para probar APIs, encadenar servicios en f
   - [Conectar servicios](#conectar-servicios) · [Elegir campos de una respuesta](#elegir-campos-de-una-respuesta)
   - [Condiciones](#condiciones-recuperación-y-ramas-paralelas) · [Ramas paralelas](#ramas-paralelas-y-uniones-anidadas) · [Reintentos por rama](#reintentos-automáticos-por-rama) · [Reejecutar ramas](#limitar-y-reejecutar-ramas-fallidas)
   - [Por cada elemento](#ejecutar-un-servicio-por-cada-elemento-de-una-lista) · [Reintentos y fallidos](#reintentos-y-recuperación-de-fallidos)
-  - [Depurar un flujo](#depurar-un-flujo) · [Ejecutar desde un paso](#ejecutar-desde-un-paso) · [Segundo plano en macOS](#segundo-plano-en-macos) · [Historial](#historial-y-datos-de-cada-paso)
+  - [Depurar un flujo](#depurar-un-flujo) · [Ejecutar desde un paso](#ejecutar-desde-un-paso) · [Segundo plano en macOS](#segundo-plano-en-macos) · [Historial](#historial-y-datos-de-cada-paso) · [Usar solicitudes de tus colecciones](#usar-solicitudes-de-tus-colecciones)
 - [Agentes y servicios](#agentes-y-servicios) · [Mapa e impacto](#mapa-e-impacto) · [Desde código](#crear-una-colección-desde-código) · [Skills](#instalar-habilidades) · [Permisos MCP](#permisos-mcp)
 - [Terminal](#terminal) · [Repetir una colección](#repetir-una-colección-en-la-terminal) · [Redirecciones y red](#redirecciones-y-red-en-la-terminal) · [Ejecutar flujos desde la terminal](#ejecutar-flujos-desde-la-terminal)
 - [MCP para Codex y otros clientes](#mcp-para-codex-y-otros-clientes)
@@ -613,7 +613,7 @@ El servidor escucha en `127.0.0.1` y acepta solicitudes de procesos locales. No 
 
 Abre **Flujos** para ver el ejemplo **Monitor de API**. Consulta el servicio local de UUID y conecta el resultado con dos tareas Bash. El ejemplo se abre sin programación activa. Usa **Nuevo** para empezar con un solo comando Bash.
 
-La barra superior de la vista tiene el selector de flujos, **Nuevo**, el nombre, **Deshacer** y **Rehacer**, la papelera para eliminar el flujo, **Compartir**, **Programar**, **Guardar** y **Ejecutar**. Sobre el canvas están **+ HTTP**, **+ Bash**, **+ Condición**, **+ Paralelo**, **Ejemplos**, **Depurar**, **Carga** y **Ordenar**. Debajo, el **Historial de ejecución** muestra cada ejecución y sus pasos.
+La barra superior de la vista tiene el selector de flujos, **Nuevo**, el nombre, **Deshacer** y **Rehacer**, la papelera para eliminar el flujo, **Compartir**, **Programar**, **Guardar** y **Ejecutar**. Sobre el canvas están **Solicitudes**, **+ HTTP**, **+ Bash**, **+ Condición**, **+ Paralelo**, **Ejemplos**, **Depurar**, **Carga** y **Ordenar**. Debajo, el **Historial de ejecución** muestra cada ejecución y sus pasos.
 
 **Bash ejecuta comandos reales con los permisos de tu usuario.** Revisa todas las ramas, incluidas las anidadas. La ejecución local usa `/bin/bash` sin perfiles y con un entorno reducido. El directorio predeterminado es la carpeta personal. Las exportaciones Postman excluyen los comandos. La CLI y MCP requieren autorización explícita para ejecutar flujos que contengan Bash. Solo se permiten grafos sin ciclos y con todos los pasos conectados.
 
@@ -674,9 +674,26 @@ Suelta en el fondo para crear un **Servicio HTTP** o una **Tarea Bash** ya conec
 
 Usa los botones de flecha del canvas o **⌘Z** y **⇧⌘Z** en Mac. También funcionan **Ctrl+Z** y **Ctrl+Y**. Dentro de los campos de texto se conserva la edición nativa. Cada arrastre cuenta como un cambio. El historial de edición mantiene hasta 60 estados en memoria y se reinicia al cambiar de flujo o recargar. Deshacer una edición no revierte solicitudes o comandos ya ejecutados.
 
+### Usar solicitudes de tus colecciones
+
+Una solicitud de Postman puede ser un paso del flujo sin copiar sus campos. El paso envía la solicitud completa: parámetros, variables de ruta, cabeceras, cuerpo o formulario, autorización heredada y los scripts de la colección, la carpeta y la solicitud.
+
+1. En **Flujos** pulsa **Solicitudes**, o abre las opciones de una colección o carpeta y pulsa **Crear flujo**.
+2. Marca las solicitudes en el orden en que aparecen en la colección. En **Dónde** elige añadirlas después del paso seleccionado o en un flujo nuevo. Cada una queda conectada por **Éxito** con la siguiente. Si el paso seleccionado es un paralelo, cada solicitud será una rama.
+3. Decide si quieres **Ejecutar sus scripts y pruebas**. En una colección importada la opción empieza desactivada: revisa antes el código en **Ver scripts**.
+4. Elige el **Entorno del flujo** en el panel y pulsa **Ejecutar**.
+
+- **Variables.** Salen del entorno del flujo, la colección y las globales. Lo que un script guarda con `pm.environment.set` lo usan los pasos siguientes, por ejemplo un token. El cambio dura esa ejecución y no modifica tu entorno. También se comparten las cookies.
+- **Campos de respuestas.** Puedes vincular una variable de la solicitud a un campo JSON de un paso anterior. Ese valor tiene prioridad sobre el entorno.
+- **Pruebas.** Si falla un `pm.test`, el paso sigue la ruta de **Error**. El historial muestra las pruebas y la consola. `pm.execution.setNextRequest` no cambia el recorrido: lo deciden las conexiones.
+- **Cambios en la colección.** El paso y las variables se actualizan con lo que tengas guardado al pulsar **Guardar**, **Ejecutar** o **Probar servicio**. Si un flujo programado usa una solicitud o un entorno que cambiaste, guarda el flujo de nuevo.
+- **Límites.** No se admiten archivos adjuntos, credenciales del Llavero, WebSocket, Socket.IO, MQTT ni gRPC. Con OAuth 2.0 usa credenciales de cliente si el flujo se ejecuta en segundo plano.
+
+Para editar los campos en el propio flujo, **Separar de la colección** copia una solicitud simple, sin scripts ni autorización. **Los valores del entorno y las variables se guardan con el flujo en texto plano en esta Mac.** Al compartirlo no se incluyen, y los scripts llegan desactivados.
+
 ### Conectar servicios
 
-Cada tarjeta muestra las variables que necesita o las que faltan. Selecciona el paso para ver dónde se usa cada nombre y qué otros pasos consumen sus resultados. **Mis colecciones** copia solicitudes simples conservando las plantillas de URL, cabeceras y cuerpo. Se excluyen scripts, archivos y autorización automática. Las copias antiguas que ya tienen valores sustituidos requieren copiar de nuevo la solicitud para recuperar los nombres.
+Cada tarjeta muestra las variables que necesita o las que faltan. Selecciona el paso para ver dónde se usa cada nombre y qué otros pasos consumen sus resultados. En un paso HTTP, **Usar una solicitud de** trae una [solicitud completa de tus colecciones](#usar-solicitudes-de-tus-colecciones).
 
 1. Escribe `{{baseUrl}}/usuarios/{{id}}` en el destino HTTP. Para Bash, usa por ejemplo `"$CUYMAN_VAR_id"`. La detección de Bash reconoce referencias escritas literalmente con el prefijo `CUYMAN_VAR_`.
 2. En **Variables del paso** asigna a `baseUrl` un valor fijo o una copia del entorno, la colección o las variables globales. Los cambios posteriores en el entorno no modifican la copia.
@@ -841,6 +858,8 @@ Los avisos aparecen en CuyMan al iniciar, finalizar, fallar o superar el umbral.
 
 ### Historial y datos de cada paso
 
+**Borrar** elimina las ejecuciones del flujo abierto o las de todos los flujos, con sus cuerpos y respuestas. Los fallidos pendientes de reejecutar se conservan salvo que marques la opción. Para quitar una sola, abre una de sus filas y pulsa **Borrar esta ejecución**. No se puede deshacer.
+
 Selecciona una fila del **Historial de ejecución** para consultar el origen manual o cron, zona horaria, inicio, fin, duración, umbral, rama tomada y resultado. Las filas del flujo agrupan los pasos de la ejecución. Las filas HTTP incluyen URL, método, cabeceras, cuerpos, estado y bytes. Para Bash se muestran directorio, comando, salida estándar, errores y código de salida. Puedes descargar el registro como JSON.
 
 Los flujos y las últimas 200 entradas se almacenan por puerto en `~/.cuyman/flows-<puerto>.json` con permisos de lectura y escritura para tu usuario. Los detalles conservan hasta 24 MiB en total. La salida Bash se limita a 8192 caracteres por canal. En el historial se enmascaran claves sensibles habituales, pero puede haber otros secretos. Puedes desactivar **Guardar cuerpos en el historial**. Los datos necesarios para ejecutar los pasos se guardan en texto plano.
@@ -962,7 +981,8 @@ Para un flujo guardado, usa su ID o su nombre exacto si es único. Por ejemplo, 
 - `describe` muestra los pasos, las rutas de éxito y error y las variables pendientes. Para completar valores usa `-e entorno.postman_environment.json` o repite `--var clave=valor`. Las variables explícitas tienen prioridad sobre el entorno y los valores fijos. Los enlaces a pasos anteriores y las variables automáticas se conservan.
 - `run` realiza una sola ejecución con las ramas, iteraciones, límites de concurrencia y reintentos del flujo. Puede modificar datos en los servicios de destino. Deja intactos el horario, el historial y la cola de fallidos de la app.
 - `--json` incluye estado, tiempos y resultados por paso. Si hay más de 500 registros conserva los 250 primeros y los 250 últimos. `--outputs` agrega cuerpos HTTP y salida estándar de Bash cuando el paso permite registrarlos. Puede incluir datos sensibles y se limita a 131 072 caracteres en total.
-- Si alguna rama contiene Bash, revisa los comandos en el archivo o en el editor antes de añadir `--allow-bash`. La opción `--scripts` para Postman es independiente.
+- Si el flujo usa solicitudes de colección con scripts, elige `--scripts` para ejecutarlos o `--skip-scripts` para omitirlos.
+- Si alguna rama contiene Bash, revisa los comandos en el archivo o en el editor antes de añadir `--allow-bash`.
 
 ## MCP para Codex y otros clientes
 
@@ -988,7 +1008,7 @@ Para otros clientes usa el ejecutable `node` y los argumentos `["/ruta/CuyMan/cl
 | `cuyman_describe_flow` | Muestra pasos, conexiones y variables pendientes sin ejecutar |
 | `cuyman_run_flow` | Ejecuta el flujo una vez y devuelve el informe por paso |
 
-Por defecto, MCP solo admite flujos del directorio configurado. Para probarlo, llama a `cuyman_run_flow` con `{"flow":"UUID.cuyman.flow.json","includeOutput":true}`. Puedes indicar `variables`, `environment` y `timeout` en segundos. La salida de los servicios se omite por defecto.
+Por defecto, MCP solo admite flujos del directorio configurado. Para probarlo, llama a `cuyman_run_flow` con `{"flow":"UUID.cuyman.flow.json","includeOutput":true}`. Puedes indicar `variables`, `environment` y `timeout` en segundos. La salida de los servicios se omite por defecto. Si las solicitudes del flujo tienen scripts, envía `scripts:false` para omitirlos, o `scripts:true` en un servidor iniciado con `--allow-scripts`.
 
 Para dar acceso a los flujos guardados, agrega `--saved-flows` al comando del servidor. Usa `--saved-flows --port 4178` para los de VS Code. Esto permite ejecutar flujos con sus valores locales. Bash requiere tanto `--allow-bash` al iniciar el servidor como `"bash":true` en cada llamada. Habilítalo únicamente con catálogos y clientes de confianza. Reinicia la conexión MCP tras actualizar el servidor o cambiar los permisos.
 
@@ -1071,6 +1091,7 @@ La interfaz escribe todo el HTML con la plantilla `` html`…` `` de [public/htm
 | `public/flows.js` | Vista de flujos: estado, borradores, guardar y ejecutar |
 | `public/flow-canvas.js`, `public/flow-steps.js` | Dibujo del canvas y edición de pasos y ramas |
 | `public/flow-inspector.js` | Panel del paso, variables y prueba del servicio |
+| `flow-request.js`, `public/flow-requests.js` | Solicitudes de colección como pasos de un flujo |
 | `public/flow-history.js`, `public/flow-sharing.js` | Historial, reintentos, cron, compartir e importar flujos |
 | `public/flow-labels.js` | Textos y etiquetas del canvas |
 | `public/html.js` | Plantillas HTML que escapan los valores |

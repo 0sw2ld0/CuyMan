@@ -17,6 +17,8 @@ import {echoSocket} from './live-ws.js'
 import {previewStore} from './preview.js'
 import {runScripts} from './scripts.js'
 import {schedulerFor, readFlowCommand} from './scheduler.js'
+import {flowState, requestStep} from './flow-request.js'
+import {validateFlow} from './workflows.js'
 import {extensionManager, packagePath} from './vscode.js'
 import {cookieJar} from './cookies.js'
 import {readBody, send} from './http.js'
@@ -46,6 +48,7 @@ const assets = new Map(
     'dynamic.js': 'text/javascript',
     'response-view.js': 'text/javascript',
     'autocomplete.js': 'text/javascript',
+    'flow-requests.js': 'text/javascript',
     'variable-values.js': 'text/javascript',
     'graphql.js': 'text/javascript',
     'graphql-explorer.js': 'text/javascript',
@@ -201,6 +204,7 @@ export function createServer({
           '/install-vscode',
           '/vscode-status',
           '/flows',
+          '/flow-step',
           '/updates'
         ].includes(url.pathname) &&
         req.method === 'POST'
@@ -272,6 +276,20 @@ export function createServer({
           const command = await readFlowCommand(req)
           if (['exportFlow', 'importFlow'].includes(command.action)) return reply(200, shareFlow(command))
           return reply(200, await scheduler.handle(command))
+        }
+        // Prueba una solicitud de colección del flujo, con sus scripts, sin ejecutar los demás pasos.
+        if (url.pathname === '/flow-step') {
+          if (req.headers['sec-fetch-site'] !== 'same-origin')
+            return reply(403, {error: t('Abre Flujos desde CuyMan.')})
+          const {flow, id, vars, changes} = JSON.parse(await readBody(req, 2 * MiB))
+          validateFlow({...flow, enabled: false}, {partial: true})
+          const step = flow.nodes.find(n => n.id === id)
+          if (!step?.request) throw Error(t('Elige un paso del flujo.'))
+          const controller = new AbortController()
+          res.on('close', () => controller.abort())
+          const state = flowState(flow, {changes, jar: cookies})
+          const report = await requestStep(step, vars, state, {timeout: flow.timeout, signal: controller.signal})
+          return reply(200, {...report, changes: state.changes})
         }
         if (url.pathname === '/vscode-status') {
           if (!extensionUpdate) return reply(200, {state: 'inactive'})

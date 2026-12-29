@@ -92,6 +92,7 @@ export function requestLibrary(ctx) {
           ? html`<div class="menu"><button type="button" data-act="new" data-id="${c.id}">${icon('plus')}${t('Nueva solicitud')}</button>
         <button type="button" data-act="newFolder" data-id="${c.id}">${icon('folder')}${t('Nueva carpeta')}</button>
         <button type="button" data-act="runGroup" data-id="${c.id}">${icon('play')}${t('Ejecutar')}</button>
+        <button type="button" data-act="flowGroup" data-id="${c.id}">${icon('flow')}${t('Crear flujo')}</button>
         <button type="button" data-act="export" data-id="${c.id}">${icon('upload')}${t('Exportar a Postman')}</button>
         <button type="button" class="danger" data-act="deleteGroup" data-id="${c.id}">${icon('trash')}${t('Eliminar')}</button></div>`
           : ''

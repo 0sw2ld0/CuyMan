@@ -2,7 +2,7 @@ import {pair, scriptGroups, params, updateQuery} from './model.js'
 
 export function activeScripts(request, collection) {
   return scriptGroups(request, collection)
-    .flatMap(group => group.events.map(event => ({...event, label: group.label})))
+    .flatMap(group => group.events.map(event => ({...event, label: event.label ?? group.label})))
     .filter(event => !event.disabled && event.code.trim())
 }
 
