@@ -5,6 +5,11 @@ export const en = {
   'Proxy y certificados': 'Proxy and certificates',
   Red: 'Network',
   'CuyMan · Cliente HTTP': 'CuyMan · HTTP Client',
+  'Scripts activados en toda la colección «{name}».': 'Scripts are on for the whole “{name}” collection.',
+  'Si confías en «{name}», actívalos una vez para todas sus solicitudes y para los flujos que crees con ellas.':
+    'If you trust “{name}”, turn them on once for all its requests and for the flows you create with them.',
+  'Volver a pedir revisión': 'Ask for review again',
+  'Activar en toda la colección': 'Turn on for the whole collection',
   Solicitudes: 'Requests',
   Flujos: 'Flows',
   'Mapa, impacto, código y permisos MCP': 'Map, impact, code and MCP permissions',

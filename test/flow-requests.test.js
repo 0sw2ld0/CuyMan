@@ -10,6 +10,7 @@ import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {setTimeout as wait} from 'node:timers/promises'
 import {promisify} from 'node:util'
+import {checkup, diagnose} from '../public/flow-doctor.js'
 import {stageRuntime} from '../background.js'
 import {debuggerSession} from '../debug.js'
 import {runFlowLoad} from '../flow-load.js'
@@ -416,4 +417,85 @@ test('la prueba de carga ejecuta los scripts por usuario y cuenta las pruebas fa
   assert.ok(order.samples.every(s => s.status === 200 && s.issue === 'tests' && !s.ok))
   assert.equal(result.ok, false)
   assert.doesNotMatch(JSON.stringify(result), /secreto-1|C-1|127\.0\.0\.1/)
+})
+
+test('el doctor dice qué variable falta o está vacía y qué script la guarda', async t => {
+  const {base} = await service(t)
+  const db = catalog(base)
+  const [c] = db.collections
+  const [env] = db.envs
+  env.vars = [pair('baseUrl', base), pair('token', ''), pair('cliente', 'C-1', false)]
+  const texts = flow =>
+    checkup(flow, db).flatMap(({node, issues}) => issues.map(i => [node.name, i.text, i.hint].join(' | ')))
+
+  // El paso anterior guarda el token; lo único que falta es la variable desactivada.
+  let found = texts(build(db))
+  assert.equal(found.length, 1, found.join('\n'))
+  assert.match(found[0], /^Pedido \| Falta la variable «cliente» en el entorno «QA»\. \| Está desactivada/)
+
+  // Con sus scripts apagados, nadie guarda el token ni el reto.
+  const off = build(db)
+  off.nodes[0].request.scripts = false
+  found = texts(off)
+  assert.ok(
+    found.some(text => /Token \| Falta la variable «reto».*script previo de esta solicitud.*desactivado/.test(text))
+  )
+  assert.ok(
+    found.some(text =>
+      /Pedido \| La variable «token» está vacía\. \| La guarda el script de «Token», que está desac/.test(text)
+    )
+  )
+
+  // Si la solicitud que lo guarda no está en el flujo o va después, lo dice.
+  found = texts(build(db, [c.items[1]]))
+  assert.ok(
+    found.some(text => /«token» está vacía.*script de «Token» \(Tienda\)\. Añade/.test(text)),
+    found.join('\n')
+  )
+  found = texts(build(db, [c.items[1], c.items[0]]))
+  assert.ok(found.some(text => /«token» está vacía.*no va antes de este paso/.test(text)))
+
+  // Valor en otro entorno, y valor en ninguno.
+  env.vars = [pair('baseUrl', base)]
+  db.envs.push({id: 'e2', name: 'Producción', vars: [pair('cliente', 'C-9')]})
+  assert.ok(texts(build(db)).some(text => /«cliente».*Tiene valor en el entorno «Producción»/.test(text)))
+  db.envs.pop()
+  assert.ok(texts(build(db)).some(text => /«cliente».*Escribe su valor en el entorno «QA»/.test(text)))
+})
+
+test('el diagnóstico de una llamada usa lo que se envió, sin guardar valores', async t => {
+  const {base} = await service(t)
+  const db = catalog(base)
+  const [, order] = db.collections[0].items
+  db.envs[0].vars.push(pair('cliente', 'C-1'))
+  const explain = async flow => {
+    const {done} = await run(flow)
+    const [state, name, detail] = done.at(-1)
+    const node = flow.nodes.find(n => n.name === name)
+    const event = {state, node: node.id, status: detail.status, ms: detail.ms}
+    return {detail, issues: diagnose(event, detail.details, {flow, node, db})}
+  }
+  // Va solo: usa el token viejo del entorno y el servicio lo rechaza.
+  let {detail, issues} = await explain(build(db, [order]))
+  assert.equal(detail.status, 401)
+  assert.match(issues[0].text, /rechazó la credencial/)
+  assert.ok(issues.some(i => /Falló la prueba «aceptado»/.test(i.text)))
+  assert.deepEqual(detail.details.setup, {
+    ...{environment: 'QA', auth: 'bearer', scripts: {total: 3, on: true}},
+    ...{missing: [], empty: []}
+  })
+
+  // Sin la variable no llega a enviarse, y el registro conserva el motivo.
+  db.envs[0].vars = db.envs[0].vars.filter(v => v.key !== 'cliente')
+  ;({detail, issues} = await explain(build(db, [order])))
+  assert.equal(detail.details.request, undefined)
+  assert.deepEqual(detail.details.setup.missing, ['cliente'])
+  assert.match(issues[0].text, /Falta la variable «cliente» en el entorno «QA»/)
+  assert.equal(issues.length, 1)
+
+  // Un servidor apagado se explica por su código, no por el texto del error.
+  db.envs[0].vars = [pair('baseUrl', 'http://127.0.0.1:1'), pair('token', 'x'), pair('cliente', 'C-1')]
+  ;({issues} = await explain(build(db, [order])))
+  assert.match(issues[0].hint, /Revisa el puerto/)
+  assert.deepEqual((await explain(build(catalog(base), [catalog(base).collections[0].items[0]]))).issues, [])
 })

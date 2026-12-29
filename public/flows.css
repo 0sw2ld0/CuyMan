@@ -27,6 +27,98 @@
 .wfDetails b {
   font-weight: 500;
 }
+.wfExchange h3 {
+  margin: 0 0 6px;
+  font-size: 13px;
+}
+.wfBody {
+  max-height: 260px;
+  margin: 0;
+  overflow: auto;
+}
+.wfExchange .tabs {
+  height: 36px;
+  margin-bottom: 8px;
+}
+.wfTable,
+.wfDoctor {
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--side);
+}
+.wfTable {
+  max-height: 260px;
+  overflow: auto;
+}
+.wfTable b {
+  font: 12px/1.6 var(--mono);
+}
+.wfExchange .report {
+  display: flex;
+}
+.wfExchange .success,
+.wfCallState .success,
+.wfDoctor.healthy h3 {
+  color: var(--green);
+}
+.wfExchange .error,
+.wfCallState .error {
+  color: var(--red);
+}
+.wfCall {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.wfCall code {
+  overflow-wrap: anywhere;
+}
+.wfCallState {
+  display: flex;
+  gap: 14px;
+}
+.wfDoctor h3 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: 13px;
+}
+.wfDoctor h4 {
+  margin: 10px 0 0;
+  font-size: 13px;
+}
+.wfDoctor p {
+  margin: 6px 0 0;
+}
+.wfDoctor ul {
+  display: grid;
+  gap: 8px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.wfDoctor li {
+  padding-left: 10px;
+  border-left: 3px solid var(--red);
+  overflow-wrap: anywhere;
+}
+.wfDoctor li.warn {
+  border-color: var(--accent);
+}
+.wfDoctor li span {
+  display: block;
+  color: var(--muted);
+}
+.wfStepAnswer {
+  margin-top: 8px;
+}
+.wfExchange summary {
+  cursor: pointer;
+}
 #flows {
   display: flex;
   flex-direction: column;

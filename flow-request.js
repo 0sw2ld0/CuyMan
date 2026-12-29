@@ -1,6 +1,7 @@
 // Solicitudes de una colección usadas como pasos de un flujo, con su autorización, sus formularios y sus scripts.
 import {runRequest} from './client.js'
 import {cookieJar} from './cookies.js'
+import {requirements} from './public/flow-vars.js'
 import {methods} from './public/model.js'
 import {assign} from './public/runner.js'
 import {t} from './public/i18n.js'
@@ -46,6 +47,7 @@ export function flowState(flow, {changes = [], jar = cookieJar()} = {}) {
   for (const change of changes) set(...change)
   return {
     jar,
+    environment: environment?.name,
     set,
     get changes() {
       return [...made.values()]
@@ -62,16 +64,42 @@ export function flowState(flow, {changes = [], jar = cookieJar()} = {}) {
   }
 }
 
+// Con qué configuración se envió, sin valores: el doctor del historial explica con esto por qué falló un paso.
+function describeSetup(n, scopes, environment, bearer) {
+  const {item, scripts} = n.request
+  const values = new Map(
+    Object.values(scopes)
+      .flat()
+      .filter(v => v.enabled)
+      .map(v => [v.key, v.value])
+  )
+  const keys = requirements(n).map(row => row.key)
+  return {
+    environment,
+    auth: bearer ? 'bearer' : item.auth.type,
+    scripts: {total: item.events.length, on: scripts},
+    missing: keys.filter(key => !values.has(key)),
+    empty: keys.filter(key => values.has(key) && !values.get(key).trim())
+  }
+}
+
 export async function requestStep(n, vars, state, {timeout, ...options}) {
   const {item, collectionId = '', scripts} = n.request
   const data = Object.entries(vars).map(([key, value]) => ({key, value, enabled: true}))
   const report = {tests: [], logs: []}
-  await runRequest(
+  const scopes = state.fork(collectionId, data)
+  // Justo antes de enviar: el script previo ya pudo dar valor a las variables.
+  const describe = () => (report.setup ??= describeSetup(n, scopes, state.environment, !!options.bearer))
+  const sending = runRequest(
     structuredClone(item),
     undefined,
-    state.fork(collectionId, data),
+    scopes,
     {
       ...options,
+      onSend(payload) {
+        describe()
+        options.onSend?.(payload)
+      },
       timeout: Math.min(timeout, 120),
       scripts,
       redirects: item.settings?.redirects ?? true,
@@ -80,5 +108,13 @@ export async function requestStep(n, vars, state, {timeout, ...options}) {
     },
     report
   )
+  try {
+    await sending
+  } catch (e) {
+    describe()
+    // Sus pruebas y su consola explican el fallo mejor que el mensaje solo.
+    throw Object.assign(e, {report})
+  }
+  describe()
   return report
 }

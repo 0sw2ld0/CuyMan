@@ -49,6 +49,8 @@ const assets = new Map(
     'response-view.js': 'text/javascript',
     'autocomplete.js': 'text/javascript',
     'flow-requests.js': 'text/javascript',
+    'flow-doctor.js': 'text/javascript',
+    'flow-call.js': 'text/javascript',
     'variable-values.js': 'text/javascript',
     'graphql.js': 'text/javascript',
     'graphql-explorer.js': 'text/javascript',

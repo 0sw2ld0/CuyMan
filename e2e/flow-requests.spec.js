@@ -133,8 +133,29 @@ test('una colección de Postman se convierte en un flujo que ejecuta sus scripts
   expect(seen.at(-2).body).toMatch(/^reto=[0-9a-f]{64}$/)
 
   await step(page, 'Pedir token').filter({hasText: 'Correcto'}).click()
-  await expect(modal(page)).toContainText('1 de 1')
   await expect(modal(page).locator('#preview')).not.toHaveValue(/t-1/)
+  // La respuesta se ve sin abrir el registro, con el token oculto.
+  const answer = modal(page).locator('.wfExchange').first().locator('.wfBody').first()
+  await expect(answer).toBeVisible()
+  await expect(answer).toContainText('"id": "C-7"')
+  await expect(answer).not.toContainText('t-1')
+  await expect(modal(page).locator('.wfCall')).toContainText('/token')
+  await expect(modal(page).locator('.wfDoctor')).toContainText('No se detectó ningún problema')
+  const reply = modal(page).locator('.wfExchange').first()
+  await reply.getByRole('tab', {name: /Pruebas/}).click()
+  await expect(answer).toBeHidden()
+  await expect(reply.getByRole('tabpanel')).toContainText('hay token')
+  await expect(reply.getByRole('tab', {name: /Pruebas/})).toContainText('1/1')
+  await reply.getByRole('tab', {name: 'Cuerpo'}).click()
+  await shot(page, 'flujo-respuesta')
+  await modal(page).getByRole('button', {name: 'Cerrar', exact: true}).click()
+
+  // La fila del flujo reúne las respuestas de todos los pasos.
+  await step(page, 'Tienda').first().click()
+  await expect(modal(page).locator('.wfStepAnswer')).toHaveCount(2)
+  await modal(page).locator('.wfStepAnswer').filter({hasText: 'Crear pedido'}).locator('summary').first().click()
+  await expect(modal(page).locator('.wfStepAnswer[open] .wfBody').first()).toContainText('"ok": true')
+  await shot(page, 'flujo-respuestas')
   await modal(page).getByRole('button', {name: 'Cerrar', exact: true}).click()
 
   // Cambiar la solicitud en la colección cambia el flujo al volver a ejecutarlo.
@@ -147,6 +168,78 @@ test('una colección de Postman se convierte en un flujo que ejecuta sus scripts
   await page.locator('#wfRun').click()
   await expect.poll(() => seen.at(-1).path).toBe('/pedidos/v2')
   await expect(page.locator('#wfCount')).toHaveText('2 ejecuciones')
+})
+
+test('confiar en una colección activa sus scripts en las solicitudes y en los flujos nuevos', async ({page}) => {
+  await importCollection(page, 'Confianza')
+  const openStep = async name => {
+    await page.locator('#filter').fill(name)
+    await group(page, name).last().click()
+    await page.locator('#fields [data-id=Scripts]').click()
+  }
+  await openStep('Pedir token')
+  await expect(page.locator('#allow')).not.toBeChecked()
+  await page.getByRole('button', {name: 'Activar en toda la colección'}).click()
+  await expect(page.locator('#allow')).toBeChecked()
+  await shot(page, 'scripts-coleccion')
+  // Se recuerda al recargar y vale para las demás solicitudes de la colección.
+  await page.reload()
+  await expect(page.locator('#send')).toBeEnabled()
+  await openStep('Pedir token')
+  await expect(page.locator('#allow')).toBeChecked()
+
+  const addSteps = async () => {
+    await page.locator('#showFlows').click()
+    await page.locator('#wfRequests').click()
+    await modal(page).getByRole('checkbox', {name: 'Confianza', exact: true}).check()
+    await modal(page).getByLabel('Dónde').selectOption('new')
+  }
+  await addSteps()
+  await expect(modal(page).locator('#reqWarning')).toBeHidden()
+  await expect(modal(page).getByLabel('Ejecutar sus scripts y pruebas')).toBeChecked()
+  await modal(page).getByLabel('Ejecutar sus scripts y pruebas').uncheck()
+  await modal(page).getByRole('button', {name: 'Añadir 2 solicitudes'}).click()
+
+  // En un flujo que ya existe se activan todos desde un solo paso.
+  await page.locator('#wfScripts').check()
+  await expect(page.locator('#wfEdit')).toContainText('1 paso más tiene sus scripts desactivados')
+  await page.getByRole('button', {name: 'Activar en todos los pasos'}).click()
+  await expect(page.locator('#wfScriptsAll')).toHaveCount(0)
+  await nodes(page).last().locator('.wfHandle').click()
+  await expect(page.locator('#wfScripts')).toBeChecked()
+
+  await page.locator('#showHttp').click()
+  await page.getByRole('button', {name: 'Volver a pedir revisión'}).click()
+  await expect(page.locator('#allow')).not.toBeChecked()
+})
+
+test('el doctor avisa antes de ejecutar y explica la llamada que falló', async ({page}) => {
+  await importCollection(page, 'Clínica')
+  await page.locator('#showFlows').click()
+  await page.locator('#wfRequests').click()
+  await modal(page).getByLabel('Buscar solicitudes').fill('Crear pedido')
+  await modal(page).getByText('Crear pedido').click()
+  await modal(page).getByLabel('Dónde').selectOption('new')
+  await modal(page).getByRole('button', {name: 'Añadir 1 solicitud'}).click()
+  await expect(nodes(page)).toHaveCount(1)
+
+  await page.locator('#wfDoctor').click()
+  const doctor = modal(page).locator('.wfDoctor')
+  await expect(doctor).toContainText('Falta la variable «acceso» en el entorno «Local»')
+  await expect(doctor).toContainText('La guarda el script de «Pedir token» (Clínica)')
+  await expect(doctor).toContainText('Falta la variable «id»')
+  await shot(page, 'doctor-antes')
+  await modal(page).getByRole('button', {name: 'Cerrar', exact: true}).first().click()
+
+  await page.locator('#wfRun').click()
+  await step(page, 'Crear pedido').filter({hasText: 'Error'}).click()
+  await expect(modal(page).locator('.wfCallState')).toContainText('No se llegó a enviar')
+  await expect(doctor).toContainText('Falta la variable «acceso»')
+  await shot(page, 'doctor-despues')
+  // Lleva a la solicitud para corregirla.
+  await modal(page).getByRole('button', {name: 'Abrir solicitud'}).click()
+  await expect(modal(page)).toBeHidden()
+  await expect(page.locator('#url')).toHaveValue('{{servicio}}/pedidos')
 })
 
 test('borra una ejecución o todo el historial del flujo', async ({page}) => {

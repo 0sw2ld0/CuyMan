@@ -2,7 +2,7 @@ import {language, t, translateStatic} from './i18n.js'
 import {testingDialog} from './testing.js'
 import {appendTests} from './generate-tests.js'
 import {authorize, compareDialog, toolRequest} from './tools.js'
-import {activeScripts, scriptInput, applyScript, assign} from './runner.js'
+import {activeScripts, needsReview, scriptInput, applyScript, assign} from './runner.js'
 import {newAuth, vaultName, withAuth} from './auth.js'
 import {collectionTree} from './app-tree.js'
 import {runnerDialog} from './collection-runner.js'
@@ -437,7 +437,7 @@ function openTab(r = request(), group = '') {
       group,
       id: uid(),
       dirty: false,
-      allowScripts: !(r.imported || collection(group)?.imported)
+      allowScripts: !needsReview(collection(group), r)
     }
     tab.r.parts ??= []
     tab.r.events ??= []
@@ -1201,7 +1201,7 @@ if (!recovered.length) openTab(first?.items[0], first?.id)
 for (const d of recovered) {
   openTab(d.r, collection(d.group) ? d.group : '')
   active.dirty = true
-  active.allowScripts = false
+  active.allowScripts = !!collection(d.group)?.trusted
 }
 if (recovered.length) {
   render()

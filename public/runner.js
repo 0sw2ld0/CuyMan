@@ -1,5 +1,8 @@
 import {pair, scriptGroups, params, updateQuery} from './model.js'
 
+// Los scripts importados esperan a que alguien los revise, salvo que haya confiado en toda la colección.
+export const needsReview = (c, r) => !!(c?.imported || r?.imported) && !c?.trusted
+
 export function activeScripts(request, collection) {
   return scriptGroups(request, collection)
     .flatMap(group => group.events.map(event => ({...event, label: event.label ?? group.label})))

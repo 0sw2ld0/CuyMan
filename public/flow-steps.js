@@ -3,7 +3,7 @@ import {routes, setRoute, sensitive} from './flow-vars.js'
 import {portName, $} from './flow-labels.js'
 import {curlDialog} from './curl-import.js'
 import {linkProblem, linkStep, syncRequests} from './flow-requests.js'
-import {activeScripts} from './runner.js'
+import {activeScripts, needsReview} from './runner.js'
 import {folderList, orderedItems} from './tree.js'
 import {nodeHeight, arrangeFlow, createsCycle} from './flow-view.js'
 import {parallelBlock, addBranch, nestBranch, branchSteps} from './flow-guides.js'
@@ -188,7 +188,7 @@ export function flowSteps(ctx) {
     function refresh() {
       const chosen = picked()
       const withScripts = chosen.filter(row => row.scripts)
-      const imported = withScripts.some(row => row.c.imported)
+      const imported = withScripts.some(row => needsReview(row.c))
       $('#reqScriptsRow').hidden = !withScripts.length
       $('#reqWarning').hidden = !imported
       if (!touched) $('#reqScripts').checked = !imported
@@ -347,8 +347,59 @@ export function flowSteps(ctx) {
     ctx.inspector()
   }
 
+  // Por qué un paso no se puede quitar, o una cadena vacía si se puede.
+  function keepReason(n) {
+    if (ctx.current.nodes.length < 2) return t('El flujo necesita al menos un paso.')
+    if (n.type === 'join' && ctx.current.nodes.some(p => p.join === n.id))
+      return t('La unión se quita junto con su paralelo.')
+    return ''
+  }
+  function removeStep(n) {
+    const removed = new Set([n.id])
+    if (n.type === 'parallel') removed.add(n.join)
+    ctx.current.nodes = ctx.current.nodes.filter(p => !removed.has(p.id))
+    let previous
+    for (const p of ctx.current.nodes)
+      for (const [key, id] of Object.entries(routes(p)))
+        if (removed.has(id)) {
+          previous ??= p.id
+          setRoute(p, key, n.type === 'condition' ? n[key] || '' : '')
+        }
+    for (const id of removed) samples.delete(id)
+    if (removed.has(ctx.current.entry)) ctx.current.entry = ctx.current.nodes[0].id
+    ctx.selected = previous ?? ctx.current.entry
+    ctx.link = null
+    mark()
+    ctx.draw()
+    ctx.inspector()
+  }
+  // Suprimir: con una salida elegida quita su conexión; si no, quita el paso seleccionado.
+  function removeSelection() {
+    const {link} = ctx
+    const n = node(link?.id ?? ctx.selected)
+    if (!n) return
+    if (link) {
+      const linked = routes(n)[link.route]
+      ctx.link = null
+      if (linked) {
+        setRoute(n, link.route, '')
+        mark()
+      }
+      ctx.draw()
+      ctx.inspector()
+      if (linked) notify(t('Conexión quitada. Puedes deshacer el cambio.'))
+      return
+    }
+    const reason = keepReason(n)
+    if (!reason) removeStep(n)
+    notify(reason || t('Se quitó «{name}». Puedes deshacer el cambio.', {name: n.name}))
+  }
+
   return {
     arrange,
+    keepReason,
+    removeStep,
+    removeSelection,
     add,
     pickRequests,
     insertCondition,

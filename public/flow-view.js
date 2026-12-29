@@ -183,6 +183,7 @@ export function flowView(root, nodes, icon) {
   pane.onpointerdown = e => {
     if (e.button !== 0 || e.target.closest('.wfNode') || !e.isPrimary) return
     e.preventDefault()
+    document.activeElement?.blur()
     drag = {x: e.clientX - view.x, y: e.clientY - view.y}
     pane.setPointerCapture(e.pointerId)
     pane.classList.add('panning')

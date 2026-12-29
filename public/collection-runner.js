@@ -1,5 +1,5 @@
 // Ejecuta una colección o carpeta desde la app: qué solicitudes, cuántas veces, con qué datos y su informe.
-import {activeScripts} from './runner.js'
+import {activeScripts, needsReview} from './runner.js'
 import {readData} from './run-data.js'
 import {junit} from './run-report.js'
 import {checkPlan, maxIterations, runSteps} from './run-steps.js'
@@ -40,12 +40,12 @@ export function runnerDialog({dialog, download, notify, collection, folder, envi
       <div class="envChoices">
         ${
           scripts
-            ? html`<label class="toolCheck"><input type="checkbox" id="runScripts" ${collection.imported ? '' : 'checked'}>${t('Ejecutar scripts y pruebas')}</label>
+            ? html`<label class="toolCheck"><input type="checkbox" id="runScripts" ${needsReview(collection) ? '' : 'checked'}>${t('Ejecutar scripts y pruebas')}</label>
         <label class="toolCheck"><input type="checkbox" id="runKeep" checked>${t('Conservar las variables que cambien')}</label>`
             : ''
         }
         <label class="toolCheck"><input type="checkbox" id="runStopFirst">${t('Detener al primer fallo')}</label></div>
-      ${scripts && collection.imported ? html`<p class="notice">${t('Esta colección es importada. Revisa sus scripts antes de activarlos: pueden leer variables y enviar peticiones a otros destinos.')}</p>` : ''}
+      ${scripts && needsReview(collection) ? html`<p class="notice">${t('Esta colección es importada. Revisa sus scripts antes de activarlos: pueden leer variables y enviar peticiones a otros destinos.')}</p>` : ''}
       <p>${t('Entorno: {name}.', {name: environment})} ${t('Las solicitudes se envían de verdad y pueden modificar datos.')}
       ${unsaved ? t(unsaved === 1 ? 'Hay {n} solicitud con cambios sin guardar: se usa su versión guardada.' : 'Hay {n} solicitudes con cambios sin guardar: se usa su versión guardada.', {n: unsaved}) : ''}</p>
     </div>

@@ -308,7 +308,8 @@ export function requestEditor(ctx) {
 
   function scriptEditor(el) {
     const tab = ctx.active
-    const groups = scriptGroups(tab.r, collection(tab.group))
+    const c = collection(tab.group)
+    const groups = scriptGroups(tab.r, c)
     const requestEvents = tab.r.events
     const phase = tab.phase ?? 'prerequest'
     const inherited = groups
@@ -321,6 +322,12 @@ export function requestEditor(ctx) {
       <button id="example">${t('Ejemplo')}</button>
       <button id="asyncExample" title="${t('Insertar una consulta de ejemplo a la API de prueba con {{baseUrl}}')}">pm.sendRequest</button></div>
       ${!tab.allowScripts && !tab.runWithout ? html`<p class="notice">${t('Revisa ambas fases. Los scripts pueden leer y cambiar variables y enviar peticiones HTTP a otros destinos.')} <button id="skipScripts">${t('Omitir scripts')}</button></p>` : ''}
+      ${
+        c && (c.imported || tab.r.imported)
+          ? html`<p class="scriptTrust">${c.trusted ? t('Scripts activados en toda la colección «{name}».', {name: c.name}) : t('Si confías en «{name}», actívalos una vez para todas sus solicitudes y para los flujos que crees con ellas.', {name: c.name})}
+        <button id="trustScripts">${c.trusted ? t('Volver a pedir revisión') : t('Activar en toda la colección')}</button></p>`
+          : ''
+      }
       ${inherited.length ? html`<details><summary>${t('Ver scripts heredados ({n})', {n: inherited.length})}</summary><pre>${inherited.join('\n\n')}</pre></details>` : ''}
       <textarea spellcheck="false" id="script" aria-label="JavaScript" placeholder="${phase === 'test' ? 'pm.test(…)' : 'pm.variables.set(…)'}">${current.map(e => e.code).join('\n')}</textarea>`
     ctx.$('#phase').onchange = e => {
@@ -332,6 +339,16 @@ export function requestEditor(ctx) {
       tab.runWithout = !tab.allowScripts
       renderInputs()
     }
+    if (ctx.$('#trustScripts'))
+      ctx.$('#trustScripts').onclick = () => {
+        c.trusted = !c.trusted
+        for (const other of ctx.tabs.filter(o => o.group === c.id)) {
+          other.allowScripts = c.trusted
+          other.runWithout = false
+        }
+        ctx.persist()
+        renderInputs()
+      }
     if (ctx.$('#skipScripts'))
       ctx.$('#skipScripts').onclick = () => {
         tab.runWithout = true

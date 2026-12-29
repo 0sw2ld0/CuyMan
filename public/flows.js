@@ -12,6 +12,8 @@ import {flowInspector} from './flow-inspector.js'
 import {flowSharing} from './flow-sharing.js'
 import {flowHistory} from './flow-history.js'
 import {flowSteps} from './flow-steps.js'
+import {checkup} from './flow-doctor.js'
+import {doctorView} from './flow-call.js'
 import {syncRequests} from './flow-requests.js'
 import {flowCanvas} from './flow-canvas.js'
 import {html, joinHtml} from './html.js'
@@ -192,6 +194,12 @@ export function setupFlows({db, dialog, notify, esc, icon, environment, unpack, 
     get removeBranch() {
       return removeBranch
     },
+    get removeStep() {
+      return removeStep
+    },
+    get keepReason() {
+      return keepReason
+    },
     get retryBranches() {
       return retryBranches
     },
@@ -246,6 +254,9 @@ export function setupFlows({db, dialog, notify, esc, icon, environment, unpack, 
   const {refresh, cron, clearHistory, retryDialog, retryBranches, timings, refreshBranchButtons} = flowHistory(ctx)
   const {
     arrange,
+    keepReason,
+    removeStep,
+    removeSelection,
     add,
     pickRequests,
     insertCondition,
@@ -469,7 +480,16 @@ export function setupFlows({db, dialog, notify, esc, icon, environment, unpack, 
     viewport.focus(node(selected))
   }
   document.addEventListener('keydown', e => {
-    if (root.hidden || $('#modal').open || !(e.metaKey || e.ctrlKey) || e.altKey) return
+    if (root.hidden || $('#modal').open || e.altKey) return
+    if (!e.metaKey && !e.ctrlKey) {
+      if (!['Delete', 'Backspace'].includes(e.key) || e.shiftKey) return
+      // En los campos borra texto, y en el panel o el historial no se está eligiendo nada del canvas.
+      if (e.target.closest('input,textarea,select,[contenteditable],#wfEdit,.wfBar,.wfHistory,.loadDock')) return
+      e.preventDefault()
+      // Mantener la tecla pulsada no debe vaciar el flujo.
+      if (!e.repeat) removeSelection()
+      return
+    }
     if (e.key.toLowerCase() === 's') {
       e.preventDefault()
       if (!$('#wfSave').disabled) save(false)
@@ -536,7 +556,7 @@ export function setupFlows({db, dialog, notify, esc, icon, environment, unpack, 
       <div class="wfMain">
         <div class="wfPane">
           <div class="wfTools">${button('wfRequests', 'folder', t('Solicitudes'))}${button('wfHttp', 'plus', 'HTTP')}${button('wfBash', 'plus', 'Bash')}${button('wfCondition', 'plus', t('Condición'))}${button('wfParallel', 'plus', t('Paralelo'))}
-            ${button('wfGuides', 'layers', t('Ejemplos'), '')}${button('wfDebug', 'code', t('Depurar'))}${button('wfLoad', 'sliders', t('Carga'))}
+            ${button('wfGuides', 'layers', t('Ejemplos'), '')}${button('wfDoctor', 'pulse', t('Doctor'))}${button('wfDebug', 'code', t('Depurar'))}${button('wfLoad', 'sliders', t('Carga'))}
             <span id="wfHint"></span><span class="grow"></span>${button('wfArrange', 'layers', t('Ordenar'), '')}
             <div id="wfView" role="group" aria-label="${t('Vista del canvas')}"></div></div>
           <div id="wfScroll"><div id="wfCanvas"></div></div>
@@ -545,7 +565,7 @@ export function setupFlows({db, dialog, notify, esc, icon, environment, unpack, 
         <section id="wfEdit"></section>
       </div>
       <div class="wfHistory"><div><strong>${t('Historial de ejecución')}</strong> <small id="wfCount"></small>
-        <span class="grow"></span><span>${t('Selecciona un paso para ver los detalles')}</span>
+        <span class="grow"></span><span>${t('Selecciona una fila para ver las respuestas')}</span>
         <button id="wfClear" title="${t('Borrar historial')}">${icon('trash', 14)}${t('Borrar')}</button>
         <button id="wfRetryBranches" hidden>${t('↻ Ramas fallidas')}</button><button id="wfRetry" hidden></button></div>
         <div id="wfEvents"></div></div>`
@@ -596,6 +616,17 @@ export function setupFlows({db, dialog, notify, esc, icon, environment, unpack, 
           }
         }
       })
+    }
+    $('#wfDoctor').onclick = () => {
+      refreshRequests()
+      const rows = checkup(current, db)
+      dialog(
+        t('Doctor') + ' · ' + current.name,
+        html`${doctorView(
+          rows.map(({node: n, issues}) => ({name: n.name, issues})),
+          t('Todo listo para ejecutar. Las variables tienen valor o las guarda un paso anterior.')
+        )}<p class="muted">${t('Revisa la configuración sin enviar nada. Después de ejecutar, abre un paso en el historial para ver el diagnóstico de su llamada.')}</p>`
+      )
     }
     $('#wfDebug').onclick = () => {
       if (status.running.includes(current.id)) return notify(t('Espera a que finalice la ejecución en curso.'))
