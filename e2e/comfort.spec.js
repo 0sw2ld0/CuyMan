@@ -210,6 +210,115 @@ test('sugiere variables al escribir y las inserta con el teclado o el ratón', a
   await expect(page.locator('#result')).toContainText(/@example\.(com|net|org)/)
 })
 
+test('muestra el valor y el origen de una variable al pasar el ratón', async ({page}) => {
+  // Cambiar el tema guarda los datos iniciales.
+  await page.locator('[data-act=theme]').dblclick()
+  await page.evaluate(() => {
+    const db = JSON.parse(localStorage.getItem('cuyman.v1'))
+    const variable = (key, value) => ({key, value, enabled: true})
+    const env = db.envs.find(e => e.id === db.envId)
+    env.vars.push(variable('cliente', 'A-1001'), variable('apiToken', 'abc-123'), variable('nota', ''))
+    db.globals = [variable('cliente', 'tapada'), variable('canal', 'web')]
+    localStorage.setItem('cuyman.v1', JSON.stringify(db))
+  })
+  await page.reload()
+  await page.locator('.strip [data-act=new]').click()
+  const card = page.locator('#variableValue')
+  const row = page.locator('#inputs .gridRow:not(.gridHead)').first()
+  const cell = row.locator('.varField').last()
+  const value = cell.locator('input')
+  await page.locator('#fields [data-id=Cabeceras]').click()
+  await row.getByLabel('Clave').fill('X-Cliente')
+  await value.fill('{{cliente}} {{apiToken}} {{sucursal}} {{nota}} {{$guid}}')
+  await page.locator('#url').fill('{{baseUrl}}/eco')
+  await expect(cell.locator('mark')).toHaveCount(5)
+  await expect(cell.locator('mark.missing')).toHaveText(['{{sucursal}}'])
+  await expect(value).toHaveCSS('-webkit-text-fill-color', 'rgba(0, 0, 0, 0)')
+  const hover = async (field, name) => {
+    const box = await field.getByText(`{{${name}}}`, {exact: true}).boundingBox()
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+  }
+  await hover(cell, 'cliente')
+  await expect(card).toContainText('A-1001')
+  await expect(card).toContainText('Entorno · Local')
+  await shot(page, 'valor-variable')
+  // Se puede llevar el ratón hasta la tarjeta para mostrar una secreta.
+  await hover(cell, 'apiToken')
+  await expect(card).toContainText('••••••')
+  await expect(card).not.toContainText('abc-123')
+  await card.getByRole('button', {name: 'Mostrar'}).click()
+  await expect(card).toContainText('abc-123')
+  await hover(cell, 'sucursal')
+  await expect(card).toContainText('No está en el entorno activo')
+  await shot(page, 'valor-variable-falta')
+  await hover(cell, 'nota')
+  await expect(card).toContainText('Vacío')
+  await hover(cell, '$guid')
+  await expect(card).toContainText('Cambia en cada envío.')
+  await page.keyboard.press('Escape')
+  await expect(card).toBeHidden()
+  await hover(page.locator('#target'), 'baseUrl')
+  await expect(card).toContainText('http://127.0.0.1')
+  await page.mouse.move(2, 2)
+  await expect(card).toBeHidden()
+
+  // Al editar se ve el texto normal, y las flechas también muestran el valor.
+  await value.focus()
+  await expect(cell.locator('.varPaint')).toBeHidden()
+  await page.keyboard.press('Home')
+  await page.keyboard.press('ArrowRight')
+  await expect(card).toContainText('A-1001')
+  await page.keyboard.press('Escape')
+
+  // Con un texto largo, el color sigue al campo al editar y al salir.
+  const aligned = () =>
+    cell.evaluate(el => {
+      const [paint, input] = el.children
+      return paint.scrollLeft === input.scrollLeft && paint.clientWidth === input.offsetWidth - 26
+    })
+  await value.fill('x '.repeat(200) + '{{cliente}}')
+  await expect.poll(aligned).toBe(true)
+  await page.locator('#url').focus()
+  await expect.poll(aligned).toBe(true)
+
+  // En el cuerpo se mide el texto aunque haya varias líneas y desplazamiento.
+  await page.locator('#method').selectOption('POST')
+  await page.locator('#fields [data-id=Cuerpo]').click()
+  await page.locator('#format').selectOption('JSON')
+  const body = page.locator('#payload')
+  await body.fill('\n'.repeat(60) + '{{canal}}')
+  const box = await body.evaluate(el => {
+    el.scrollTop = el.scrollHeight
+    const {x, bottom} = el.getBoundingClientRect()
+    return {x, bottom}
+  })
+  // El desplazamiento cierra la tarjeta, así que se espera a que termine moviendo de nuevo el ratón.
+  await expect(async () => {
+    await page.mouse.move(box.x + 28, box.bottom - 20)
+    await page.mouse.move(box.x + 30, box.bottom - 20)
+    await expect(card).toContainText('web', {timeout: 500})
+  }).toPass({timeout: 5000})
+  await expect(card).toContainText('Globales')
+  await shot(page, 'valor-variable-cuerpo')
+  await page.locator('#format').selectOption('form-data')
+  await expect(card).toBeHidden()
+  await page.locator('#addText').click()
+  const part = page.locator('#parts .varField').last()
+  await part.locator('input').fill('{{cliente}}')
+  await page.locator('#url').focus()
+  await hover(part, 'cliente')
+  await expect(card).toContainText('A-1001')
+  await shot(page, 'valor-variable-formulario')
+
+  await page.locator('#fields [data-id=Autorización]').click()
+  await page.locator('#auth').selectOption('basic')
+  await page.locator('#user').fill('{{cliente}}')
+  await page.locator('#url').focus()
+  await hover(page.locator('.authFields'), 'cliente')
+  await expect(card).toContainText('A-1001')
+  await shot(page, 'valor-variable-autorizacion')
+})
+
 test('envía un archivo como cuerpo sin cambiarlo', async ({page}) => {
   await send(page, '/subir', 'PUT')
   await page.locator('#fields [data-id=Cuerpo]').click()

@@ -3,6 +3,7 @@ import {authName, authTypes, isReference, newAuth, readAuth, vaultName, visibleF
 import {html} from './html.js'
 import {language, t} from './i18n.js'
 import {toolRequest} from './tools.js'
+import {variableField} from './variable-values.js'
 
 // Inicios de sesión en curso: identidad de la autorización → {login, done}.
 const logins = new Map()
@@ -105,7 +106,8 @@ export function authEditor(el, {auth, inherited, resolve, onChange, notify, ids,
       return html`<label>${name}<select ${attributes}>${options.map(o => option(o, optionName(id, o), value))}</select></label>`
     if (json)
       return html`<label class="authWide">${name}<textarea ${attributes} rows="3" spellcheck="false" placeholder="${placeholders[id] ?? '{}'}">${value}</textarea></label>`
-    return html`<label>${name}<input ${attributes} ${secret && !isReference(value) ? html`type="password"` : ''} autocomplete="off" spellcheck="false" placeholder="${placeholders[id] ?? (secret ? reference() : '')}" value="${value}"></label>`
+    const input = html`<input ${attributes} ${secret && !isReference(value) ? html`type="password"` : ''} autocomplete="off" spellcheck="false" placeholder="${placeholders[id] ?? (secret ? reference() : '')}" value="${value}">`
+    return html`<label>${name}${variableField(input)}</label>`
   }
   function draw() {
     closed?.abort()

@@ -727,11 +727,17 @@ mark.missing {
 .gridRow + .gridRow {
   border-top: 1px solid var(--line);
 }
-.gridRow > :is(input, span) + :is(input, span) {
+.gridRow > :is(.varField, span) + :is(.varField, span) {
   border-left: 1px solid var(--line);
+}
+.gridRow > span + span,
+.gridRow .varField > input {
   padding: 0 13px;
 }
-.gridRow span {
+.gridRow .varPaint {
+  margin: 0 13px;
+}
+.gridRow > span {
   display: flex;
   align-items: center;
 }
@@ -747,7 +753,7 @@ mark.missing {
 .gridRow input:focus {
   background: var(--tint);
 }
-.gridRow:has(input:not(:checked)[type='checkbox']) > input {
+.gridRow:has(input:not(:checked)[type='checkbox']) :is(.varField > input, .varPaint, mark) {
   text-decoration: line-through;
   color: var(--muted);
 }
@@ -1034,10 +1040,9 @@ h2 {
   font-weight: 400;
   width: 100%;
 }
-.content .gridRow > input {
+.content .gridRow .varField > input {
   border-radius: 0;
   border: none;
-  border-left: 1px solid var(--line);
 }
 .content p {
   color: var(--mid);
@@ -1403,13 +1408,21 @@ details summary {
   width: 15px;
   height: 15px;
 }
+.part > input:not([type]),
+.part .varField,
+.pick,
+.part select {
+  border-left: 1px solid var(--line);
+  flex: 1;
+  min-width: 0;
+}
 .part input:not([type]),
 .pick,
 .part select {
   padding: 9px 11px;
-  border-left: 1px solid var(--line);
-  flex: 1;
-  min-width: 0;
+}
+.part .varPaint {
+  margin: 0 11px;
 }
 .part select {
   flex: 0 0 90px;
@@ -1456,6 +1469,9 @@ details summary {
   .pick,
   .part select {
     padding-inline: 5px;
+  }
+  .part .varPaint {
+    margin-inline: 5px;
   }
   .brand {
     font-size: 16px;
@@ -1774,6 +1790,95 @@ details summary {
 #variableList small {
   color: var(--muted);
   font-size: 11px;
+}
+
+/* Variables resaltadas dentro de un campo. La capa y el campo comparten celda y márgenes. */
+.varField {
+  display: grid;
+  min-width: 0;
+}
+.varField > * {
+  grid-area: 1 / 1;
+  min-width: 0;
+}
+.varField > input {
+  width: 100%;
+}
+.varPaint {
+  display: grid;
+  align-items: center;
+  overflow: hidden;
+  white-space: pre;
+  pointer-events: none;
+  contain: inline-size;
+}
+.varField.painted > input:not(:focus) {
+  -webkit-text-fill-color: transparent;
+}
+.varField:focus-within > .varPaint {
+  visibility: hidden;
+}
+.authFields .varPaint {
+  margin: 0 12px;
+  font-size: 13px;
+  font-weight: 400;
+}
+
+/* Valor de una variable al pasar el ratón */
+#variableValue {
+  position: fixed;
+  z-index: 50;
+  width: max-content;
+  max-width: min(420px, calc(100vw - 16px));
+  max-height: 246px;
+  overflow: auto;
+  padding: 11px 14px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  box-shadow: 0 10px 34px var(--shadow-strong);
+  font-size: 13px;
+}
+#variableValue[hidden] {
+  display: none;
+}
+#variableValue strong {
+  color: var(--accent-ink);
+  font: 600 12px/1.6 var(--mono);
+  overflow-wrap: anywhere;
+}
+#variableValue.missing strong {
+  color: var(--red);
+}
+#variableValue dl {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 5px 14px;
+  margin: 7px 0 0;
+}
+#variableValue dt {
+  color: var(--muted);
+}
+#variableValue dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+#variableValue code {
+  font: 12px/1.6 var(--mono);
+  white-space: pre-wrap;
+}
+#variableValue em {
+  color: var(--muted);
+}
+#variableValue button {
+  margin-left: 8px;
+  color: var(--accent-ink);
+  text-decoration: underline;
+}
+#variableValue p {
+  margin: 6px 0 0;
+  max-width: 300px;
+  color: var(--mid);
 }
 
 /* Búsqueda y vista previa de la respuesta */
