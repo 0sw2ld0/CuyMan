@@ -3,7 +3,7 @@ import {testingDialog} from './testing.js'
 import {appendTests} from './generate-tests.js'
 import {authorize, compareDialog, toolRequest} from './tools.js'
 import {activeScripts, scriptInput, applyScript, assign} from './runner.js'
-import {newAuth, withAuth} from './auth.js'
+import {newAuth, vaultName, withAuth} from './auth.js'
 import {collectionTree} from './app-tree.js'
 import {runnerDialog} from './collection-runner.js'
 import {curlDialog} from './curl-import.js'
@@ -27,6 +27,7 @@ import {
   importEnv
 } from './model.js'
 import {variableSuggestions} from './autocomplete.js'
+import {paintFields, paintReferences, variableValues} from './variable-values.js'
 import {dynamicNames, dynamicValue} from './dynamic.js'
 import {graphqlExplorer} from './graphql-explorer.js'
 import {eventReader, liveLog, readLines} from './live.js'
@@ -517,39 +518,49 @@ const scopeVars = c => [...(db.globals ?? []), ...(c?.vars ?? []), ...(environme
 function variables() {
   return {vars: scopeVars(collection(active.group))}
 }
-// Variables que se pueden usar en un campo, de mayor a menor prioridad y sin repetir.
-function suggestedVariables(field) {
+// Variables con nombre que ve un campo, de mayor a menor prioridad y sin repetir, o nada si no las usa.
+function fieldVariables(field) {
   const host = field.closest('#groupAuth')
   if (!host && !field.closest('#editor')) return
   const c = host ? host.collection : collection(active.group)
+  const env = environment()
   const scopes = [
-    [environment()?.vars, environment()?.name],
-    [c?.vars, t('Colección')],
-    [db.globals, t('Globales')]
+    [env?.vars, env?.name, t('Entorno · {name}', {name: env?.name})],
+    [c?.vars, t('Colección'), t('Colección · {name}', {name: c?.name})],
+    [db.globals, t('Globales'), t('Globales')]
   ]
   const rows = new Map()
-  for (const [vars, scope] of scopes)
+  for (const [vars, scope, origin] of scopes) {
+    const own = new Map()
+    // Si una clave se repite en el mismo ámbito vale la última, como al enviar.
     for (const {key, value, type, enabled} of vars ?? [])
       if (enabled && key && !rows.has(key))
-        rows.set(key, {key, value, scope, secret: type === 'secret' || sensitive.test(key)})
+        own.set(key, {key, value, scope, origin, secret: type === 'secret' || sensitive.test(key)})
+    for (const [key, row] of own) rows.set(key, row)
+  }
+  return rows
+}
+function suggestedVariables(field) {
+  const rows = fieldVariables(field)
+  if (!rows) return
   return [...rows.values(), ...dynamicNames.map(key => ({key, value: dynamicValue(key), scope: t('Dinámica')}))]
+}
+// Busca una variable por su nombre, para resaltarla y mostrar su valor.
+function variableLookup(field) {
+  const rows = fieldVariables(field)
+  if (!rows) return
+  return key => {
+    if (dynamicNames.includes(key)) return {value: dynamicValue(key), scope: t('Dinámica'), dynamic: true}
+    if (field.dataset.auth && vaultName('{{' + key + '}}')) return {scope: t('Llavero'), vault: true}
+    const row = rows.get(key)
+    return row && {value: row.value, scope: row.origin, secret: row.secret}
+  }
 }
 function paintUrl() {
   const input = $('#url')
-  const found = new Set([
-    ...dynamicNames,
-    ...variables()
-      .vars.filter(v => v.enabled)
-      .map(v => v.key)
-  ])
-  $('#highlight').innerHTML = joinHtml(
-    input.value
-      .split(/({{[^{}]+}})/)
-      .map((part, i) =>
-        i % 2 ? html`<mark class="${found.has(part.slice(2, -2).trim()) ? '' : 'missing'}">${part}</mark>` : part
-      )
-  )
+  $('#highlight').innerHTML = paintReferences(input.value, variableLookup(input))
   $('#highlight').scrollLeft = input.scrollLeft
+  paintFields($('#inputs'), variableLookup)
 }
 function sendButton() {
   const {controller, result, socket} = active
@@ -1102,6 +1113,7 @@ document.addEventListener('click', event => {
   }
 })
 variableSuggestions(suggestedVariables)
+variableValues(variableLookup, [$('#inputs'), modal])
 $('#filter').oninput = renderTree
 $('#address').onsubmit = event => {
   event.preventDefault()

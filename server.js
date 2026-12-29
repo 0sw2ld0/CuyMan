@@ -46,6 +46,7 @@ const assets = new Map(
     'dynamic.js': 'text/javascript',
     'response-view.js': 'text/javascript',
     'autocomplete.js': 'text/javascript',
+    'variable-values.js': 'text/javascript',
     'graphql.js': 'text/javascript',
     'graphql-explorer.js': 'text/javascript',
     'live.js': 'text/javascript',

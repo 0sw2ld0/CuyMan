@@ -29,8 +29,8 @@ export function suggest(items, query) {
 
 const copied =
   'font letter-spacing line-height text-indent text-transform tab-size word-break overflow-wrap padding border box-sizing'
-// Posición del cursor en la ventana. Copia el campo en un elemento invisible y mide dónde cae el texto.
-function caretPosition(field, index) {
+// Elemento invisible con la misma letra y el mismo ancho que un campo, para medir dónde cae su texto.
+export function fieldMirror(field) {
   const area = field.tagName === 'TEXTAREA'
   const style = getComputedStyle(field)
   const mirror = document.createElement('div')
@@ -40,9 +40,18 @@ function caretPosition(field, index) {
     visibility: 'hidden',
     top: 0,
     left: 0,
-    width: area ? field.offsetWidth + 'px' : 'max-content',
+    // Sin la barra de desplazamiento, que en algunos sistemas quita sitio al texto.
+    width: area
+      ? field.clientWidth + parseFloat(style.borderLeftWidth) + parseFloat(style.borderRightWidth) + 'px'
+      : 'max-content',
     whiteSpace: area ? 'pre-wrap' : 'pre'
   })
+  return mirror
+}
+// Posición del cursor en la ventana.
+function caretPosition(field, index) {
+  const area = field.tagName === 'TEXTAREA'
+  const mirror = fieldMirror(field)
   const mark = document.createElement('span')
   mark.textContent = '{{'
   mirror.append(field.value.slice(0, index), mark)

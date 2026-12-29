@@ -18,6 +18,7 @@ import {t} from './i18n.js'
 import {formatBytes} from './response-view.js'
 import {liveEditor} from './live-editor.js'
 import {fieldsOf} from './session.js'
+import {variableField} from './variable-values.js'
 
 export function requestEditor(ctx) {
   const {button, changed, collection, option, paintUrl} = ctx
@@ -59,8 +60,8 @@ export function requestEditor(ctx) {
       const line = document.createElement('div')
       line.className = 'gridRow'
       line.innerHTML = html`<span><input type="checkbox" aria-label="${t('Activar fila')}" ${row.enabled ? 'checked' : ''}></span>
-        <input aria-label="${labels[0]}" spellcheck="false" placeholder="${labels[0]}" value="${row.key}">
-        <input aria-label="${labels[1]}" spellcheck="false" placeholder="${labels[1]}" value="${row.value}">
+        ${variableField(html`<input aria-label="${labels[0]}" spellcheck="false" placeholder="${labels[0]}" value="${row.key}">`)}
+        ${variableField(html`<input aria-label="${labels[1]}" spellcheck="false" placeholder="${labels[1]}" value="${row.value}">`)}
         ${button('removeRow', 'trash', t('Quitar fila'))}`
       root.append(line)
       const [enabled, k, v] = line.querySelectorAll('input')
@@ -253,9 +254,9 @@ export function requestEditor(ctx) {
         row.className = 'part'
         const filenames = p.files.map(f => f.name).join(', ')
         row.innerHTML = html`<input type="checkbox" aria-label="${t('Activar campo')}" ${p.enabled ? 'checked' : ''}>
-          <input placeholder="${t('Clave')}" aria-label="${t('Clave del campo')}" value="${p.key}">
+          ${variableField(html`<input placeholder="${t('Clave')}" aria-label="${t('Clave del campo')}" value="${p.key}">`)}
           <select aria-label="${t('Tipo de campo')}">${option('text', t('Texto'), p.type)}${option('file', t('Archivo'), p.type)}</select>
-          ${p.type === 'text' ? html`<input placeholder="${t('Valor')}" aria-label="${t('Valor del campo')}" value="${p.value}">` : html`<label class="pick"><input type="file" multiple aria-label="${t('Adjuntar archivos')}"><span class="clip">${filenames || (p.src ? t('Elegir · {file}', {file: p.src}) : t('Elegir archivos…'))}</span></label>`}
+          ${p.type === 'text' ? variableField(html`<input placeholder="${t('Valor')}" aria-label="${t('Valor del campo')}" value="${p.value}">`) : html`<label class="pick"><input type="file" multiple aria-label="${t('Adjuntar archivos')}"><span class="clip">${filenames || (p.src ? t('Elegir · {file}', {file: p.src}) : t('Elegir archivos…'))}</span></label>`}
           ${button('removePart', 'trash', t('Quitar campo'))}`
         const [enabled, key, value] = row.querySelectorAll('input')
         enabled.onchange = () => {
@@ -298,7 +299,7 @@ export function requestEditor(ctx) {
     function add(type) {
       r.parts.push(part('', type))
       update()
-      ctx.$('#parts .part:last-child input:nth-child(2)').focus()
+      ctx.$('#parts .part:last-child .varField input').focus()
     }
     ctx.$('#addText').onclick = () => add('text')
     ctx.$('#addFile').onclick = () => add('file')

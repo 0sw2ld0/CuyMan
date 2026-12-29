@@ -2,6 +2,13 @@
 
 Cambios de cada versión de CuyMan, de la más reciente a la más antigua. Las versiones anteriores a la 0.27.0 se describen en [GitHub Releases](https://github.com/0sw2ld0/CuyMan/releases).
 
+## Sin publicar
+
+### Cambios
+
+- Al pasar el ratón por una variable, como `{{baseUrl}}`, se ve su valor actual y de dónde sale. Funciona en la URL, los parámetros, las cabeceras, el cuerpo, la autorización y los scripts. Las secretas quedan ocultas hasta pulsar **Mostrar**.
+- Las variables se resaltan también en los parámetros, las cabeceras, los formularios y la autorización, y en rojo si no existen.
+
 ## 0.35.0 · 2026-12-29
 
 ### Cambios

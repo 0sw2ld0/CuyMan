@@ -12,6 +12,7 @@ import {runCollection, select} from '../client.js'
 import {previewStore} from '../preview.js'
 import {newAuth} from '../public/auth.js'
 import {openReference, suggest} from '../public/autocomplete.js'
+import {paintReferences, splitReferences} from '../public/variable-values.js'
 import {generateCode} from '../public/codegen.js'
 import {importCurl} from '../public/curl-import.js'
 import {dynamicNames, dynamicValue} from '../public/dynamic.js'
@@ -262,4 +263,18 @@ test('reconoce el tipo de la respuesta y propone la extensión del archivo', () 
   assert.equal(extension('application/atom+xml'), 'xml')
   assert.equal(extension('text/plain'), 'txt')
   assert.equal(extension('application/raro', {isText: false}), 'bin')
+})
+
+test('separa las referencias de un texto, marca las que faltan y escapa el resto', () => {
+  assert.deepEqual(splitReferences('Bearer {{ token }}{{id}}!'), [
+    {text: 'Bearer ', start: 0},
+    {text: '{{ token }}', start: 7, key: 'token'},
+    {text: '{{id}}', start: 18, key: 'id'},
+    {text: '!', start: 24}
+  ])
+  assert.deepEqual(splitReferences('{{sin cerrar'), [{text: '{{sin cerrar', start: 0}])
+  assert.equal(
+    String(paintReferences('<b>{{id}}{{otra}}', key => key === 'id')),
+    '&lt;b&gt;<mark class="">{{id}}</mark><mark class="missing">{{otra}}</mark>'
+  )
 })
