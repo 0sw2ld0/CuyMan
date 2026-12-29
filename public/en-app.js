@@ -10,6 +10,45 @@ export const en = {
     'If you trust “{name}”, turn them on once for all its requests and for the flows you create with them.',
   'Volver a pedir revisión': 'Ask for review again',
   'Activar en toda la colección': 'Turn on for the whole collection',
+  'Espacio de trabajo': 'Workspace',
+  'Colecciones, entornos y flujos en un archivo.': 'Collections, environments and flows in one file.',
+  'Compartir todo el espacio de trabajo': 'Share the whole workspace',
+  'El archivo supera 20 MiB.': 'The file is over 20 MiB.',
+  'Elige al menos un elemento.': 'Select at least one item.',
+  'Compartir espacio de trabajo': 'Share workspace',
+  'Variables globales': 'Global variables',
+  'Incluir tokens y contraseñas de variables y solicitudes': 'Include tokens and passwords from variables and requests',
+  'Se comparten los datos guardados, sin historial ni respuestas de los flujos. Revisa las direcciones, los cuerpos, los scripts y los comandos Bash: pueden contener datos privados.':
+    "Saved data is shared, without the flows' history or responses. Check addresses, bodies, scripts and Bash commands: they may contain private data.",
+  'Descargar archivo': 'Download file',
+  'El espacio de trabajo supera 20 MiB. Comparte menos elementos.': 'The workspace is over 20 MiB. Share fewer items.',
+  'Archivo listo. La otra persona lo abre con Importar → Espacio de trabajo.':
+    'File ready. The other person opens it with Import → Workspace.',
+  'El archivo llevará tus credenciales en texto plano. Envíalo solo por un canal seguro.':
+    'The file will carry your credentials in plain text. Send it only through a secure channel.',
+  'Valores que no viajan: {list}': 'Values left out: {list}',
+  'No se encontraron tokens ni contraseñas en variables, cabeceras, parámetros o cuerpos.':
+    'No tokens or passwords were found in variables, headers, params or bodies.',
+  'No se pueden compartir estos flujos: {list}': "These flows can't be shared: {list}",
+  'Importar espacio de trabajo': 'Import workspace',
+  'Variables globales que aún no tienes': "Global variables you don't have yet",
+  'Se añade a lo que ya tienes, sin sustituir nada. Los flujos llegan sin horario y nada se ejecuta al importar.':
+    'Added to what you already have, without replacing anything. Flows arrive without a schedule and nothing runs on import.',
+  'Espacio importado, salvo estos flujos: {list}': 'Workspace imported, except these flows: {list}',
+  'Espacio de trabajo importado.': 'Workspace imported.',
+  'Elige el entorno «{name}» arriba y completa los valores vacíos.':
+    'Pick the “{name}” environment at the top and fill in the empty values.',
+  '{n} solicitud': '{n} request',
+  '{n} solicitudes': '{n} requests',
+  '{n} variable': '{n} variable',
+  '{n} variables': '{n} variables',
+  '{n} solicitud tiene scripts. Llegan desactivados hasta que los revises.':
+    '{n} request has scripts. They stay off until you review them.',
+  '{n} solicitudes tienen scripts. Llegan desactivados hasta que los revises.':
+    '{n} requests have scripts. They stay off until you review them.',
+  'Espacio de trabajo no válido.': 'Invalid workspace.',
+  'Este archivo es de una versión más nueva de CuyMan. Actualízala.':
+    'This file is from a newer version of CuyMan. Update the app.',
   Solicitudes: 'Requests',
   Flujos: 'Flows',
   'Mapa, impacto, código y permisos MCP': 'Map, impact, code and MCP permissions',

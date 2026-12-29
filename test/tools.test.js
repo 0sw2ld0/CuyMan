@@ -5,6 +5,7 @@ import {openApi} from '../openapi.js'
 import {prepare, request, storable, exportCollection, importCollection, curl} from '../public/model.js'
 import {differences} from '../public/diff.js'
 import {mockServer} from '../mock.js'
+import {captureRoutes, flowCall, mockEnvironment} from '../public/mock-capture.js'
 import {debuggerSession} from '../debug.js'
 import {newAuth} from '../public/auth.js'
 import {vaultChannel} from '../vault.js'
@@ -266,4 +267,95 @@ test('el mock cuenta fallos por ruta, valida los códigos y reinicia al aplicar'
   assert.ok(state.rows.every(r => !('called' in r)))
   await mock.handle({action: 'start', rows: state.rows})
   assert.equal((await get('2')).status, 429)
+})
+
+test('las llamadas ejecutadas se convierten en rutas y conservan estado, tipo y cuerpo', async t => {
+  const json = [['Content-Type', 'application/json; charset=utf-8']]
+  const call = (method, path, status, body, headers = json) => ({
+    ...{name: method + ' ' + path, method, url: 'https://api.ejemplo.com/v1' + path, status, headers, body}
+  })
+  const {rows, added, repeated, skipped, first} = captureRoutes(
+    [
+      call('GET', '/usuarios?pagina=1', 500, '{"error":1}'),
+      call('GET', '/usuarios?pagina=2', 200, '[1]'),
+      call('GET', '/usuarios', 503, '{"error":2}'),
+      call('POST', '/usuarios', 201, {id: 7}),
+      call('GET', '/informe', 200, '<b>hola</b>', [['content-type', 'text/html; charset=utf-8']]),
+      call('GET', '/roto', 200, 'no es json'),
+      call('GET', '/grande', 200, 'x'.repeat(1024 * 1024 + 1)),
+      {name: 'Foto', problem: 'La respuesta no es texto.'},
+      {...call('GET', '/caido', -1, ''), name: 'Caído'}
+    ],
+    [{method: 'GET', path: '/v1/usuarios', status: 200, delay: 0, json: true, body: 'vieja'}]
+  )
+  assert.deepEqual([added, repeated, skipped.length], [4, 2, 3])
+  assert.equal(first.path, '/v1/usuarios')
+  assert.deepEqual(
+    rows.map(r => [r.method, r.path, r.status, r.json]),
+    [
+      ['GET', '/v1/usuarios', 200, true],
+      ['POST', '/v1/usuarios', 201, true],
+      ['GET', '/v1/informe', 200, false],
+      ['GET', '/v1/roto', 200, false]
+    ]
+  )
+  const mock = mockServer()
+  t.after(mock.close)
+  const {origin} = await mock.handle({action: 'start', rows})
+  const get = async (path, init) => {
+    const res = await fetch(origin + path, init)
+    return [res.status, res.headers.get('content-type'), await res.text()]
+  }
+  assert.deepEqual(await get('/v1/usuarios?pagina=9'), [200, 'application/json; charset=utf-8', '[1]'])
+  assert.equal((await get('/v1/usuarios', {method: 'POST'}))[0], 201)
+  assert.deepEqual(await get('/v1/informe'), [200, 'text/html; charset=utf-8', '<b>hola</b>'])
+  // Las rutas y su origen siguen ahí al volver a abrir el diálogo.
+  assert.equal((await mock.handle({action: 'status'})).rows[0].source, 'https://api.ejemplo.com')
+  await assert.rejects(mock.handle({action: 'start', rows: [{...rows[0], type: 'a\r\nX: 1'}]}), /contenido/)
+
+  // Una llamada del historial llega con el cuerpo ya interpretado y los secretos ocultos.
+  const event = {step: 'Token'}
+  const response = {status: 200, headers: json, body: {access_token: '***'}}
+  const request = {method: 'POST', url: 'https://sso.ejemplo.com/token'}
+  assert.match(
+    captureRoutes([flowCall({event, details: {request, response}})]).rows[0].body,
+    /"access_token": "\*\*\*"/
+  )
+  const silent = {request, response: {status: 200, headers: json}, recordBody: false}
+  assert.match(captureRoutes([flowCall({event, details: silent})]).skipped[0], /^Token · .*cuerpos/)
+})
+
+test('el entorno del mock copia el elegido y solo cambia las direcciones simuladas', () => {
+  const row = (key, value, enabled = true) => ({key, value, enabled})
+  const db = {
+    envId: 'e1',
+    globals: [row('sso', 'https://sso.ejemplo.com')],
+    collections: [{vars: [row('api', 'https://otro.ejemplo.com'), row('pagos', 'https://api.ejemplo.com/pagos')]}],
+    envs: [{id: 'e1', name: 'QA', vars: [row('api', 'https://api.ejemplo.com/v1'), row('user', 'ana')]}]
+  }
+  const origins = ['https://api.ejemplo.com', 'https://sso.ejemplo.com', 'https://fija.ejemplo.com']
+  const first = mockEnvironment(db, origins, 'http://127.0.0.1:5001')
+  assert.deepEqual([first.changed, first.literal], [3, ['https://fija.ejemplo.com']])
+  assert.equal(first.env.name, 'Mock · QA')
+  assert.deepEqual(Object.fromEntries(first.env.vars.map(v => [v.key, v.value])), {
+    ...{api: 'http://127.0.0.1:5001/v1', user: 'ana'},
+    ...{pagos: 'http://127.0.0.1:5001/pagos', sso: 'http://127.0.0.1:5001'}
+  })
+  assert.equal(db.envs[0].vars[0].value, 'https://api.ejemplo.com/v1')
+
+  // Con otro puerto actualiza el mismo entorno, aunque ahora sea el elegido.
+  db.envId = first.env.id
+  const again = mockEnvironment(db, origins, 'http://127.0.0.1:6002')
+  assert.equal(again.env, first.env)
+  assert.equal(db.envs.length, 2)
+  assert.equal(again.env.vars[0].value, 'http://127.0.0.1:6002/v1')
+
+  // Un dominio que solo empieza igual no cuenta, y sin variables no se crea nada.
+  const none = {
+    envId: 'x',
+    globals: [],
+    collections: [],
+    envs: [{id: 'x', name: 'A', vars: [row('u', 'https://api.ejemplo.com.mx')]}]
+  }
+  assert.deepEqual([mockEnvironment(none, origins, 'http://127.0.0.1:1').changed, none.envs.length], [0, 1])
 })

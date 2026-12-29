@@ -37,6 +37,8 @@ function validRoutes(rows) {
       ) {
         throw Error(t('Indica de 0 a 1000 fallos iniciales y un código de error entre 400 y 599.'))
       }
+      if (r.type !== undefined && (typeof r.type !== 'string' || !/^[\w.+-]{1,60}\/[\w.+-]{1,60}$/.test(r.type)))
+        throw Error(t('Tipo de contenido inválido.'))
       const path = new URL(r.path, 'http://localhost').pathname
       const key = r.method + ' ' + path
       if (keys.has(key)) throw Error(t('Ruta duplicada') + ' · ' + key)
@@ -105,7 +107,7 @@ export function mockServer() {
       }
     }
     res.writeHead(status, {
-      'Content-Type': (route && !route.json ? 'text/plain' : 'application/json') + '; charset=utf-8'
+      'Content-Type': (route && !route.json ? (route.type ?? 'text/plain') : 'application/json') + '; charset=utf-8'
     })
     res.end(body)
   }

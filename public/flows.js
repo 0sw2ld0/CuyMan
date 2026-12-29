@@ -12,13 +12,14 @@ import {flowInspector} from './flow-inspector.js'
 import {flowSharing} from './flow-sharing.js'
 import {flowHistory} from './flow-history.js'
 import {flowSteps} from './flow-steps.js'
+import {freeName} from './workspace.js'
 import {checkup} from './flow-doctor.js'
 import {doctorView} from './flow-call.js'
 import {syncRequests} from './flow-requests.js'
 import {flowCanvas} from './flow-canvas.js'
 import {html, joinHtml} from './html.js'
 
-export function setupFlows({db, dialog, notify, esc, icon, environment, unpack, download, openRequest}) {
+export function setupFlows({db, dialog, notify, esc, icon, environment, unpack, download, openRequest, openMock}) {
   const root = $('#flows')
   const samples = new Map()
   // Variables que cambiaron los scripts al probar pasos sueltos. Se pierden al cambiar de flujo.
@@ -175,6 +176,9 @@ export function setupFlows({db, dialog, notify, esc, icon, environment, unpack, 
     },
     get openDraft() {
       return openDraft
+    },
+    get openMock() {
+      return openMock
     },
     get openRequest() {
       return openRequest
@@ -831,6 +835,19 @@ export function setupFlows({db, dialog, notify, esc, icon, environment, unpack, 
       warnings.push(t('Hay fallidos que solo están en memoria.'))
     return warnings.join(' ')
   }
+  // Cambia el entorno del flujo abierto si está a la vista. Si no, solo se actualiza la lista de su panel.
+  function useEnvironment(id) {
+    if (!current) return false
+    const used = !root.hidden && current.nodes.some(n => n.request)
+    if (used) {
+      samples.clear()
+      tried = []
+      if (syncRequests(current, db, id)) mark()
+      draw()
+    }
+    inspector()
+    return used
+  }
   async function mockFlow({method, url, initialFailures, delay}) {
     try {
       apply(await api('list'), true)
@@ -876,5 +893,43 @@ export function setupFlows({db, dialog, notify, esc, icon, environment, unpack, 
       notify(e.message)
     }
   }
-  return {fromCollection, restartWarning, share, importFlow, reviewFlow, mockFlow, catalog}
+  // Los flujos guardados con su archivo para compartir. El que no se pueda exportar se omite con su motivo.
+  async function shareable() {
+    apply(await api('list'), true)
+    const rows = [],
+      failed = []
+    for (const flow of structuredClone(saved))
+      try {
+        syncRequests(flow, db)
+        rows.push({flow, document: (await api('exportFlow', {flow})).document})
+      } catch (e) {
+        failed.push(flow.name + ' · ' + e.message)
+      }
+    return {rows, failed}
+  }
+  // Guarda un flujo recibido. `prepare` lo completa antes de guardarlo.
+  async function adopt(document, prepare) {
+    const {draft} = await api('importFlow', {document})
+    apply(await api('list'), true)
+    prepare(draft)
+    draft.name = freeName(
+      draft.name,
+      choices().map(f => f.name)
+    )
+    apply(await api('save', {flow: draft}), true)
+    apply(await api('list'), true)
+    if (!root.hidden && current) render()
+  }
+  return {
+    shareable,
+    adopt,
+    fromCollection,
+    useEnvironment,
+    restartWarning,
+    share,
+    importFlow,
+    reviewFlow,
+    mockFlow,
+    catalog
+  }
 }

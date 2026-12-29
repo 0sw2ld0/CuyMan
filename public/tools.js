@@ -3,6 +3,7 @@ import {authName} from './auth.js'
 import {differences} from './diff.js'
 import {methods, request} from './model.js'
 import {html, joinHtml} from './html.js'
+import {captureRoutes} from './mock-capture.js'
 
 const $ = s => document.querySelector(s)
 const vault = window.webkit?.messageHandlers?.cuymanVault
@@ -208,7 +209,8 @@ export function compareDialog({dialog, envs, selected, method, url, run, editEnv
   }
 }
 
-export async function mockDialog({dialog, notify, use, copy, unpack, openFlow}) {
+// `calls` son llamadas ya ejecutadas que se añaden como rutas; `executed` devuelve las de esta sesión.
+export async function mockDialog({dialog, use, copy, unpack, openFlow, calls, executed, useEnvironment}) {
   const call = (action, data) => toolRequest('mock', {action, ...data})
   const state = await call('status')
   const fresh = () => ({
@@ -244,10 +246,31 @@ export async function mockDialog({dialog, notify, use, copy, unpack, openFlow}) 
   ]
   let rows = state.rows.length ? state.rows : [fresh()],
     current = 0
+  let summary = ''
+  // Añade rutas de lo ejecutado. La ruta de ejemplo sin tocar sobra.
+  function capture(list) {
+    const initial = !state.rows.length && rows.length === 1 && JSON.stringify(rows[0]) === JSON.stringify(fresh())
+    const result = captureRoutes(list, initial ? [] : rows)
+    if (result.rows.length) rows = result.rows
+    current = Math.max(0, rows.indexOf(result.first))
+    summary = [
+      result.added
+        ? t(result.added === 1 ? 'Se añadió {n} ruta de lo ejecutado.' : 'Se añadieron {n} rutas de lo ejecutado.', {
+            n: result.added
+          })
+        : t('No se añadió ninguna ruta.'),
+      result.repeated ? t('Las llamadas repetidas a la misma ruta usan la última respuesta correcta.') : '',
+      result.skipped.length ? t('Sin simular: {list}', {list: result.skipped.join(', ')}) : ''
+    ]
+      .filter(Boolean)
+      .join(' ')
+  }
+  if (calls) capture(calls)
   dialog(
     t('Servidor simulado'),
     html`<div class="toolStack wideTool" id="mockBox">
-    <details id="mockGuide" ${state.origin ? '' : 'open'}>
+    <p id="mockCaptured" class="notice" role="status" hidden></p>
+    <details id="mockGuide" ${state.origin || calls ? '' : 'open'}>
       <summary>${t('Guía rápida · Tu primer mock')}</summary>
       <div class="mockSteps"><b>1 · ${t('Elige un ejemplo')}</b><b>2 · ${t('Edita e inicia')}</b><b>3 · ${t('Prueba la ruta')}</b></div>
       <div class="mockExamples">${examples.map(([key, title, meta]) => html`<button type="button" data-mock-example="${key}"><b>${title}</b><small>${meta}</small></button>`)}</div>
@@ -257,11 +280,11 @@ export async function mockDialog({dialog, notify, use, copy, unpack, openFlow}) 
       ${btn('mockStop', t('Detener'), 'danger')}${btn('mockStart', t('Iniciar'), 'primary')}</div>
     <p>${t('Solo en esta Mac. El puerto 0 elige uno libre. Las rutas y las respuestas se mantienen en memoria hasta detener el servidor o cerrar CuyMan.')}</p>
     <div class="toolLine" id="mockActions" hidden>
-      ${btn('mockTry', t('Probar ruta'), 'primary')}${btn('mockFlow', t('Crear flujo paralelo'))}
+      ${btn('mockTry', t('Probar ruta'), 'primary')}${btn('mockEnv', t('Usar en un entorno'))}${btn('mockFlow', t('Crear flujo paralelo'))}
       <small id="mockTarget"></small>
     </div>
     <pre id="mockPreview" role="status" hidden></pre>
-    <div class="toolSplit"><div><div id="mockRoutes"></div>${btn('mockAdd', '+ ' + t('Añadir ruta'))}</div><div class="toolStack">
+    <div class="toolSplit"><div><div id="mockRoutes"></div>${btn('mockAdd', '+ ' + t('Añadir ruta'))}${executed ? btn('mockExecuted', '+ ' + t('De lo ejecutado')) : ''}</div><div class="toolStack">
       <div class="toolLine"><label>${t('Método')}<select id="mockMethod">${methods.map(m => html`<option>${m}</option>`)}</select></label>
       <label>${t('Ruta')}<input id="mockPath" placeholder="/usuarios/:id"></label></div>
       <div class="toolLine"><label>${t('Estado HTTP')}<input id="mockStatus" type="number" min="200" max="599"></label>
@@ -278,13 +301,20 @@ export async function mockDialog({dialog, notify, use, copy, unpack, openFlow}) 
   const changed = () => JSON.stringify(rows) !== JSON.stringify(state.rows)
   const box = $('#mockBox')
   const address = () => state.origin + rows[current].path.replace(/\/:[^/]+/g, '/1')
-  let chosen = false
+  let chosen = !!calls
+  const origins = () => [...new Set(rows.map(r => r.source).filter(Boolean))]
   function routeList() {
     const row = rows[current]
     const ready = !!state.origin && !changed()
     const step = ready ? 2 : chosen || state.origin ? 1 : 0
     box.querySelectorAll('.mockSteps b').forEach((el, i) => el.classList.toggle('active', i === step))
     $('#mockActions').hidden = !ready
+    $('#mockEnv').hidden = !origins().length
+    $('#mockCaptured').hidden = !summary
+    $('#mockCaptured').textContent =
+      summary && ready
+        ? t('Pulsa Usar en un entorno para que tus solicitudes y flujos llamen a este servidor.')
+        : summary
     $('#mockTarget').textContent = ready ? row.method + ' ' + address() : ''
     $('#mockPreview').hidden = true
     $('#mockHint').textContent = [
@@ -375,6 +405,13 @@ export async function mockDialog({dialog, notify, use, copy, unpack, openFlow}) 
     current = rows.length - 1
     draw()
   }
+  if (executed)
+    $('#mockExecuted').onclick = () => {
+      chosen = true
+      capture(executed())
+      draw()
+    }
+  bind('#mockEnv', () => useEnvironment(origins(), state.origin))
   $('#mockRemove').onclick = () => {
     rows.splice(current, 1)
     current = 0

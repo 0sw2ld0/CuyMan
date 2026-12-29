@@ -38,7 +38,8 @@ export function flowSharing(ctx) {
         ${schedule ? html`<label class="updateChoice"><input type="checkbox" id="wfShareSchedule">${t('Incluir horario inactivo')} · ${schedule.cron} · ${schedule.zone}</label>` : ''}
         <label>${t('Vista previa del archivo')}<textarea id="preview" readonly spellcheck="false"></textarea></label>
         <div class="menu"><button type="button" class="outline" id="wfCopyFlow">${icon('copy')}${t('Copiar JSON')}</button>
-        <button type="button" data-act="importFlow">${icon('download')}${t('Importar flujo')}</button></div>`}`,
+        <button type="button" data-act="importFlow">${icon('download')}${t('Importar flujo')}</button>
+        <button type="button" data-act="shareWorkspace">${icon('layers')}${t('Compartir todo el espacio de trabajo')}</button></div>`}`,
         t('Descargar JSON'),
         () => download(flow.name + '.cuyman.flow.json', text)
       )

@@ -10,13 +10,15 @@ import {transcript} from './socket.js'
 import {icon} from './icons.js'
 import {html} from './html.js'
 import {languageChoice, saveLanguageChoice, t} from './i18n.js'
+import {shareWorkspace} from './workspace-dialog.js'
 
 // Opciones del diálogo Importar: acción, icono, nombre y qué trae cada una.
 const importChoices = [
   ['postman', 'folderOpen', 'Postman', t('Una colección o un entorno en JSON.')],
   ['openapi', 'braces', 'OpenAPI / Swagger', t('Desde una especificación JSON o YAML.')],
   ['pasteCurl', 'terminal', t('Pegar cURL'), t('Convierte un comando cURL en una solicitud.')],
-  ['importFlow', 'flow', t('Flujo de CuyMan'), t('Abre como borrador un flujo compartido.')]
+  ['importFlow', 'flow', t('Flujo de CuyMan'), t('Abre como borrador un flujo compartido.')],
+  ['openWorkspace', 'layers', t('Espacio de trabajo'), t('Colecciones, entornos y flujos en un archivo.')]
 ]
 
 export function appActions(ctx) {
@@ -69,10 +71,12 @@ export function appActions(ctx) {
         }
       }),
     openapi: () => actions.postman(),
-    mock: () =>
+    mock: calls =>
       mockDialog({
+        calls: Array.isArray(calls) ? calls : undefined,
+        executed: () => [...ctx.executed.values()],
+        useEnvironment: ctx.useMockEnvironment,
         dialog: dialog,
-        notify: notify,
         copy: copy,
         unpack: unpack,
         openFlow: ctx.flows.mockFlow,
@@ -148,6 +152,9 @@ export function appActions(ctx) {
         )}</div>`
       ),
     importFlow: () => ctx.flows.importFlow(),
+    openWorkspace: () => actions.postman(),
+    shareWorkspace: () =>
+      shareWorkspace({db, dialog, download, notify, flows: ctx.flows}).catch(e => notify(e.message)),
     postman: () => {
       modal.close()
       ctx.$('#file').click()
@@ -189,6 +196,7 @@ export function appActions(ctx) {
     itemMenu: ctx.itemMenu,
     folderMenu: ctx.folderMenu,
     saveExample: ctx.saveExample,
+    mockResponse: () => actions.mock([ctx.active.result.call]),
     examples: ctx.examplesDialog,
     save: ctx.save,
     groupMenu: id => ctx.groupDialog(collection(id)),

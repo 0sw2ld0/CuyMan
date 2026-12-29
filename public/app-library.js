@@ -244,7 +244,8 @@ export function requestLibrary(ctx) {
     let name, json
     dialog(
       t('Exportar a Postman'),
-      html`<label>${t('Archivo JSON')}<select id="package">
+      html`<button type="button" class="outline" data-act="shareWorkspace">${icon('layers')}${t('Compartir todo el espacio de trabajo')}</button>
+      <label>${t('Archivo JSON')}<select id="package">
       <optgroup label="${t('Colecciones v2.1')}">${picker(db.collections, id || ctx.active.group)}</optgroup>
       <optgroup label="${t('Entornos')}">${picker(db.envs, '')}</optgroup></select></label>
       <p>${t('Se exportan los datos guardados. Revisa las variables, cabeceras y cuerpos antes de compartir el archivo. Los entornos se descargan por separado.')}</p>
