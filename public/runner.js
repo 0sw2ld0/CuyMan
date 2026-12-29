@@ -6,6 +6,9 @@ export function activeScripts(request, collection) {
     .filter(event => !event.disabled && event.code.trim())
 }
 
+// Variables globales que dejaron los scripts previos de cada solicitud para los de después de responder.
+const sharedGlobals = new WeakMap()
+
 export function scriptInput({r, scopes, scripts, timeout, prepared, result, iteration}) {
   const list = headers => headers.map(([key, value]) => ({key, value}))
   const request = {
@@ -32,7 +35,8 @@ export function scriptInput({r, scopes, scripts, timeout, prepared, result, iter
     size: result.size,
     headers: list(result.headers)
   }
-  return {scripts, phase: result ? 'test' : 'prerequest', request, response, scopes, timeout, iteration}
+  const shared = result ? sharedGlobals.get(r) : undefined
+  return {scripts, phase: result ? 'test' : 'prerequest', request, response, scopes, timeout, iteration, shared}
 }
 
 export function assign(rows, key, value) {
@@ -46,6 +50,7 @@ export function assign(rows, key, value) {
 export function applyScript(out, r, scopes, prepared, persistChange) {
   if (out.error) throw new Error(String(out.error))
   if (!prepared) {
+    sharedGlobals.set(r, out.shared)
     r.headers = out.headers.map(h => pair(String(h.key), String(h.value)))
     if (['Texto', 'JSON'].includes(r.format)) r.body = String(out.body)
     const pairs = rows => rows.map(p => pair(String(p.key), String(p.value)))

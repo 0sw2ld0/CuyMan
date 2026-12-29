@@ -427,6 +427,8 @@ console.log(pm.response.responseTime)
 
 `pm.cookies.get`, `pm.cookies.has` y `pm.cookies.toObject` leen las cookies guardadas para la URL de la solicitud. `pm.sendRequest` envía y guarda cookies como cualquier otra solicitud.
 
+`CryptoJS` está disponible sin importarlo, como en Postman, para calcular hashes, HMAC o cifrar. Lo que asignes sin `var`, `let` ni `const`, como `utils = {…}` en la colección, se puede usar en los scripts siguientes de la misma solicitud. De **Antes de enviar** a **Después de responder** pasan los datos y las funciones, pero no las variables locales que usen esas funciones. `require` no está disponible.
+
 En **Respuesta → Pruebas** verás aciertos, fallos, pruebas omitidas y mensajes de consola. Un error de ejecución previo detiene el envío. Los fallos de una prueba se muestran junto a la respuesta HTTP.
 
 ### Control de la colección

@@ -96,3 +96,52 @@ test('Preferencias cambia la interfaz al inglés', async ({page}) => {
   await page.getByRole('button', {name: 'Settings'}).click()
   await expect(page.locator('#modal').getByLabel('Language')).toHaveValue('en')
 })
+
+test('una colección de Postman usa CryptoJS y utilidades sin declarar en las dos fases', async ({page}) => {
+  const event = (listen, code) => ({listen, script: {exec: code.split('\n')}})
+  const doc = {
+    info: {name: 'Accesos'},
+    event: [
+      event(
+        'prerequest',
+        `utils = {
+  generateCodeChallenge: function(codeVerifier) {
+    var hashed = CryptoJS.SHA256(codeVerifier);
+    return this.toBase64UrlEncoded(hashed);
+  },
+  toBase64UrlEncoded: function(plainText) {
+    return plainText.toString(CryptoJS.enc.Base64).replace(/=/g, '').replace(/\\+/g, '-').replace(/\\//g, '_');
+  }
+}`
+      )
+    ],
+    item: [
+      {
+        name: 'Generar token',
+        event: [
+          event('prerequest', `postman.setEnvironmentVariable('reto', utils.generateCodeChallenge('cuyturo'))`),
+          event(
+            'test',
+            `pm.test('mismo reto', () => pm.expect(pm.environment.get('reto')).to.equal(utils.generateCodeChallenge('cuyturo')))`
+          )
+        ],
+        request: {method: 'GET', url: '{{baseUrl}}/uuid?reto={{reto}}'}
+      }
+    ]
+  }
+  await page.goto('/')
+  await expect(page.locator('#response .status')).toHaveText('200 OK')
+  await page.locator('#file').setInputFiles({
+    name: 'accesos.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify(doc))
+  })
+  await page.locator('#modal').getByRole('button', {name: 'Importar'}).click()
+  await page.locator('#fields [data-id=Scripts]').click()
+  await page.locator('#allow').check()
+  await page.locator('#send').click()
+  await expect(page.locator('#response .status')).toHaveText('200 OK')
+  await page.locator('#response').getByText('Pruebas').click()
+  await expect(page.locator('#response')).toContainText('✓ Pasó')
+  await expect(page.locator('#response')).toContainText('mismo reto')
+})

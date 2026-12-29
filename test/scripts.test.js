@@ -1,6 +1,10 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
+import {createHmac, pbkdf2Sync} from 'node:crypto'
+import {createServer} from 'node:http'
+import {once} from 'node:events'
 import {runScripts} from '../scripts.js'
+import {runCollection, select} from '../client.js'
 import {exportCollection, importCollection, scriptGroups} from '../public/model.js'
 
 const run = (code, response) =>
@@ -110,4 +114,114 @@ test('los eventos de extensiones de Chai quedan dentro del módulo de QuickJS y 
   assert.deepEqual(out.logs, ['["esCuy"] undefined undefined undefined undefined'])
   const next = await run(`console.log(typeof chai.Assertion.prototype.esCuy)`)
   assert.deepEqual(next.logs, ['undefined'])
+})
+
+// Script habitual en colecciones de Postman: utilidades sin declarar en la colección, usadas en las solicitudes.
+const utils = `utils = {
+  generateCodeVerifier: function(charsNumber) {
+    return CryptoJS.lib.WordArray.random(charsNumber/2) + "";
+  },
+  generateCodeChallenge: function(codeVerifier) {
+    var hashed = CryptoJS.SHA256(codeVerifier);
+    return this.toBase64UrlEncoded(hashed);
+  },
+  toBase64UrlEncoded(plainText) {
+    return plainText.toString(CryptoJS.enc.Base64).replace(/=/g, '').replace(/\\+/g, '-').replace(/\\//g, '_')
+  }
+}`
+// Ejemplo del apéndice B de RFC 7636.
+const verifier = 'dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk'
+const challenge = 'E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM'
+
+test('las variables sin declarar pasan de la colección a la solicitud y a la respuesta', async () => {
+  const input = {phase: 'prerequest', scopes: {}, request: {headers: [], body: ''}}
+  const before = await runScripts({
+    ...input,
+    scripts: [
+      {code: utils, label: 'Colección'},
+      {
+        code: `
+          const one = utils.generateCodeVerifier(64), two = utils.generateCodeVerifier(64)
+          console.log(one.length, one !== two, utils.generateCodeChallenge('${verifier}'))
+          var local = 1
+          when = new Date(5); list = [1, undefined, {a: /x/gi, '__proto__x': -0}]; count = 0; hash = CryptoJS.SHA1
+          loop = {ok: true}; loop.self = loop`,
+        label: 'Solicitud'
+      }
+    ]
+  })
+  assert.equal(before.error, undefined)
+  assert.deepEqual(before.logs, ['64 true ' + challenge])
+  const after = await runScripts({
+    ...input,
+    phase: 'test',
+    shared: before.shared,
+    response: {status: 200, text: '', headers: []},
+    scripts: [
+      {
+        code: `console.log(utils.generateCodeChallenge('${verifier}'), typeof local, when.getTime(), list, String(list[2].a), count, loop, typeof process)`,
+        label: 'Solicitud'
+      }
+    ]
+  })
+  assert.equal(after.error, undefined)
+  assert.deepEqual(after.logs, [
+    challenge + ' undefined 5 [1,null,{"a":{},"__proto__x":0}] /x/gi 0 {"ok":true} undefined'
+  ])
+})
+
+test('CryptoJS da los mismos resultados que Postman y solo se carga si se usa', async () => {
+  const out = await run(`
+    console.log(CryptoJS.MD5('cuy').toString())
+    console.log(CryptoJS.HmacSHA256('hola', 'clave').toString(CryptoJS.enc.Base64))
+    const secret = CryptoJS.AES.encrypt('cuyturo', 'clave').toString()
+    console.log(CryptoJS.AES.decrypt(secret, 'clave').toString(CryptoJS.enc.Utf8))
+    console.log(CryptoJS.PBKDF2('clave', 'sal').toString())
+    console.log(typeof crypto, typeof window, typeof require)
+  `)
+  assert.equal(out.error, undefined)
+  assert.deepEqual(out.logs, [
+    '64acc363a14ea0104bfa2cefe4d5ffdd',
+    createHmac('sha256', 'clave').update('hola').digest('base64'),
+    'cuyturo',
+    // CryptoJS 3, la versión de Postman, usa SHA-1 y una iteración si no se indica otra cosa.
+    pbkdf2Sync('clave', 'sal', 1, 16, 'sha1').toString('hex'),
+    'undefined undefined undefined'
+  ])
+  assert.deepEqual((await run('console.log(Object.keys(globalThis).length)')).logs, ['1'])
+})
+
+test('una colección de Postman reutiliza sus utilidades en cada solicitud', async t => {
+  const server = createServer((req, res) => res.end(req.headers['x-reto'])).listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  t.after(() => server.close())
+  const event = (listen, code) => ({listen, script: {exec: code.split('\n')}})
+  const item = name => ({
+    name,
+    request: {method: 'GET', url: `http://127.0.0.1:${server.address().port}/`},
+    event: [
+      event(
+        'prerequest',
+        `var reto = utils.generateCodeChallenge('${verifier}')\npm.request.headers.upsert({key: 'X-Reto', value: reto})`
+      ),
+      event(
+        'test',
+        `pm.test('reto', () => pm.expect(pm.response.text()).to.equal(utils.generateCodeChallenge('${verifier}')))`
+      )
+    ]
+  })
+  const {collection} = select({
+    info: {name: 'PKCE'},
+    event: [event('prerequest', utils)],
+    item: [item('A'), item('B')]
+  })
+  const reports = []
+  await runCollection(collection, {scripts: true}, report => reports.push(report))
+  assert.deepEqual(
+    reports.map(report => [report.ok, report.error, report.tests.map(row => row.ok)]),
+    [
+      [true, undefined, [true]],
+      [true, undefined, [true]]
+    ]
+  )
 })
