@@ -217,6 +217,8 @@ export const en = {
   'Script cancelado.': 'Script canceled.',
   'Se agotó el tiempo de la fase de scripts.': 'The scripts phase timed out.',
   'Se interrumpió el script.': 'The script was interrupted.',
+  'require("{name}") no está disponible en los scripts. Puedes usar {list}.':
+    'require("{name}") is not available in scripts. You can use {list}.',
   'Falta la URL de pm.sendRequest.': 'The pm.sendRequest URL is missing.',
   'pm.sendRequest admite cuerpos de texto, raw, GraphQL o urlencoded.':
     'pm.sendRequest supports text, raw, GraphQL, or urlencoded bodies.',

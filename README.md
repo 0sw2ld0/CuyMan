@@ -40,7 +40,7 @@ Cliente HTTP local de código abierto para probar APIs, encadenar servicios en f
 - [Importar y exportar en formato Postman](#importar-y-exportar-en-formato-postman)
 - [Importar cURL](#importar-curl)
 - [Subir archivos](#subir-archivos)
-- [Scripts](#scripts) · [Control de la colección](#control-de-la-colección) · [Solicitudes asíncronas](#solicitudes-asíncronas)
+- [Scripts](#scripts) · [Librerías disponibles](#librerías-disponibles) · [Control de la colección](#control-de-la-colección) · [Solicitudes asíncronas](#solicitudes-asíncronas)
 - [Borradores locales](#borradores-locales)
 - [Herramientas de prueba](#herramientas-de-prueba)
   - [Generar pruebas](#generar-pruebas) · [Pruebas de carga](#pruebas-de-carga) · [Pruebas de carga de flujos](#pruebas-de-carga-de-flujos)
@@ -427,9 +427,23 @@ console.log(pm.response.responseTime)
 
 `pm.cookies.get`, `pm.cookies.has` y `pm.cookies.toObject` leen las cookies guardadas para la URL de la solicitud. `pm.sendRequest` envía y guarda cookies como cualquier otra solicitud.
 
-`CryptoJS` está disponible sin importarlo, como en Postman, para calcular hashes, HMAC o cifrar. Lo que asignes sin `var`, `let` ni `const`, como `utils = {…}` en la colección, se puede usar en los scripts siguientes de la misma solicitud. De **Antes de enviar** a **Después de responder** pasan los datos y las funciones, pero no las variables locales que usen esas funciones. `require` no está disponible.
+Lo que asignes sin `var`, `let` ni `const`, como `utils = {…}` en la colección, se puede usar en los scripts siguientes de la misma solicitud. De **Antes de enviar** a **Después de responder** pasan los datos y las funciones, pero no las variables locales que usen esas funciones.
 
 En **Respuesta → Pruebas** verás aciertos, fallos, pruebas omitidas y mensajes de consola. Un error de ejecución previo detiene el envío. Los fallos de una prueba se muestran junto a la respuesta HTTP.
+
+### Librerías disponibles
+
+Los scripts pueden usar las librerías habituales de Postman. Vienen con CuyMan y se ejecutan en el mismo intérprete aislado, sin acceso a tus archivos ni a la red.
+
+- **Sin importar nada.** `CryptoJS`, `_` (lodash), `cheerio`, `tv4`, `xml2Json`, `Buffer`, `atob` y `btoa`.
+- **Con `require`.** `ajv`, `atob`, `btoa`, `buffer`, `chai`, `cheerio`, `crypto-js`, `csv-parse/lib/sync`, `events`, `lodash`, `moment`, `tv4`, `uuid` y `xml2js`.
+
+```js
+const moment = require("moment")
+pm.environment.set("vence", moment().add(1, "day").format("YYYY-MM-DD"))
+```
+
+`pm.response.to.have.jsonSchema(esquema)` valida la respuesta con ajv. `_` es lodash 4 y conserva nombres de la versión 3 como `_.pluck` y `_.contains`. No están disponibles `pm.require`, `postman-collection` ni los módulos de Node como `fs`, `path` o `url`.
 
 ### Control de la colección
 

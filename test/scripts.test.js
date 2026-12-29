@@ -22,7 +22,7 @@ test('pm usa variables, cabeceras, cuerpo, consola y QuickJS aislado', async () 
     pm.collectionVariables.set('c','test')
     pm.request.headers.upsert({key:'X-Id',value:pm.variables.replaceIn('{{id}}')})
     pm.request.body.update(JSON.stringify({id:pm.variables.get('id')}))
-    console.log(typeof require, typeof process, typeof fetch, typeof document)
+    console.log(typeof module, typeof process, typeof fetch, typeof document)
   `)
   assert.equal(out.error, undefined)
   assert.deepEqual(out.headers, [{key: 'X-Id', value: '42'}])
@@ -108,7 +108,7 @@ test('los eventos de extensiones de Chai quedan dentro del módulo de QuickJS y 
     chai.util.events.removeEventListener('addMethod',onMethod)
     chai.Assertion.addMethod('otro',()=>{})
     pm.expect('cuy').to.esCuy()
-    console.log(names, typeof Event, typeof EventTarget, typeof process, typeof require)
+    console.log(names, typeof Event, typeof EventTarget, typeof process, typeof module)
   `)
   assert.equal(out.error, undefined)
   assert.deepEqual(out.logs, ['["esCuy"] undefined undefined undefined undefined'])
@@ -170,14 +170,14 @@ test('las variables sin declarar pasan de la colección a la solicitud y a la re
   ])
 })
 
-test('CryptoJS da los mismos resultados que Postman y solo se carga si se usa', async () => {
+test('CryptoJS da los mismos resultados que Postman', async () => {
   const out = await run(`
     console.log(CryptoJS.MD5('cuy').toString())
     console.log(CryptoJS.HmacSHA256('hola', 'clave').toString(CryptoJS.enc.Base64))
     const secret = CryptoJS.AES.encrypt('cuyturo', 'clave').toString()
     console.log(CryptoJS.AES.decrypt(secret, 'clave').toString(CryptoJS.enc.Utf8))
     console.log(CryptoJS.PBKDF2('clave', 'sal').toString())
-    console.log(typeof crypto, typeof window, typeof require)
+    console.log(typeof crypto, typeof window, require('crypto-js') === CryptoJS)
   `)
   assert.equal(out.error, undefined)
   assert.deepEqual(out.logs, [
@@ -186,9 +186,8 @@ test('CryptoJS da los mismos resultados que Postman y solo se carga si se usa', 
     'cuyturo',
     // CryptoJS 3, la versión de Postman, usa SHA-1 y una iteración si no se indica otra cosa.
     pbkdf2Sync('clave', 'sal', 1, 16, 'sha1').toString('hex'),
-    'undefined undefined undefined'
+    'undefined undefined true'
   ])
-  assert.deepEqual((await run('console.log(Object.keys(globalThis).length)')).logs, ['1'])
 })
 
 test('una colección de Postman reutiliza sus utilidades en cada solicitud', async t => {
@@ -223,5 +222,144 @@ test('una colección de Postman reutiliza sus utilidades en cada solicitud', asy
       [true, undefined, [true]],
       [true, undefined, [true]]
     ]
+  )
+})
+
+const logs = async (code, response) => {
+  const out = await run(code, response)
+  assert.equal(out.error, undefined)
+  return out.logs
+}
+
+test('lodash está en «_» y conserva los nombres de la versión 3', async () => {
+  assert.deepEqual(
+    await logs(`
+      const rows = [{id: 1, a: 'x'}, {id: 2, a: 'y'}]
+      console.log(_.pluck(rows, 'a'), _.contains([1, 2], 2), _.where(rows, {id: 2}), _.findWhere(rows, {a: 'x'}).id)
+      console.log(_(rows).pluck('id').value(), _.indexBy(rows, 'id')[2].a, _.any(rows, 'id'), _.padLeft('7', 3, '0'))
+      console.log(_.chunk([1, 2, 3], 2), require('lodash') === _)
+    `),
+    ['["x","y"] true [{"id":2,"a":"y"}] 1', '[1,2] y true 007', '[[1,2],[3]] true']
+  )
+})
+
+test('xml2Json y xml2js leen XML como en Postman', async () => {
+  const text = '<cuenta tipo="ahorro"><id> 7 </id><mov>1</mov><mov>2</mov><nota/></cuenta>'
+  assert.deepEqual(
+    await logs(
+      `
+      console.log(xml2Json(responseBody))
+      require('xml2js').parseString('<q><w>1</w></q>', (error, result) => console.log(error, result))
+      console.log(await require('xml2js').parseStringPromise('<q>ñ</q>'), typeof xml2Json('<mal'))
+    `,
+      {status: 200, text, headers: []}
+    ),
+    [
+      '{"cuenta":{"$":{"tipo":"ahorro"},"id":"7","mov":["1","2"],"nota":""}}',
+      'null {"q":{"w":["1"]}}',
+      '{"q":"ñ"} undefined'
+    ]
+  )
+})
+
+test('cheerio busca, recorre y cambia HTML', async () => {
+  const html = `<!doctype html><html lang="es"><body><form><input name="csrf" value="a&quot;b"><input type="checkbox" name="c" value="1" checked>
+    <select name="s"><option value="1">uno<option value="2" selected>dos</select></form>
+    <ul data-k='{"z":1}'><li>a</li><li class="on">b</li><li>c</li></ul><p>café <b>ñ</b> &euro;</p></body></html>`
+  assert.deepEqual(
+    await logs(`
+      const $ = cheerio.load(${JSON.stringify(html)})
+      console.log($('input[name=csrf]').attr('value'), $('form').serializeArray().length, $('select').val(), $('html').attr('lang'))
+      console.log($('li:not(.on)').text(), $('li:nth-child(odd)').length, $('li:contains(b)').index(), $('li.on').next().text(), $('ul').data('k'))
+      console.log($('li').map((i, e) => $(e).text()).get(), $('p').text(), $('b').closest('p').length, $('ul').find('> li').length)
+      $('ul').append('<li>d</li>'); $('.on').remove()
+      console.log($('ul').html(), cheerio.load('<h1>x</h1>').html())
+    `),
+    ['a"b 3 2 es', 'ac 2 1 c {"z":1}', '["a","b","c"] café ñ € 1 3', '<li>a</li><li>c</li><li>d</li> <h1>x</h1>']
+  )
+})
+
+test('tv4, ajv y jsonSchema validan la respuesta', async () => {
+  const response = {status: 200, text: '{"id":1,"correo":"no"}', headers: []}
+  const out = await run(
+    `
+    const schema = {type: 'object', required: ['id'], properties: {id: {type: 'integer', minimum: 1}}}
+    const strict = {properties: {id: {minimum: 5}, correo: {format: 'email'}}}
+    console.log(tv4.validate(pm.response.json(), schema), tv4.validate({}, schema), tv4.error.message)
+    const Ajv = require('ajv'), check = new Ajv().compile(strict)
+    console.log(check(pm.response.json()), check.errors[0].dataPath)
+    pm.test('cumple', () => pm.response.to.have.jsonSchema(schema))
+    pm.test('no cumple', () => pm.response.to.have.jsonSchema(strict))
+  `,
+    response
+  )
+  assert.equal(out.error, undefined)
+  assert.deepEqual(out.logs, ['true false Missing required property: id', 'false .id'])
+  assert.deepEqual(
+    out.tests.map(row => row.ok),
+    [true, false]
+  )
+  assert.match(out.tests[1].error, /no cumple el esquema · data\.id should be >= 5, data\.correo should match format/)
+})
+
+test('moment, uuid, csv-parse, Buffer, atob y btoa funcionan', async () => {
+  const [date, id, csv, base64] = await logs(`
+    const moment = require('moment'), uuid = require('uuid'), parse = require('csv-parse/lib/sync')
+    console.log(moment('2026-12-29').add(3, 'days').format('YYYY-MM-DD'), moment.utc(0).toISOString(), moment('2026-12-29').locale('es').format('dddd'))
+    console.log(uuid.validate(uuid.v4()), uuid.v4() !== uuid.v4(), uuid.v5('www.example.com', uuid.v5.DNS))
+    console.log(parse('a,b\\n1,"ñ, x"\\n', {columns: true}))
+    console.log(btoa('ana:clave'), atob('YW5hOmNsYXZl'), Buffer.from('ñandú').toString('base64'))
+  `)
+  assert.equal(date, '2027-01-01 1970-01-01T00:00:00.000Z martes')
+  assert.equal(id, 'true true 2ed6657d-e927-568b-95e1-2665a8aea6a2')
+  assert.equal(csv, '[{"a":"1","b":"ñ, x"}]')
+  assert.equal(base64, 'YW5hOmNsYXZl ana:clave w7FhbmTDug==')
+  assert.match((await run(`btoa('€')`)).error, /Latin1/)
+})
+
+test('caben todas las librerías en un script y las asignadas llegan a la otra fase', async () => {
+  const names = [
+    'ajv',
+    'atob',
+    'btoa',
+    'buffer',
+    'chai',
+    'cheerio',
+    'crypto-js',
+    'csv-parse/lib/sync',
+    'csv-parse/sync'
+  ]
+  names.push('events', 'lodash', 'moment', 'tv4', 'uuid', 'xml2js')
+  const input = {scopes: {}, request: {headers: [], body: ''}}
+  const before = await runScripts({
+    ...input,
+    phase: 'prerequest',
+    scripts: [
+      {
+        code: `
+          for (const name of ${JSON.stringify(names)}) require(name)
+          moment = require('moment')
+          tools = {uuid: require('uuid'), day: () => moment('2026-12-29').format('DD/MM')}`,
+        label: 'Colección'
+      }
+    ]
+  })
+  assert.equal(before.error, undefined)
+  assert.ok(JSON.stringify(before.shared).length < 300)
+  const after = await runScripts({
+    ...input,
+    phase: 'test',
+    shared: before.shared,
+    response: {status: 200, text: '', headers: []},
+    scripts: [
+      {code: `console.log(tools.day(), tools.uuid.validate('x'), moment.isDate(new Date()))`, label: 'Solicitud'}
+    ]
+  })
+  assert.equal(after.error, undefined)
+  assert.deepEqual(after.logs, ['29/12 false true'])
+  const failed = await run(`require('postman-collection')`)
+  assert.match(
+    failed.error,
+    /require\("postman-collection"\) no está disponible en los scripts\. Puedes usar ajv, atob/
   )
 })

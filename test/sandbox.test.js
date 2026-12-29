@@ -29,7 +29,7 @@ const run = (code, extra = {}) =>
 test('ni el constructor de Function ni globalThis dan acceso a Node o a QuickJS nativo', async () => {
   const out = await run(`
     const g = (function () {}).constructor('return this')()
-    const names = ['process', 'require', 'module', 'Buffer', 'fetch', 'XMLHttpRequest', 'WebSocket',
+    const names = ['process', 'module', 'fetch', 'XMLHttpRequest', 'WebSocket',
       'std', 'os', 'Deno', 'Bun', 'workerData', 'parentPort', 'scriptRequest']
     console.log(names.filter(n => typeof g[n] !== 'undefined' || typeof globalThis[n] !== 'undefined').join(',') || 'nada')
     console.log(typeof (async () => {}).constructor('return process')().then)
@@ -37,6 +37,23 @@ test('ni el constructor de Function ni globalThis dan acceso a Node o a QuickJS 
   assert.equal(out.error, undefined)
   assert.equal(out.logs[0], 'nada')
   assert.equal(out.logs[1], 'function')
+})
+
+test('require solo da las librerías previstas, nunca módulos ni archivos de Node', async () => {
+  const names = ['fs', 'node:fs', 'child_process', 'process', './server.js', '../../package.json', '/etc/passwd']
+  const more = ['constructor', '__proto__', 'toString', 'ws', 'lodash/fp', 'moment/../ws', 'quickjs-emscripten']
+  const out = await run(`
+    for (const name of ${JSON.stringify([...names, ...more])}) {
+      try { require(name); console.log('cargó ' + name) } catch (e) { console.log(/no está disponible/.test(e) ? 'bloqueado' : String(e)) }
+    }
+    const {process} = Buffer.from.constructor('return this')()
+    console.log(typeof process, typeof require('events').constructor('return process').name)
+    try { await import('cheerio') } catch { console.log('sin import') }
+    require('cheerio').load('<p>')
+    try { await import('cheerio/lib/esm/slim.js') } catch { console.log('sin import') }
+  `)
+  assert.equal(out.error, undefined)
+  assert.deepEqual(out.logs, [...Array(14).fill('bloqueado'), 'undefined string', 'sin import', 'sin import'])
 })
 
 test('import dinámico no carga módulos de Node ni archivos', async () => {
