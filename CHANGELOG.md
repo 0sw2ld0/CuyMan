@@ -2,7 +2,7 @@
 
 Cambios de cada versión de CuyMan, de la más reciente a la más antigua. Las versiones anteriores a la 0.27.0 se describen en [GitHub Releases](https://github.com/0sw2ld0/CuyMan/releases).
 
-## Sin publicar
+## 0.38.0 · 2026-12-29
 
 ### Cambios
 
@@ -11,6 +11,10 @@ Cambios de cada versión de CuyMan, de la más reciente a la más antigua. Las v
 - Cada llamada del historial se ve como una solicitud normal, con su respuesta, sus pruebas y la consola, y con un diagnóstico de lo que falló. La fila del flujo reúne las respuestas de todos sus pasos.
 - En la pestaña **Scripts** de una colección importada, **Activar en toda la colección** evita revisar el permiso solicitud por solicitud. Vale también para la ejecución de la colección y los flujos nuevos.
 - En un flujo, **Activar en todos los pasos** activa los scripts de las demás solicitudes.
+
+### Correcciones
+
+- Los scripts ya no fallan con «Se agotó el tiempo del script» cuando el equipo está ocupado o hay muchos pasos en paralelo. El límite cuenta solo su uso de CPU.
 
 ### Al actualizar
 
