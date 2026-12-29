@@ -25,7 +25,7 @@
     "buffer": "6.0.3",
     "chai": "6.3.0",
     "cheerio": "1.0.0-rc.12",
-    "croner": "11.2.0",
+    "croner": "11.2.1",
     "crypto-js": "4.2.0",
     "csv-parse": "7.0.3",
     "events": "3.3.0",
@@ -51,7 +51,7 @@
     "@playwright/test": "1.66.1",
     "aedes": "2.2.1",
     "eslint": "10.17.0",
-    "globals": "17.15.0",
+    "globals": "17.15.1",
     "prettier": "3.10.3",
     "semver": "7.8.6",
     "socket.io": "4.8.4"
