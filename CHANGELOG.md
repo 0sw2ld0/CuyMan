@@ -2,6 +2,13 @@
 
 Cambios de cada versión de CuyMan, de la más reciente a la más antigua. Las versiones anteriores a la 0.27.0 se describen en [GitHub Releases](https://github.com/0sw2ld0/CuyMan/releases).
 
+## Sin publicar
+
+### Cambios
+
+- Los scripts incluyen las librerías habituales de Postman. `_` (lodash), `cheerio`, `tv4`, `xml2Json`, `Buffer`, `atob` y `btoa` están disponibles sin importarlas, y `require` da acceso a `ajv`, `moment`, `uuid`, `xml2js`, `csv-parse/lib/sync` y otras.
+- `pm.response.to.have.jsonSchema` valida la respuesta con un esquema JSON.
+
 ## 0.34.1 · 2026-12-29
 
 ### Cambios

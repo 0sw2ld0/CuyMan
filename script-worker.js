@@ -1,4 +1,3 @@
-import {randomInt} from 'node:crypto'
 import {parentPort, workerData} from 'node:worker_threads'
 import {readFile} from 'node:fs/promises'
 import {getQuickJS} from 'quickjs-emscripten'
@@ -6,12 +5,14 @@ import {cookieJar} from './cookies.js'
 import {setNetwork} from './network.js'
 import {dynamicValue} from './public/dynamic.js'
 import {scriptRequest} from './script-http.js'
+import {installLibraries} from './script-libraries.js'
 
 // Esta función se convierte en código para el intérprete WebAssembly. Ningún
 // objeto de Node ni descriptor de archivo cruza el límite.
 /* global chai -- chai lo carga el intérprete aislado, no Node. */
-function sandbox(input, generate) {
+function sandbox(input, generate, libraryName) {
   const {request, response, scopes, scripts, phase} = input
+  const load = globalThis.require
   const tests = [],
     logs = [],
     changes = []
@@ -309,6 +310,11 @@ function sandbox(input, generate) {
         const data = JSON.parse(text)
         if (path !== undefined) chai.expect(data).to.have.nested.property(path)
         if (arguments.length > 1) chai.expect(data).to.have.deep.nested.property(path, value)
+      },
+      jsonSchema(schema, options) {
+        const ajv = new (load('ajv'))({allErrors: true, ...options})
+        const valid = ajv.validate(schema, JSON.parse(text))
+        chai.assert(valid, 'La respuesta no cumple el esquema · ' + ajv.errorsText(ajv.errors, {dataVar: 'data'}))
       }
     }
     have.statusCode = have.status
@@ -364,6 +370,8 @@ function sandbox(input, generate) {
   const builtIn = new Set(Object.getOwnPropertyNames(globalThis))
   const evaluate = source => new Function('return (' + source + '\n)')()
   function toSource(value, parents = []) {
+    const library = libraryName(value)
+    if (library) return 'require(' + JSON.stringify(library) + ')'
     if (typeof value === 'function') {
       const source = Function.prototype.toString.call(value)
       const method = '({' + source + '\n})[' + JSON.stringify(value.name) + ']'
@@ -508,26 +516,6 @@ class EventTarget {
 }
 `
 
-// CryptoJS solo recibe números al azar del sistema. PBKDF2 conserva los valores por defecto de la versión 3
-// que incluye Postman, para que las mismas llamadas den las mismas claves.
-async function loadCryptoJS(vm) {
-  const source = await readFile(new URL(import.meta.resolve('crypto-js/crypto-js.js')), 'utf8')
-  const load = vm.unwrapResult(
-    vm.evalCode(
-      '(function(random){const root={};(function(window){' +
-        source +
-        '\n}).call(root,{crypto:{getRandomValues(list){for(let i=0;i<list.length;i++)list[i]=random();return list}}});' +
-        'Object.assign(root.CryptoJS.algo.PBKDF2.cfg,{hasher:root.CryptoJS.algo.SHA1,iterations:1});' +
-        'globalThis.CryptoJS=root.CryptoJS})',
-      'crypto-js.js'
-    )
-  )
-  const random = vm.newFunction('random', () => vm.newNumber(randomInt(2 ** 32)))
-  vm.unwrapResult(vm.callFunction(load, vm.undefined, random)).dispose()
-  random.dispose()
-  load.dispose()
-}
-
 const {input, network, cookies, redirects} = workerData
 setNetwork(() => network)
 // Las cookies que reciben los scripts vuelven al proceso principal, que es quien las guarda.
@@ -639,18 +627,15 @@ try {
   } finally {
     chai.dispose()
   }
-  if (JSON.stringify([input.scripts, input.shared]).includes('CryptoJS')) await loadCryptoJS(vm)
-  exchange = vm.unwrapResult(
+  const start = vm.unwrapResult(
     vm.evalCode(
-      '(' +
-        sandbox.toString() +
-        ')(JSON.parse(' +
-        JSON.stringify(JSON.stringify(input)) +
-        '),' +
-        dynamicValue.toString() +
-        ')'
+      `(libraryName => (${sandbox})(JSON.parse(${JSON.stringify(JSON.stringify(input))}), ${dynamicValue}, libraryName))`
     )
   )
+  const libraryName = installLibraries(vm)
+  exchange = vm.unwrapResult(vm.callFunction(start, vm.undefined, libraryName))
+  libraryName.dispose()
+  start.dispose()
   parentPort.postMessage({...(await drive(exchange)), received})
 } catch (e) {
   parentPort.postMessage({error: Date.now() >= deadline ? 'Se agotó el tiempo del script.' : e.message, received})
