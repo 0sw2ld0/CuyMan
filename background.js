@@ -84,6 +84,7 @@ export function stageRuntime(dir) {
     'public/dynamic.js',
     'public/run-steps.js',
     'public/flow-vars.js',
+    'public/masker.js',
     'public/runner.js',
     'public/transport.js',
     'public/i18n.js',

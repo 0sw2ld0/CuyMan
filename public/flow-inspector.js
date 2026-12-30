@@ -308,8 +308,9 @@ export function flowInspector(ctx) {
     const envs = db.envs.some(e => e.id === env?.id) || !env ? db.envs : [env, ...db.envs]
     return html`<div class="wfLinked"><small>${collection}</small><code>${n.method} ${n.url}</code>
         <span>${requestParts(n.request).join(' · ')}</span>
-        ${!source ? html`<p>${t('Ya no está en tus colecciones. El flujo usa su última copia.')}</p>` : outdated(n, db) ? html`<p>${t('Cambió en la colección. Se actualizará al guardar, probar o ejecutar.')}</p>` : ''}
-        <div class="menu">${source ? button('wfOpenRequest', 'edit', t('Abrir solicitud')) : ''}${button('wfUnlink', 'copy', t('Separar de la colección'), '')}</div></div>
+        ${!source ? html`<p>${t('Ya no está en tus colecciones. El flujo usa su última copia.')}</p>` : outdated(n, db) ? html`<p class="wfStale">${t('Cambió en la colección. Se actualizará al guardar, probar o ejecutar.')}</p>` : ''}
+        ${ctx.unsaved(n.request.id) ? html`<p class="wfStale">${t('Tiene cambios sin guardar en Solicitudes. Guárdala allí para usarlos en el flujo.')}</p>` : ''}
+        <div class="menu">${outdated(n, db) ? button('wfSyncStep', 'sync', t('Traer cambios')) : ''}${source ? button('wfOpenRequest', 'edit', t('Abrir solicitud')) : ''}${button('wfUnlink', 'copy', t('Separar de la colección'), '')}</div></div>
       ${
         item.events.length
           ? html`<label class="wfCheck"><input type="checkbox" id="wfScripts" ${scripts ? 'checked' : ''}>${t('Ejecutar sus scripts y pruebas')}</label>
@@ -335,6 +336,7 @@ export function flowInspector(ctx) {
         notify(e.message)
       }
     }
+    if ($('#wfSyncStep')) $('#wfSyncStep').onclick = () => ctx.updateRequests()
     if ($('#wfOpenRequest'))
       $('#wfOpenRequest').onclick = () => {
         const {r, c} = sourceOf(n, db)

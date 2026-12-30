@@ -34,6 +34,7 @@ export function flowCanvas(ctx) {
 
   function draw() {
     const plan = dependencies(ctx.current)
+    const stale = new Set(ctx.showOutdated())
     const canvas = $('#wfCanvas')
     const positions = []
     $('#wfHint').classList.toggle('linking', !!ctx.link)
@@ -78,6 +79,11 @@ export function flowCanvas(ctx) {
           : n.request
             ? [n.request.collection, ...requestParts(n.request)].join(' · ')
             : controlHint(n) || (needs.length ? '↳ ' + needs.map(i => i.key).join(', ') : t('Sin variables'))
+      const unsaved = !!n.request && ctx.unsaved(n.request.id)
+      if (!missing.length && (stale.has(n) || unsaved)) {
+        hint.classList.add('wfStale')
+        hint.textContent = unsaved ? t('Con cambios sin guardar en Solicitudes') : t('Cambió en la colección')
+      }
       hint.title = needs
         .map(i => i.key + ' · ' + i.fields.join(', ') + ' · ' + (i.ready ? i.origin : t('Falta asignar')))
         .join('\n')

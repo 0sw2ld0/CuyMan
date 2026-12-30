@@ -67,6 +67,8 @@ const assets = new Map(
     'run-steps.js': 'text/javascript',
     'run-data.js': 'text/javascript',
     'run-report.js': 'text/javascript',
+    'markdown-report.js': 'text/javascript',
+    'masker.js': 'text/javascript',
     'collection-runner.js': 'text/javascript',
     'tools.css': 'text/css',
     'diff.js': 'text/javascript',

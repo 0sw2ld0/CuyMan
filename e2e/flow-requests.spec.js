@@ -170,6 +170,53 @@ test('una colección de Postman se convierte en un flujo que ejecuta sus scripts
   await expect(page.locator('#wfCount')).toHaveText('2 ejecuciones')
 })
 
+test('al cambiar el script de una solicitud el flujo avisa y trae los cambios con un botón', async ({page}) => {
+  await importCollection(page, 'Tienda')
+  await page
+    .locator('#tree .folder')
+    .filter({hasText: 'Tienda'})
+    .getByRole('button', {name: /Opciones/})
+    .click()
+  await modal(page).getByRole('button', {name: 'Crear flujo'}).click()
+  await modal(page).getByLabel('Ejecutar sus scripts y pruebas').check()
+  await modal(page).getByRole('button', {name: 'Añadir 2 solicitudes'}).click()
+  await expect(nodes(page)).toHaveCount(2)
+  const sync = page.locator('#wfSync')
+  await expect(sync).toBeHidden()
+  await page.locator('#wfSave').click()
+  await expect(page.locator('#wfDirty')).toBeHidden()
+
+  await nodes(page).last().locator('.wfHandle').click()
+  await page.locator('#wfOpenRequest').click()
+  await page
+    .locator('#fields')
+    .getByRole('button', {name: /Scripts/})
+    .click()
+  await page.locator('#phase').selectOption('test')
+  await page.locator('#script').fill("pm.test('script nuevo', () => pm.response.to.have.status(200))")
+  // Sin guardar, el flujo lo dice pero no hay nada que traer.
+  await page.locator('#showFlows').click()
+  await expect(nodes(page).last()).toContainText('Con cambios sin guardar en Solicitudes')
+  await expect(page.locator('.wfLinked')).toContainText('Guárdala allí')
+  await expect(sync).toBeHidden()
+
+  await page.locator('#showHttp').click()
+  await page.locator('#editor [data-act=save]').click()
+  await modal(page).getByRole('button', {name: 'Guardar', exact: true}).click()
+  await page.locator('#showFlows').click()
+  await expect(nodes(page).last()).toContainText('Cambió en la colección')
+  await expect(nodes(page).first()).not.toContainText('Cambió')
+  await expect(sync).toHaveText('Traer cambios (1)')
+  await expect(page.locator('#wfSyncStep')).toBeVisible()
+  await shot(page, 'flujo-cambios')
+  await sync.click()
+  await expect(page.locator('#toast')).toContainText('Actualizado: Crear pedido.')
+  await expect(sync).toBeHidden()
+  await expect(nodes(page).last()).not.toContainText('Cambió')
+  await expect(page.locator('.wfLinked + label + details, #wfEdit details').first()).toContainText('script nuevo')
+  await expect(page.locator('#wfDirty')).toBeVisible()
+})
+
 test('confiar en una colección activa sus scripts en las solicitudes y en los flujos nuevos', async ({page}) => {
   await importCollection(page, 'Confianza')
   const openStep = async name => {

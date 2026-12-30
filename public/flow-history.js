@@ -170,6 +170,46 @@ export function flowHistory(ctx) {
     )
   }
 
+  // Un paso, o todos los de una ejecución en el orden en que ocurrieron.
+  function exportRun(e, rows) {
+    const steps = rows.map(({event, details}) => ({
+      name: [
+        event.step,
+        progress(event),
+        event.branch && t('Rama {key}', {key: event.branch}),
+        event.maxAttempts > 1 && t('Intento {n}/{total}', {n: event.attempt, total: event.maxAttempts})
+      ]
+        .filter(Boolean)
+        .join(' · '),
+      ms: event.ms,
+      result: states[event.state],
+      details,
+      issues: diagnose(event, details, {flow: ctx.current, node: node(event.node), db: ctx.db})
+    }))
+    const name = e.node ? e.name + ' · ' + e.step : e.name
+    ctx.openReport(name, {
+      title: name,
+      facts: [
+        [t('Resultado'), states[e.state]],
+        [t('Origen'), originLabel(e)],
+        [t('Entorno'), rows.map(({details}) => details?.setup?.environment).find(Boolean)],
+        [t('Inicio'), new Date(e.started ?? rows[0].event.started ?? e.time).toISOString()],
+        [t('Duración'), e.ms != null ? e.ms + ' ms' : null]
+      ],
+      calls: steps
+    })
+  }
+  async function exportLast() {
+    try {
+      const last = ctx.events.find(e => e.flow === ctx.current.id && !e.node)
+      const {event, steps} = last ? await api('detail', {id: last.id}) : {}
+      if (!steps?.length) return notify(t('Ejecuta el flujo antes de exportarlo.'))
+      exportRun(event, steps)
+    } catch (e) {
+      notify(e.message)
+    }
+  }
+
   const failedGroups = () => ctx.status.pending?.filter(g => g.flow === ctx.current.id) ?? []
 
   function retryDialog(preferred) {
@@ -223,6 +263,7 @@ export function flowHistory(ctx) {
             : '')
     const history = ctx.events.filter(e => e.flow === ctx.current.id)
     $('#wfClear').disabled = active
+    $('#wfReport').disabled = !history.length
     const count = new Set(history.map(e => e.run)).size
     $('#wfCount').textContent = t(count === 1 ? '{n} ejecución' : '{n} ejecuciones', {n: count})
     const box = $('#wfEvents')
@@ -287,6 +328,7 @@ export function flowHistory(ctx) {
               const calls = (e.node ? [{event: e, details}] : (steps ?? []))
                 .filter(row => row.details?.request)
                 .map(row => flowCall(row))
+              const report = e.state === 'start' && e.node ? [] : e.node ? [{event: e, details}] : (steps ?? [])
               const source = node(e.node)?.request && sourceOf(node(e.node), ctx.db)
               dialog(
                 e.step || e.name,
@@ -314,6 +356,7 @@ export function flowHistory(ctx) {
             <details><summary>${t('Registro completo en JSON')}</summary><textarea readonly id="preview" aria-label="${t('Detalle de ejecución')}">${info}</textarea></details>
             ${source ? html`<button type="button" class="outline" id="wfCallOpen">${icon('edit')}${t('Abrir solicitud')}</button>` : ''}
             ${calls.length ? html`<button type="button" class="outline" id="wfMock">${icon('terminal')}${e.node ? t('Crear mock de esta llamada') : t('Crear mocks de esta ejecución')}</button>` : ''}
+            ${report.length ? html`<button type="button" class="outline" id="wfExport">${icon('report')}${e.node ? t('Exportar este paso a Markdown') : t('Exportar la ejecución a Markdown')}</button>` : ''}
             <button type="button" class="outline" id="wfClearRun">${icon('trash')}${t('Borrar esta ejecución')}</button>`,
                 t('Descargar JSON'),
                 () => {
@@ -325,6 +368,7 @@ export function flowHistory(ctx) {
                 }
               )
               bindCall($('#dialogForm'))
+              if ($('#wfExport')) $('#wfExport').onclick = () => exportRun(e, report)
               if ($('#wfMock'))
                 $('#wfMock').onclick = () => {
                   $('#modal').close()
@@ -351,5 +395,5 @@ export function flowHistory(ctx) {
     timings()
   }
 
-  return {refresh, cron, clearHistory, retryDialog, retryBranches, timings, refreshBranchButtons}
+  return {refresh, cron, clearHistory, exportLast, retryDialog, retryBranches, timings, refreshBranchButtons}
 }

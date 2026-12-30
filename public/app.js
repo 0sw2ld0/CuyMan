@@ -3,6 +3,8 @@ import {testingDialog} from './testing.js'
 import {appendTests} from './generate-tests.js'
 import {authorize, compareDialog, toolRequest} from './tools.js'
 import {mockEnvironment} from './mock-capture.js'
+import {diagnose} from './flow-doctor.js'
+import {markdownReport, reportDialog, sentRequest} from './markdown-report.js'
 import {workspaceFormat} from './workspace.js'
 import {importWorkspace} from './workspace-dialog.js'
 import {activeScripts, needsReview, scriptInput, applyScript, assign} from './runner.js'
@@ -259,6 +261,9 @@ const ctx = {
   },
   get useMockEnvironment() {
     return useMockEnvironment
+  },
+  get exportReport() {
+    return exportReport
   },
   get saveExample() {
     return saveExample
@@ -788,6 +793,7 @@ async function perform(tab, env, demo, run) {
   const payload = prepare(withAuth(r, c), {vars: Object.values(scopes).flat()}, db.timeout)
   if (demo && payload.url !== location.origin + '/api/usuarios?pagina=1&limite=3') return
   const alone = !demo && !tab.isolated && !run
+  tab.sent = {request: sentRequest(payload), environment: env.name, at: Date.now()}
   const watch = live => {
     tab.result = live
     if (tab !== active) return
@@ -843,6 +849,45 @@ function useMockEnvironment(origins, target) {
   )
 }
 
+// Lo último que se envió desde la pestaña, con su respuesta o su error, para que lo revise un agente.
+function exportReport() {
+  const {r, group, result, error, report} = active
+  const sent = active.sent ?? {request: unsentRequest(r), environment: environment().name, at: Date.now()}
+  const c = collection(group)
+  const details = {request: sent.request, error, tests: [], logs: []}
+  for (const {ok, skipped, name, error} of report ?? [])
+    if (ok === undefined && !skipped) details.logs.push(name)
+    else details.tests.push({ok, skipped, name, error})
+  if (result) {
+    const {status, reason, headers, size, text, isText, undecoded} = result
+    details.response = {status, reason, headers, bytes: size}
+    if (undecoded || (!isText && size)) details.response.note = t('La respuesta no es texto.')
+    else details.response.body = text
+  }
+  const failed = !!error || result?.status >= 400 || details.tests.some(test => test.ok === false)
+  const text = markdownReport({
+    title: r.name,
+    facts: [
+      [t('Resultado'), failed ? t('Error') : t('Correcto')],
+      [t('Colección'), c?.name],
+      [t('Entorno'), sent.environment],
+      [t('Inicio'), new Date(sent.at).toISOString()]
+    ],
+    calls: [{name: r.name, ms: result?.ms, details, issues: diagnose({ms: result?.ms}, details, {db})}],
+    variables: allVariables()
+  })
+  reportDialog({dialog, download}, {name: r.name, text})
+}
+// Lo escrito en el editor, con sus {{variables}}, cuando el error llegó antes de enviarlo.
+const unsentRequest = ({method, url, headers, body, format}) => ({
+  method,
+  url,
+  headers: headers.filter(h => h.enabled && h.key).map(h => [h.key, h.value]),
+  body: ['form-data', 'urlencoded', 'binary', 'Ninguno'].includes(format) ? '' : body,
+  note: t('No se llegó a enviar')
+})
+const allVariables = () => [...(db.globals ?? []), ...[...db.collections, ...db.envs].flatMap(({vars}) => vars ?? [])]
+
 function addHistory(r) {
   history.unshift({...storable(r), id: uid()})
   history.splice(60)
@@ -854,7 +899,11 @@ function addHistory(r) {
 function runCollection(c, folder) {
   const env = environment()
   const items = orderedItems(c)
+  const sent = new WeakMap() // Lo enviado no va en el informe JSON, porque lleva credenciales.
   runnerDialog({
+    requestOf: report => sent.get(report),
+    variables: allVariables,
+    diagnose: details => diagnose({}, details, {db}),
     dialog,
     download,
     notify,
@@ -889,6 +938,7 @@ function runCollection(c, folder) {
             if (ok === undefined && !skipped) report.logs.push(name)
             else report.tests.push({name, ok, skipped, error})
           report.nextRequest = run.nextRequest
+          if (step.sent) sent.set(report, step.sent.request)
           if (step.result) {
             const {status, reason, ms, size, url, pretty, text} = step.result
             Object.assign(report, {status, reason, ms, size, url, body: (pretty ?? text).slice(0, 20000)})
@@ -909,7 +959,7 @@ async function send(demo = false) {
     return
   }
   tab.omitted = false
-  tab.result = tab.error = tab.certificate = null
+  tab.result = tab.error = tab.certificate = tab.sent = null
   tab.report = null
   responseView = 'Cuerpo'
   try {
@@ -1270,7 +1320,10 @@ const flows = setupFlows({
   environment,
   unpack,
   download,
+  unsaved: id => tabs.some(tab => tab.dirty && tab.r.id === id),
   openMock: calls => actions.mock(calls),
+  openReport: (name, report) =>
+    reportDialog({dialog, download}, {name, text: markdownReport({...report, variables: allVariables()})}),
   openRequest(r, group) {
     $('#showHttp').click()
     openTab(r, group)

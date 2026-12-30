@@ -15,6 +15,8 @@ const shapes = {
   arrowUp: 'M12 20V4m-7 7 7-7 7 7',
   play: 'M7 4v16l13-8z',
   example: 'M5 3h14v18l-7-4-7 4z',
+  sync: 'M20 11a8 8 0 0 0-14-5L3 9m0-5v5h5M4 13a8 8 0 0 0 14 5l3-3m0 5v-5h-5',
+  report: 'M14 3H5v18h14V8zM14 3v5h5M8 13h8M8 17h5',
   right: 'm9 6 6 6-6 6',
   search: 'M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0m-2 5 6 6',
   folder: 'M3 7V5q0-1 2-1h5l3 3h7q1 0 1 2v9q0 2-2 2H5q-2 0-2-2Zm0 3h18',

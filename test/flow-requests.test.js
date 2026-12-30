@@ -15,7 +15,7 @@ import {stageRuntime} from '../background.js'
 import {debuggerSession} from '../debug.js'
 import {runFlowLoad} from '../flow-load.js'
 import {readBody} from '../http.js'
-import {linkProblem, linkStep, outdated, syncRequests, variableOrigin} from '../public/flow-requests.js'
+import {linkProblem, linkStep, outdated, outdatedSteps, syncRequests, variableOrigin} from '../public/flow-requests.js'
 import {bindFields} from '../public/flow-json.js'
 import {dependencies} from '../public/flow-vars.js'
 import {pair, request} from '../public/model.js'
@@ -195,8 +195,14 @@ test('el paso se actualiza desde la colección, avisa de lo que falta y rechaza 
   assert.equal(syncRequests(flow, db), false)
   c.items[1].url = '{{baseUrl}}/pedidos'
   assert.ok(outdated(second, db))
+  assert.deepEqual(outdatedSteps(flow, db), [second])
   assert.ok(syncRequests(flow, db))
   assert.equal(second.url, '{{baseUrl}}/pedidos')
+  assert.deepEqual(outdatedSteps(flow, db), [])
+  // Un script de la colección afecta a todas sus solicitudes.
+  c.events[0].code += '\n// cambio'
+  assert.deepEqual(outdatedSteps(flow, db), [first, second])
+  syncRequests(flow, db)
   validateFlow(flow)
   assert.throws(() => validateFlow({...flow, nodes: [{...first, url: 'http://otro'}, second]}), /Revisa la solicitud/)
 
@@ -461,6 +467,26 @@ test('el doctor dice qué variable falta o está vacía y qué script la guarda'
   assert.ok(texts(build(db)).some(text => /«cliente».*Tiene valor en el entorno «Producción»/.test(text)))
   db.envs.pop()
   assert.ok(texts(build(db)).some(text => /«cliente».*Escribe su valor en el entorno «QA»/.test(text)))
+})
+
+test('la consola del historial no guarda el token que escribió un script', async t => {
+  const {base} = await service(t)
+  const db = catalog(base)
+  const [token, order] = db.collections[0].items
+  // «acceso» no parece un secreto por su nombre: se reconoce por la respuesta y por la cabecera enviada.
+  token.events[1].code =
+    "pm.environment.set('acceso', pm.response.json().access_token)\nconsole.log('uno', pm.response.json().access_token)"
+  db.collections[0].auth.secret = '{{acceso}}'
+  order.events[0].code =
+    "console.log('dos', pm.environment.get('acceso'), pm.response.json().ok)\npm.test('igual', () => pm.expect(pm.environment.get('acceso')).to.equal('otro'))"
+  db.envs[0].vars.push(pair('cliente', 'C-1'))
+  const {done} = await run(build(db))
+  const [first, second] = done.map(([, , d]) => d.details)
+  assert.deepEqual(first.logs, ['uno ***'])
+  assert.deepEqual(second.logs, ['dos *** true'])
+  assert.match(second.tests[0].error, /\*\*\*/)
+  assert.ok(!JSON.stringify(done).includes('"logs":["uno secreto'))
+  assert.ok(!JSON.stringify([first, second]).includes('secreto-1'))
 })
 
 test('el diagnóstico de una llamada usa lo que se envió, sin guardar valores', async t => {

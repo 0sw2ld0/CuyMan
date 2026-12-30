@@ -5,9 +5,11 @@ import {junit} from './run-report.js'
 import {checkPlan, maxIterations, runSteps} from './run-steps.js'
 import {folderList, orderedItems} from './tree.js'
 import {html} from './html.js'
+import {markdownReport} from './markdown-report.js'
 import {t} from './i18n.js'
 
 const $ = selector => document.querySelector(selector)
+const reportButtons = ['#runJunit', '#runJson', '#runMarkdown']
 
 function details({tests, logs, error, body, url}) {
   return html`${error ? html`<p class="danger">${error}</p>` : ''}
@@ -20,7 +22,8 @@ function details({tests, logs, error, body, url}) {
     ${body ? html`<pre>${body}</pre>` : ''}`
 }
 
-export function runnerDialog({dialog, download, notify, collection, folder, environment, unsaved, begin}) {
+export function runnerDialog(options) {
+  const {dialog, download, notify, collection, folder, environment, unsaved, begin} = options
   const folders = folderList(collection)
   const everything = orderedItems(collection)
   if (!everything.length) return notify(t('La colección está vacía.'))
@@ -58,6 +61,7 @@ export function runnerDialog({dialog, download, notify, collection, folder, envi
     <div class="toolEnd">
       <button type="button" class="outline" id="runJunit" hidden>${t('Descargar JUnit')}</button>
       <button type="button" class="outline" id="runJson" hidden>${t('Descargar JSON')}</button>
+      <button type="button" class="outline" id="runMarkdown" hidden>${t('Descargar Markdown')}</button>
       <button type="button" class="outline" id="runBack" hidden>${t('Cambiar opciones')}</button>
       <button type="button" class="outline danger" id="runStop" hidden>${t('Detener')}</button>
       <button type="button" class="primary" id="runStart"></button></div></div>`
@@ -132,7 +136,7 @@ export function runnerDialog({dialog, download, notify, collection, folder, envi
     $('#runStop').hidden = !value
     start.hidden = value
     $('#runBack').hidden = value
-    $('#runJunit').hidden = $('#runJson').hidden = value || !reports.length
+    for (const id of reportButtons) $(id).hidden = value || !reports.length
   }
   function tiles(total) {
     const failed = reports.filter(r => !r.ok).length
@@ -220,7 +224,7 @@ export function runnerDialog({dialog, download, notify, collection, folder, envi
   $('#runBack').onclick = () => {
     $('#runSetup').hidden = false
     $('#runView').hidden = true
-    $('#runBack').hidden = $('#runJunit').hidden = $('#runJson').hidden = true
+    for (const id of ['#runBack', ...reportButtons]) $(id).hidden = true
     refresh()
   }
   $('#runOnlyFailed').onchange = e => $('#runRows').classList.toggle('onlyFailed', e.target.checked)
@@ -235,6 +239,32 @@ export function runnerDialog({dialog, download, notify, collection, folder, envi
         2
       )
     )
+  $('#runMarkdown').onclick = () => {
+    const calls = reports.map(report => {
+      const {name, iteration, status, reason, size, body, tests, logs, error, skipped, ok, ms} = report
+      const request = options.requestOf(report)
+      const response = status && {status, reason, bytes: size, body}
+      const details = {request, response, tests, logs, error}
+      return {
+        name: name + (iteration ? ` [${iteration}]` : ''),
+        ms,
+        result: skipped ? t('Omitida') : ok ? t('Correcto') : t('Error'),
+        details,
+        issues: skipped ? [] : options.diagnose(details)
+      }
+    })
+    const text = markdownReport({
+      title: collection.name,
+      facts: [
+        [t('Resultado'), $('#runState').textContent],
+        [t('Entorno'), environment],
+        [t('Inicio'), started.toISOString()]
+      ],
+      calls,
+      variables: options.variables()
+    })
+    download(collection.name + '.run.md', text, 'text/markdown')
+  }
   // Al cerrar la ventana se detiene la ejecución.
   $('#modal').addEventListener('close', () => controller?.abort(), {once: true})
 }

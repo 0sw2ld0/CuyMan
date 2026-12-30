@@ -66,6 +66,9 @@ export function outdated(n, db) {
   return !!source && !linkProblem(source.r, source.c) && !same(snapshot(source.r, source.c, db), n.request.item)
 }
 
+// Pasos cuya solicitud cambió en la colección después de copiarla.
+export const outdatedSteps = (flow, db) => flow.nodes.filter(n => n.request && outdated(n, db))
+
 function readScope(flow, db, envId) {
   const old = flow.scope ?? {}
   const env = db.envs.find(e => e.id === (envId ?? old.environment?.id ?? db.envId))

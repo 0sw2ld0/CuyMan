@@ -15,11 +15,24 @@ import {flowSteps} from './flow-steps.js'
 import {freeName} from './workspace.js'
 import {checkup} from './flow-doctor.js'
 import {doctorView} from './flow-call.js'
-import {syncRequests} from './flow-requests.js'
+import {outdatedSteps, syncRequests} from './flow-requests.js'
 import {flowCanvas} from './flow-canvas.js'
 import {html, joinHtml} from './html.js'
 
-export function setupFlows({db, dialog, notify, esc, icon, environment, unpack, download, openRequest, openMock}) {
+export function setupFlows({
+  db,
+  dialog,
+  notify,
+  esc,
+  icon,
+  environment,
+  unpack,
+  download,
+  openRequest,
+  openMock,
+  openReport,
+  unsaved
+}) {
   const root = $('#flows')
   const samples = new Map()
   // Variables que cambiaron los scripts al probar pasos sueltos. Se pierden al cambiar de flujo.
@@ -180,6 +193,9 @@ export function setupFlows({db, dialog, notify, esc, icon, environment, unpack, 
     get openMock() {
       return openMock
     },
+    get openReport() {
+      return openReport
+    },
     get openRequest() {
       return openRequest
     },
@@ -231,6 +247,15 @@ export function setupFlows({db, dialog, notify, esc, icon, environment, unpack, 
     get stored() {
       return stored
     },
+    get showOutdated() {
+      return showOutdated
+    },
+    get updateRequests() {
+      return updateRequests
+    },
+    get unsaved() {
+      return unsaved
+    },
     get syncRequests() {
       return refreshRequests
     },
@@ -255,7 +280,8 @@ export function setupFlows({db, dialog, notify, esc, icon, environment, unpack, 
   }
   const {inspector, showResponse, available} = flowInspector(ctx)
   const {share, importFlow, reviewFlow} = flowSharing(ctx)
-  const {refresh, cron, clearHistory, retryDialog, retryBranches, timings, refreshBranchButtons} = flowHistory(ctx)
+  const {refresh, cron, clearHistory, exportLast, retryDialog, retryBranches, timings, refreshBranchButtons} =
+    flowHistory(ctx)
   const {
     arrange,
     keepReason,
@@ -455,6 +481,22 @@ export function setupFlows({db, dialog, notify, esc, icon, environment, unpack, 
     draw()
     inspector()
   }
+  // Solicitudes que cambiaron en la colección mientras el flujo conserva la copia anterior.
+  function showOutdated() {
+    const steps = outdatedSteps(current, db)
+    $('#wfSync').hidden = !steps.length
+    $('#wfSync').innerHTML = html`${icon('sync')}${t('Traer cambios ({n})', {n: steps.length})}`
+    return steps
+  }
+  function updateRequests() {
+    const steps = outdatedSteps(current, db)
+    for (const n of steps) samples.delete(n.id)
+    refreshRequests()
+    notify(
+      t('Actualizado: {names}.', {names: steps.map(n => n.name).join(', ')}) +
+        (current.enabled ? ' ' + t('Guarda el flujo para que el horario use los cambios.') : '')
+    )
+  }
   // Abre un flujo que todavía no se ha guardado.
   function openDraft(flow) {
     activate()
@@ -532,7 +574,12 @@ export function setupFlows({db, dialog, notify, esc, icon, environment, unpack, 
       apply(await api('list'), true)
       activate()
       if (!current) load(drafts.list()[0]?.flow ?? saved[0] ?? create(true))
-      else refresh()
+      else {
+        refresh()
+        // En Solicitudes pudo cambiar alguna de las que usa el flujo.
+        draw()
+        if (node(selected)?.request) inspector()
+      }
     } catch (e) {
       notify(e.message)
     }
@@ -559,7 +606,7 @@ export function setupFlows({db, dialog, notify, esc, icon, environment, unpack, 
       <div id="wfInfo"></div>
       <div class="wfMain">
         <div class="wfPane">
-          <div class="wfTools">${button('wfRequests', 'folder', t('Solicitudes'))}${button('wfHttp', 'plus', 'HTTP')}${button('wfBash', 'plus', 'Bash')}${button('wfCondition', 'plus', t('Condición'))}${button('wfParallel', 'plus', t('Paralelo'))}
+          <div class="wfTools">${button('wfRequests', 'folder', t('Solicitudes'))}<button id="wfSync" class="outline wfStale" title="${t('Actualizar los pasos con lo guardado en tus colecciones')}" hidden></button>${button('wfHttp', 'plus', 'HTTP')}${button('wfBash', 'plus', 'Bash')}${button('wfCondition', 'plus', t('Condición'))}${button('wfParallel', 'plus', t('Paralelo'))}
             ${button('wfGuides', 'layers', t('Ejemplos'), '')}${button('wfDoctor', 'pulse', t('Doctor'))}${button('wfDebug', 'code', t('Depurar'))}${button('wfLoad', 'sliders', t('Carga'))}
             <span id="wfHint"></span><span class="grow"></span>${button('wfArrange', 'layers', t('Ordenar'), '')}
             <div id="wfView" role="group" aria-label="${t('Vista del canvas')}"></div></div>
@@ -570,6 +617,7 @@ export function setupFlows({db, dialog, notify, esc, icon, environment, unpack, 
       </div>
       <div class="wfHistory"><div><strong>${t('Historial de ejecución')}</strong> <small id="wfCount"></small>
         <span class="grow"></span><span>${t('Selecciona una fila para ver las respuestas')}</span>
+        <button id="wfReport" title="${t('Exportar la última ejecución para que la revise un agente')}">${icon('report', 14)}${t('Exportar .md')}</button>
         <button id="wfClear" title="${t('Borrar historial')}">${icon('trash', 14)}${t('Borrar')}</button>
         <button id="wfRetryBranches" hidden>${t('↻ Ramas fallidas')}</button><button id="wfRetry" hidden></button></div>
         <div id="wfEvents"></div></div>`
@@ -597,6 +645,8 @@ export function setupFlows({db, dialog, notify, esc, icon, environment, unpack, 
     $('#wfSave').onclick = () => save(false)
     $('#wfRetry').onclick = () => retryDialog()
     $('#wfClear').onclick = clearHistory
+    $('#wfReport').onclick = exportLast
+    $('#wfSync').onclick = updateRequests
     $('#wfRetryBranches').onclick = () => retryBranches()
     $('#wfRun').onclick = () => (status.running.includes(current.id) ? command('stop') : save(true))
     $('#wfLoad').onclick = () => {

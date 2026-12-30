@@ -2,6 +2,21 @@
 
 Cambios de cada versión de CuyMan, de la más reciente a la más antigua. Las versiones anteriores a la 0.27.0 se describen en [GitHub Releases](https://github.com/0sw2ld0/CuyMan/releases).
 
+## Sin publicar
+
+### Cambios
+
+- Exporta a Markdown una respuesta, la ejecución de un flujo, un paso o una colección ejecutada, para que lo revise un agente. Incluye lo enviado, la respuesta, las pruebas, la consola y los problemas que detecta el Doctor, con los tokens y contraseñas reconocidos ocultos.
+- Los pasos del canvas avisan si su solicitud cambió en la colección o tiene cambios sin guardar. **Traer cambios** actualiza el flujo sin ejecutarlo.
+
+### Correcciones
+
+- El historial de los flujos ya no guarda en la consola los tokens que escribe un script.
+
+### Al actualizar
+
+- Si usas flujos en segundo plano, ejecuta `cuyman background install` para que su consola también oculte los tokens.
+
 ## 0.39.0 · 2026-12-29
 
 ### Cambios
