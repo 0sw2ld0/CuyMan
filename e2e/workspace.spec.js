@@ -58,6 +58,8 @@ test('una persona comparte su espacio de trabajo y otra lo importa y ejecuta el 
   await modal(page).getByRole('checkbox', {name: 'Tienda', exact: true}).check()
   await modal(page).getByLabel('Dónde').selectOption('new')
   await modal(page).getByRole('button', {name: 'Añadir 2 solicitudes'}).click()
+  // El diálogo se cierra antes de abrir el flujo nuevo.
+  await expect(page.locator('#wfName')).toHaveValue('Tienda')
   await page.locator('#wfName').fill('Compra')
   await page.locator('#wfSave').click()
   await expect(page.locator('#wfDirty')).toBeHidden()
