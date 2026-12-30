@@ -6,6 +6,7 @@ import {retryEditor} from './retry-editor.js'
 import {bindCall, callView, doctorView} from './flow-call.js'
 import {diagnose} from './flow-doctor.js'
 import {sourceOf} from './flow-requests.js'
+import {flowCall} from './mock-capture.js'
 import {html, joinHtml} from './html.js'
 import {t} from './i18n.js'
 
@@ -282,6 +283,10 @@ export function flowHistory(ctx) {
               ]
               const doctor = row =>
                 diagnose(row.event, row.details, {flow: ctx.current, node: node(row.event.node), db: ctx.db})
+              // Llamadas HTTP en el orden en que ocurrieron, para simularlas.
+              const calls = (e.node ? [{event: e, details}] : (steps ?? []))
+                .filter(row => row.details?.request)
+                .map(row => flowCall(row))
               const source = node(e.node)?.request && sourceOf(node(e.node), ctx.db)
               dialog(
                 e.step || e.name,
@@ -308,6 +313,7 @@ export function flowHistory(ctx) {
               .map(([k, v]) => html`<span>${k}</span><b>${v}</b>`)}</div></details>
             <details><summary>${t('Registro completo en JSON')}</summary><textarea readonly id="preview" aria-label="${t('Detalle de ejecución')}">${info}</textarea></details>
             ${source ? html`<button type="button" class="outline" id="wfCallOpen">${icon('edit')}${t('Abrir solicitud')}</button>` : ''}
+            ${calls.length ? html`<button type="button" class="outline" id="wfMock">${icon('terminal')}${e.node ? t('Crear mock de esta llamada') : t('Crear mocks de esta ejecución')}</button>` : ''}
             <button type="button" class="outline" id="wfClearRun">${icon('trash')}${t('Borrar esta ejecución')}</button>`,
                 t('Descargar JSON'),
                 () => {
@@ -319,6 +325,11 @@ export function flowHistory(ctx) {
                 }
               )
               bindCall($('#dialogForm'))
+              if ($('#wfMock'))
+                $('#wfMock').onclick = () => {
+                  $('#modal').close()
+                  ctx.openMock(calls)
+                }
               if ($('#wfCallOpen'))
                 $('#wfCallOpen').onclick = () => {
                   $('#modal').close()

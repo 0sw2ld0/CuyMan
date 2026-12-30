@@ -1826,18 +1826,18 @@ dialog:has(#retryEditor) {
   border: 1px solid var(--border);
   border-radius: 8px;
 }
-#reqList {
+.pickList {
   max-height: 42dvh;
   border: 1px solid var(--line);
   border-radius: 8px;
 }
-#reqList fieldset {
+.pickList fieldset {
   min-width: 0;
   margin: 0;
   padding: 0 0 8px;
   border: 0;
 }
-#reqList legend {
+.pickList legend {
   width: 100%;
   padding: 0;
   position: sticky;
@@ -1845,19 +1845,24 @@ dialog:has(#retryEditor) {
   z-index: 1;
   background: var(--side);
 }
-#reqList .toolCheck {
+.pickList legend > strong {
+  display: block;
+  padding: 6px 12px;
+  font-size: 13px;
+}
+.pickList .toolCheck {
   padding: 6px 12px;
   font-weight: 400;
 }
-#reqList fieldset > .toolCheck {
+.pickList fieldset > .toolCheck {
   flex-wrap: wrap;
   padding-left: 30px;
 }
-#reqList .grow {
+.pickList .grow {
   flex: 1 1 130px;
   min-width: 0;
   overflow-wrap: anywhere;
 }
-#reqList .toolCheck:has(:disabled) {
+.pickList .toolCheck:has(:disabled) {
   opacity: 0.6;
 }

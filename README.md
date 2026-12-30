@@ -384,6 +384,22 @@ Los archivos de colección siguen el [esquema Postman v2.1](https://schema.postm
 
 En **Parámetros** puedes completar `:id` en `/usuarios/:id` con una clave `id` y un valor como `{{usuario}}`. El valor se codifica como un solo segmento. En **Cuerpo** puedes editar texto, JSON, form-data, x-www-form-urlencoded, un archivo binario y GraphQL. Para GraphQL escribe la consulta, las variables como objeto JSON y, si corresponde, el nombre de la operación. El canvas admite la copia de solicitudes simples con texto o JSON y sin variables de ruta.
 
+### Compartir todo el espacio de trabajo
+
+Un solo archivo lleva las colecciones, los entornos, las variables globales y los flujos, para que otra persona tenga lo mismo que tú.
+
+1. Pulsa **Exportar → Compartir todo el espacio de trabajo**. También está en **Compartir**, dentro de un flujo.
+2. Marca lo que quieras incluir y pulsa **Descargar archivo**. Obtienes un `.cuyman.json`.
+3. La otra persona pulsa **Importar → Espacio de trabajo**, elige el archivo y revisa qué trae antes de aceptar.
+
+- **Credenciales.** No viajan salvo que marques **Incluir tokens y contraseñas de variables y solicitudes**. El diálogo indica dónde había un valor. Se detectan por el nombre de la variable, cabecera, parámetro o campo JSON y por las variables secretas de Postman. CuyMan no puede reconocer un secreto con otro nombre ni uno escrito en un script: revísalos. Los de **Autorización** escritos tal cual nunca se guardan ni se exportan.
+- **Qué recibe la otra persona.** Se añade a lo que ya tenía, sin sustituir nada. Si un nombre se repite, se añade un número. De las globales solo entran las que faltan.
+- **Flujos.** Siguen unidos a sus solicitudes y a su entorno. Llegan guardados y sin horario. Los valores fijos de sus variables no viajan.
+- **Scripts.** Llegan desactivados. Se revisan y se activan en la pestaña **Scripts** o en cada paso.
+- **Qué no incluye.** El historial, las respuestas de los flujos, las cookies, los archivos adjuntos, los certificados y los mocks.
+
+El archivo admite hasta 20 MiB. Los datos se guardan en el navegador, así que un espacio muy grande puede no caber.
+
 ## Importar cURL
 
 Pega un comando en la barra de URL, pulsa **Importar cURL** en la barra de la solicitud o elige **Importar → Pegar cURL**. Revisa el resumen y pulsa **Abrir solicitud**. Se crea una pestaña editable. Para enviar la solicitud pulsa **Enviar**.
@@ -608,6 +624,19 @@ Para probar la colección de OpenAPI del apartado anterior usa el puerto 49180 y
 Pulsa **Iniciar servidor**. Si el puerto está ocupado, elige 0 y copia la dirección asignada al importar la colección. **Crear solicitud** abre una pestaña sin enviar nada. **Actualizar** muestra las últimas 20 llamadas por ruta y estado. Para cambiar una respuesta, edítala y pulsa **Aplicar cambios**.
 
 El servidor escucha en `127.0.0.1` y acepta solicitudes de procesos locales. No uses datos sensibles en las respuestas. La configuración es temporal y admite hasta 100 rutas, con estados de 200 a 599, demoras de hasta 60000 ms y 1 MiB por respuesta. **Detener** cierra el puerto. Al salir de CuyMan se descartan los datos del simulador.
+
+#### Mocks de servicios ejecutados
+
+Simula un servicio a partir de lo que ya respondió, sin escribir la respuesta:
+
+1. Tras enviar una solicitud, pulsa **Crear mock de esta respuesta** en el panel de respuesta. En un flujo, abre una fila del historial y pulsa **Crear mock de esta llamada**, o **Crear mocks de esta ejecución** en la fila del flujo para añadir todos sus servicios.
+2. En **Mock**, **De lo ejecutado** añade además la última respuesta de cada servicio que enviaste en esta sesión.
+3. Revisa las rutas y pulsa **Iniciar servidor**.
+4. Pulsa **Usar en un entorno**. CuyMan copia tu entorno como **Mock · nombre**, cambia en él las direcciones simuladas y lo elige. El flujo abierto también pasa a usarlo. Para volver al servicio real, elige tu entorno de siempre.
+
+Cada ruta conserva el método, el estado, el tipo de contenido y el cuerpo. No se copian las demás cabeceras. El mock no distingue los parámetros de consulta: si llamaste varias veces a la misma ruta, usa la última respuesta correcta. Se omiten las respuestas que no son texto, las que superan 1 MiB y los pasos que no guardan cuerpos. En las llamadas de un flujo los tokens ya están ocultos, así que el mock responde `***`. En las solicitudes normales la respuesta se copia tal como llegó.
+
+La dirección del servicio debe estar en una variable, como `{{baseUrl}}`. Si está escrita en la solicitud, CuyMan te avisa. Si el servidor simulado cambia de puerto, pulsa otra vez **Usar en un entorno**.
 
 ## Flujos, cron y alertas de lentitud
 
@@ -1102,6 +1131,7 @@ La interfaz escribe todo el HTML con la plantilla `` html`…` `` de [public/htm
 | `public/flows.js` | Vista de flujos: estado, borradores, guardar y ejecutar |
 | `public/flow-canvas.js`, `public/flow-steps.js` | Dibujo del canvas y edición de pasos y ramas |
 | `public/flow-inspector.js` | Panel del paso, variables y prueba del servicio |
+| `public/workspace.js`, `public/workspace-dialog.js`, `public/redact-request.js` | Compartir e importar el espacio de trabajo y ocultar datos privados |
 | `public/flow-doctor.js`, `public/flow-call.js` | Doctor del flujo y vista de cada llamada del historial |
 | `flow-request.js`, `public/flow-requests.js` | Solicitudes de colección como pasos de un flujo |
 | `public/flow-history.js`, `public/flow-sharing.js` | Historial, reintentos, cron, compartir e importar flujos |
@@ -1119,7 +1149,7 @@ La interfaz escribe todo el HTML con la plantilla `` html`…` `` de [public/htm
 | `public/i18n.js`, `public/en-*.js` | Idioma de la interfaz y diccionarios en inglés |
 | `public/testing.js`, `public/generate-tests.js`, `public/load-plan.js` | Generar pruebas y formulario de carga |
 | `load-runner.js`, `load-session.js`, `flow-load.js` | Pruebas de carga de solicitudes y flujos |
-| `public/tools.js`, `mock.js`, `debug.js`, `vault.js` | Llavero, comparador, servidor simulado y depurador |
+| `public/tools.js`, `public/mock-capture.js`, `mock.js`, `debug.js`, `vault.js` | Llavero, comparador, servidor simulado y depurador |
 | `public/agents.js`, `public/context.js`, `public/discovery.js` | Agentes, mapa de contexto y rutas desde código |
 | `agent-tools.js`, `agent-access.js` | Skills, análisis de proyectos y permisos MCP |
 | `openapi.js`, `response-contract.js` | Importación OpenAPI y Swagger y respuestas del contrato |

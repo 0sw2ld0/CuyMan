@@ -130,6 +130,30 @@ export const en = {
   'Esta conexión formaría un ciclo. Elige otro paso.': 'This connection would create a cycle. Pick another step.',
   'Importar cURL en este paso': 'Import cURL into this step',
   'Envía una solicitud real sin ejecutar los demás pasos': 'Sends a real request without running the other steps',
+  'No tuvo respuesta.': 'It had no response.',
+  'La respuesta supera 1 MiB.': 'The response is over 1 MiB.',
+  'Solo caben {n} rutas.': 'Only {n} routes fit.',
+  'El paso no guarda cuerpos en el historial.': "The step doesn't store bodies in the history.",
+  'Se añadió {n} ruta de lo ejecutado.': 'Added {n} route from what you ran.',
+  'Se añadieron {n} rutas de lo ejecutado.': 'Added {n} routes from what you ran.',
+  'No se añadió ninguna ruta.': 'No routes were added.',
+  'Las llamadas repetidas a la misma ruta usan la última respuesta correcta.':
+    'Repeated calls to the same route use the last successful response.',
+  'Sin simular: {list}': 'Not mocked: {list}',
+  'Usar en un entorno': 'Use in an environment',
+  'De lo ejecutado': 'From what you ran',
+  'Pulsa Usar en un entorno para que tus solicitudes y flujos llamen a este servidor.':
+    'Click Use in an environment so your requests and flows call this server.',
+  'La respuesta no es texto.': "The response isn't text.",
+  'Ninguna variable contiene {list}. Pon la dirección en una variable del entorno, como baseUrl.':
+    'No variable contains {list}. Put the address in an environment variable, such as baseUrl.',
+  'Entorno «{name}» elegido. En un flujo, elígelo en Entorno del flujo.':
+    '“{name}” environment selected. In a flow, pick it in Flow environment.',
+  'Entorno «{name}» elegido, también en este flujo.': '“{name}” environment selected, also in this flow.',
+  'Siguen fijas en la solicitud: {list}': 'Still hardcoded in the request: {list}',
+  'Crear mock de esta respuesta': 'Create a mock of this response',
+  'Crear mock de esta llamada': 'Create a mock of this call',
+  'Crear mocks de esta ejecución': 'Create mocks of this run',
   'Quitar paso': 'Remove step',
   'Para copiar al canvas usa una URL sin variables de ruta y un cuerpo de texto o JSON.':
     'To copy to the canvas, use a URL without path variables and a text or JSON body.',

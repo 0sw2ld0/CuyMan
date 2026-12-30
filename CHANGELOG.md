@@ -2,6 +2,14 @@
 
 Cambios de cada versión de CuyMan, de la más reciente a la más antigua. Las versiones anteriores a la 0.27.0 se describen en [GitHub Releases](https://github.com/0sw2ld0/CuyMan/releases).
 
+## Sin publicar
+
+### Cambios
+
+- Comparte todo el espacio de trabajo en un archivo: colecciones, entornos, globales y flujos. Las credenciales no viajan salvo que lo elijas, y los scripts llegan desactivados.
+- Crea mocks de los servicios que ya ejecutaste: desde una respuesta, desde una llamada del historial o de una ejecución completa del canvas.
+- **Usar en un entorno** prepara un entorno **Mock** que apunta al servidor simulado, para que tus solicitudes y flujos funcionen sin el servicio real.
+
 ## 0.38.0 · 2026-12-29
 
 ### Cambios

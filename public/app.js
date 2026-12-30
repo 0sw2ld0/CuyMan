@@ -2,6 +2,9 @@ import {language, t, translateStatic} from './i18n.js'
 import {testingDialog} from './testing.js'
 import {appendTests} from './generate-tests.js'
 import {authorize, compareDialog, toolRequest} from './tools.js'
+import {mockEnvironment} from './mock-capture.js'
+import {workspaceFormat} from './workspace.js'
+import {importWorkspace} from './workspace-dialog.js'
 import {activeScripts, needsReview, scriptInput, applyScript, assign} from './runner.js'
 import {newAuth, vaultName, withAuth} from './auth.js'
 import {collectionTree} from './app-tree.js'
@@ -250,6 +253,12 @@ const ctx = {
   },
   get save() {
     return save
+  },
+  get executed() {
+    return executed
+  },
+  get useMockEnvironment() {
+    return useMockEnvironment
   },
   get saveExample() {
     return saveExample
@@ -788,7 +797,50 @@ async function perform(tab, env, demo, run) {
   const remember = () => alone && addHistory(withAuth(tab.r, c))
   tab.result = await deliver(payload, wireOptions(tab), tab.controller.signal, remember, alone ? watch : undefined)
   if (tab === active && tab.result.log) sendButton()
+  if (!demo && !tab.isolated && !tab.result.live && !tab.result.log) rememberCall(tab, payload)
   if (after.length) await execute(tab, r, scopes, after, c, env, payload, run)
+}
+
+// Última respuesta de cada servicio en esta sesión, para crear mocks. Solo en memoria.
+const executed = new Map()
+function rememberCall(tab, {method, url}) {
+  const {status, headers, text, isText, undecoded, size} = tab.result
+  const call = {name: tab.r.name, method, url, status, headers, body: text}
+  if (undecoded || (!isText && size)) call.problem = t('La respuesta no es texto.')
+  tab.result.call = call
+  const key = method + ' ' + url.split(/[?#]/)[0]
+  executed.delete(key)
+  executed.set(key, call)
+  if (executed.size > 60) executed.delete(executed.keys().next().value)
+}
+// Crea o actualiza el entorno que apunta al servidor simulado y lo elige.
+function useMockEnvironment(origins, target) {
+  const before = structuredClone(db.envs)
+  const {env, changed, literal} = mockEnvironment(db, origins, target)
+  if (!changed)
+    throw Error(
+      t('Ninguna variable contiene {list}. Pon la dirección en una variable del entorno, como baseUrl.', {
+        list: literal.join(', ')
+      })
+    )
+  const old = db.envId
+  db.envId = env.id
+  if (!persist()) {
+    db.envs = before
+    db.envId = old
+    return
+  }
+  modal.close()
+  render()
+  const inFlow = flows.useEnvironment(env.id)
+  notify(
+    t(
+      inFlow
+        ? 'Entorno «{name}» elegido, también en este flujo.'
+        : 'Entorno «{name}» elegido. En un flujo, elígelo en Entorno del flujo.',
+      {name: env.name}
+    ) + (literal.length ? ' ' + t('Siguen fijas en la solicitud: {list}', {list: literal.join(', ')}) : '')
+  )
 }
 
 function addHistory(r) {
@@ -992,10 +1044,12 @@ $('#file').onchange = async e => {
   if (!file) return
   e.target.value = ''
   try {
-    if (file.size > 5 * 1024 * 1024) throw new Error(t('El archivo supera 5 MiB.'))
+    if (file.size > 20 * 1024 * 1024) throw new Error(t('El archivo supera 20 MiB.'))
     const text = (await file.text()).replace(/^\uFEFF/, '')
     const yaml = /\.ya?ml$/i.test(file.name)
     const doc = yaml ? null : JSON.parse(text)
+    if (doc?.format === workspaceFormat) return importWorkspace(doc, {db, dialog, notify, persist, render, flows})
+    if (file.size > 5 * 1024 * 1024) throw new Error(t('El archivo supera 5 MiB.'))
     const spec = yaml || !!doc?.openapi || !!doc?.swagger
     if (doc?.format === 'cuyman.flow' || (modal.open && $('#wfPaste'))) return flows.reviewFlow(doc)
     const env = !spec && Array.isArray(doc?.values) ? importEnv(doc) : null
@@ -1216,6 +1270,7 @@ const flows = setupFlows({
   environment,
   unpack,
   download,
+  openMock: calls => actions.mock(calls),
   openRequest(r, group) {
     $('#showHttp').click()
     openTab(r, group)

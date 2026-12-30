@@ -151,7 +151,7 @@ export function flowSteps(ctx) {
       t('Usar solicitudes de tus colecciones'),
       html`<div class="toolStack" id="reqPicker">
       <input type="search" id="reqFilter" placeholder="${t('Buscar solicitudes')}" aria-label="${t('Buscar solicitudes')}">
-      <div id="reqList" class="specList">${groups.map(
+      <div id="reqList" class="specList pickList">${groups.map(
         ({
           c
         }) => html`<fieldset data-group="${c.id}"><legend><label class="toolCheck"><input type="checkbox" data-all="${c.id}"><strong>${c.name}</strong></label></legend>

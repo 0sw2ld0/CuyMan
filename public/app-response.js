@@ -111,6 +111,7 @@ export function responsePanel(ctx) {
     el.innerHTML = html`<div class="responseTitle"><strong>${t('Respuesta')}</strong>${stats}<span class="grow"></span>
       ${examples.length ? html`<button data-act="examples">${t('Ejemplos')}<small>${examples.length}</small></button>` : ''}
       ${res && !res.live && res.example === undefined ? button('saveExample', 'example', t('Guardar como ejemplo')) : ''}
+      ${res?.call ? button('mockResponse', 'terminal', t('Crear mock de esta respuesta')) : ''}
       ${res ? [button('copy', 'copy', t('Copiar respuesta')), button('download', 'download', t('Descargar respuesta'))] : ''}
       ${button('expand', expanded ? 'shrink' : 'expand', expanded ? t('Restaurar panel') : t('Ampliar respuesta'))}</div>`
     if (!res) {

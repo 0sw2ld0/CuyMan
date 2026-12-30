@@ -249,6 +249,7 @@ export const en = {
   'Configura entre 1 y 100 rutas.': 'Set up between 1 and 100 routes.',
   'Usa una ruta que empiece por / y sin parámetros de consulta.':
     'Use a route that starts with / and has no query parameters.',
+  'Tipo de contenido inválido.': 'Invalid content type.',
   'Usa un estado 200–599 y una demora de 0 a 60000 ms.': 'Use a status of 200–599 and a delay of 0 to 60000 ms.',
   'Límite de respuesta por ruta de 1 MiB.': 'Response limit per route is 1 MiB.',
   'Indica de 0 a 1000 fallos iniciales y un código de error entre 400 y 599.':
