@@ -1821,6 +1821,9 @@ dialog:has(#retryEditor) {
   padding: 6px 9px;
   font-size: 12px;
 }
+#flows .wfStale {
+  color: var(--gold);
+}
 #reqFilter {
   padding: 9px 12px;
   border: 1px solid var(--border);

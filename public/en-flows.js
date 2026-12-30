@@ -566,5 +566,19 @@ export const en = {
   'Añadir {n} solicitudes': 'Add {n} requests',
   'Omitido por un script': 'Skipped by a script',
   'Pruebas fallidas': 'Failed tests',
-  'Crear flujo': 'Create flow'
+  'Crear flujo': 'Create flow',
+  'Ejecuta el flujo antes de exportarlo.': 'Run the flow before exporting it.',
+  'Exportar este paso a Markdown': 'Export this step to Markdown',
+  'Exportar la ejecución a Markdown': 'Export this run to Markdown',
+  'Exportar la última ejecución para que la revise un agente': 'Export the latest run for an agent to review',
+  'Exportar .md': 'Export .md',
+  'Con cambios sin guardar en Solicitudes': 'Unsaved changes in Requests',
+  'Cambió en la colección': 'Changed in the collection',
+  'Tiene cambios sin guardar en Solicitudes. Guárdala allí para usarlos en el flujo.':
+    'It has unsaved changes in Requests. Save it there to use them in the flow.',
+  'Traer cambios': 'Get changes',
+  'Traer cambios ({n})': 'Get changes ({n})',
+  'Actualizar los pasos con lo guardado en tus colecciones': 'Update the steps with what is saved in your collections',
+  'Actualizado: {names}.': 'Updated: {names}.',
+  'Guarda el flujo para que el horario use los cambios.': 'Save the flow so the schedule uses the changes.'
 }

@@ -16,6 +16,7 @@ Cliente HTTP local de código abierto para probar APIs, encadenar servicios en f
 - Seguir [redirecciones y conservar cookies](#redirecciones-y-cookies) entre solicitudes, abrir respuestas comprimidas y trabajar con el [proxy y los certificados](#proxy-y-certificados) de tu empresa.
 - Importar [colecciones de Postman](#importar-y-exportar-en-formato-postman), [contratos OpenAPI o Swagger](#openapi-y-swagger) y [comandos cURL](#importar-curl), y exportar en formato Postman v2.1.
 - [Ver la respuesta](#ver-la-respuesta) como JSON, HTML, imagen o PDF, y buscar dentro de ella.
+- [Exportar los resultados](#exportar-resultados-para-un-agente) en Markdown para que los revise un agente.
 - [Generar el código](#generar-código) de una solicitud en cURL, JavaScript, Python o Java, y [explorar el esquema](#explorar-un-esquema-de-graphql) de una API GraphQL.
 - Recibir [eventos SSE](#eventos-sse) según llegan y conversar por [WebSocket](#websocket), [Socket.IO](#socketio), [MQTT](#mqtt) y [gRPC](#grpc).
 - Escribir [scripts compatibles con Postman](#scripts) con `pm.test`, `pm.expect` y `pm.sendRequest`.
@@ -36,7 +37,7 @@ Cliente HTTP local de código abierto para probar APIs, encadenar servicios en f
 - [Primeros pasos](#primeros-pasos) · [Primera solicitud](#primera-solicitud) · [Primer flujo](#primer-flujo)
 - [Idioma](#idioma)
 - [Solicitudes y colecciones](#solicitudes-y-colecciones) · [Atajos de teclado](#atajos-de-teclado) · [Preferencias](#preferencias) · [Variables](#variables-y-datos-de-prueba) · [Autorización](#autorización) · [Carpetas y ejemplos](#carpetas-y-ejemplos-de-respuesta) · [Ejecutar una colección](#ejecutar-una-colección) · [Redirecciones y cookies](#redirecciones-y-cookies) · [Proxy y certificados](#proxy-y-certificados)
-- [Ver la respuesta](#ver-la-respuesta) · [Generar código](#generar-código) · [Explorar un esquema de GraphQL](#explorar-un-esquema-de-graphql) · [Eventos SSE](#eventos-sse) · [WebSocket](#websocket) · [Socket.IO](#socketio) · [MQTT](#mqtt) · [gRPC](#grpc)
+- [Ver la respuesta](#ver-la-respuesta) · [Exportar para un agente](#exportar-resultados-para-un-agente) · [Generar código](#generar-código) · [Explorar un esquema de GraphQL](#explorar-un-esquema-de-graphql) · [Eventos SSE](#eventos-sse) · [WebSocket](#websocket) · [Socket.IO](#socketio) · [MQTT](#mqtt) · [gRPC](#grpc)
 - [Importar y exportar en formato Postman](#importar-y-exportar-en-formato-postman)
 - [Importar cURL](#importar-curl)
 - [Subir archivos](#subir-archivos)
@@ -242,7 +243,7 @@ Pulsa **Ejecutar** en las opciones de una colección o carpeta y elige las solic
 
 - **Datos.** Con **Datos en CSV o JSON** cada fila es una iteración. Las columnas se usan como `{{variables}}` y tienen prioridad sobre el entorno y la colección. El CSV necesita una cabecera y puede separar con coma, punto y coma o tabulador. El JSON debe ser una lista de objetos. El máximo es de 1000 filas y 5 MiB.
 - **Scripts.** En una colección importada están desactivados hasta que los marques. Con **Conservar las variables que cambien**, el entorno y la colección guardan los cambios, como al enviar a mano. `pm.execution.setNextRequest` cambia el orden, y `pm.iterationData` y `pm.info.iteration` dan los datos de la vuelta.
-- **Resultado.** Cada fila se abre para ver sus pruebas, la consola y la respuesta. **Solo fallos** filtra la lista. Un estado 400 o superior cuenta como fallo aunque sus pruebas pasen. **Descargar JUnit** genera un XML para tu CI y **Descargar JSON**, el informe completo, que puede tener datos sensibles.
+- **Resultado.** Cada fila se abre para ver sus pruebas, la consola y la respuesta. **Solo fallos** filtra la lista. Un estado 400 o superior cuenta como fallo aunque sus pruebas pasen. **Descargar JUnit** genera un XML para tu CI, **Descargar JSON**, el informe completo, que puede tener datos sensibles, y **Descargar Markdown**, un [informe para un agente](#exportar-resultados-para-un-agente).
 
 Se ejecuta la versión guardada de cada solicitud, con el entorno activo y las cookies de la sesión. **Detener** o cerrar la ventana cancela lo pendiente.
 
@@ -281,6 +282,23 @@ El selector de **Cuerpo** cambia la forma de ver cada tipo de respuesta y recuer
 La vista previa de HTML no ejecuta scripts, no sigue enlaces y no carga nada de internet. **Cargar imágenes y estilos externos** los pide directamente a sus servidores, sin el proxy ni las cookies de CuyMan. Si el servidor no indica el tipo, CuyMan reconoce los PDF y las imágenes más comunes por su contenido.
 
 **Buscar en la respuesta** o ⌘ + F resalta las coincidencias sin distinguir mayúsculas. **Enter** pasa a la siguiente, **Shift + Enter** vuelve a la anterior y **Esc** cierra la búsqueda.
+
+## Exportar resultados para un agente
+
+CuyMan escribe en Markdown lo que se ejecutó, para que Claude, Codex u otro agente revise qué pasó. El informe lleva la solicitud enviada, la respuesta, los tiempos, las pruebas, la consola y los problemas que detecta el **Doctor**.
+
+| Qué exportar | Dónde |
+| --- | --- |
+| Una solicitud, también si falló o no llegó a enviarse | **Exportar a Markdown para un agente**, en la barra de **Respuesta** |
+| La última ejecución de un flujo | **Exportar .md**, en **Historial de ejecución** |
+| Otra ejecución o un solo paso | Abre su fila y pulsa **Exportar la ejecución a Markdown** o **Exportar este paso a Markdown** |
+| Una colección ejecutada | **Descargar Markdown**, junto a JUnit y JSON |
+
+En los tres primeros casos ves una vista previa y eliges **Copiar Markdown** o **Descargar .md**.
+
+- **Credenciales.** Los tokens y contraseñas se sustituyen por `***`. CuyMan los reconoce por el nombre del campo, cabecera, parámetro o variable, y también oculta sus apariciones sueltas, por ejemplo en la consola. No puede reconocer un secreto con otro nombre ni los datos personales: revisa el archivo antes de compartirlo.
+- **Tamaño.** Cada cuerpo se recorta a 20 000 caracteres, y a menos si hay muchos pasos. El informe indica cuánto se recortó.
+- **Qué no incluye.** Las cookies que CuyMan añade al enviar, los scripts, el contenido de los archivos adjuntos ni las conexiones WebSocket, Socket.IO, MQTT y gRPC.
 
 ## Generar código
 
@@ -717,7 +735,7 @@ Una solicitud de Postman puede ser un paso del flujo sin copiar sus campos. El p
 - **Variables.** Salen del entorno del flujo, la colección y las globales. Lo que un script guarda con `pm.environment.set` lo usan los pasos siguientes, por ejemplo un token. El cambio dura esa ejecución y no modifica tu entorno. También se comparten las cookies.
 - **Campos de respuestas.** Puedes vincular una variable de la solicitud a un campo JSON de un paso anterior. Ese valor tiene prioridad sobre el entorno.
 - **Pruebas.** Si falla un `pm.test`, el paso sigue la ruta de **Error**. El historial muestra las pruebas y la consola. `pm.execution.setNextRequest` no cambia el recorrido: lo deciden las conexiones.
-- **Cambios en la colección.** El paso y las variables se actualizan con lo que tengas guardado al pulsar **Guardar**, **Ejecutar** o **Probar servicio**. Si un flujo programado usa una solicitud o un entorno que cambiaste, guarda el flujo de nuevo.
+- **Cambios en la colección.** El paso y las variables se actualizan con lo que tengas guardado al pulsar **Guardar**, **Ejecutar** o **Probar servicio**. Si una solicitud cambió, su tarjeta lo indica y **Traer cambios** actualiza los pasos sin ejecutar nada. Si tiene cambios sin guardar en **Solicitudes**, la tarjeta también avisa: guárdala allí primero. Si un flujo programado usa una solicitud o un entorno que cambiaste, guarda el flujo de nuevo.
 - **Límites.** No se admiten archivos adjuntos, credenciales del Llavero, WebSocket, Socket.IO, MQTT ni gRPC. Con OAuth 2.0 usa credenciales de cliente si el flujo se ejecuta en segundo plano.
 
 Para editar los campos en el propio flujo, **Separar de la colección** copia una solicitud simple, sin scripts ni autorización. **Los valores del entorno y las variables se guardan con el flujo en texto plano en esta Mac.** Al compartirlo no se incluyen, y los scripts llegan desactivados.
@@ -900,7 +918,7 @@ Tras ejecutar, abre una fila del historial para ver el diagnóstico de lo que se
 
 **Borrar** elimina las ejecuciones del flujo abierto o las de todos los flujos, con sus cuerpos y respuestas. Los fallidos pendientes de reejecutar se conservan salvo que marques la opción. Para quitar una sola, abre una de sus filas y pulsa **Borrar esta ejecución**. No se puede deshacer.
 
-Selecciona una fila del **Historial de ejecución** para ver la llamada como una solicitud normal: dirección, estado, tiempo y tamaño, con pestañas para el cuerpo, los parámetros, las cabeceras, las pruebas y la consola. **Abrir solicitud** la abre en el editor si viene de una colección. En la fila del flujo, **Respuestas de los pasos** las reúne todas. El detalle incluye también el origen manual o cron, zona horaria, inicio, fin, duración, umbral, rama tomada y resultado. Las filas del flujo agrupan los pasos de la ejecución. Las filas HTTP incluyen URL, método, cabeceras, cuerpos, estado y bytes. Para Bash se muestran directorio, comando, salida estándar, errores y código de salida. Puedes descargar el registro como JSON.
+Selecciona una fila del **Historial de ejecución** para ver la llamada como una solicitud normal: dirección, estado, tiempo y tamaño, con pestañas para el cuerpo, los parámetros, las cabeceras, las pruebas y la consola. **Abrir solicitud** la abre en el editor si viene de una colección. En la fila del flujo, **Respuestas de los pasos** las reúne todas. El detalle incluye también el origen manual o cron, zona horaria, inicio, fin, duración, umbral, rama tomada y resultado. Las filas del flujo agrupan los pasos de la ejecución. Las filas HTTP incluyen URL, método, cabeceras, cuerpos, estado y bytes. Para Bash se muestran directorio, comando, salida estándar, errores y código de salida. Puedes descargar el registro como JSON o [exportarlo a Markdown](#exportar-resultados-para-un-agente).
 
 Los flujos y las últimas 200 entradas se almacenan por puerto en `~/.cuyman/flows-<puerto>.json` con permisos de lectura y escritura para tu usuario. Los detalles conservan hasta 24 MiB en total. La salida Bash se limita a 8192 caracteres por canal. En el historial se enmascaran claves sensibles habituales, pero puede haber otros secretos. Puedes desactivar **Guardar cuerpos en el historial**. Los datos necesarios para ejecutar los pasos se guardan en texto plano.
 

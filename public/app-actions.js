@@ -196,6 +196,7 @@ export function appActions(ctx) {
     itemMenu: ctx.itemMenu,
     folderMenu: ctx.folderMenu,
     saveExample: ctx.saveExample,
+    report: ctx.exportReport,
     mockResponse: () => actions.mock([ctx.active.result.call]),
     examples: ctx.examplesDialog,
     save: ctx.save,

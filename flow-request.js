@@ -2,6 +2,7 @@
 import {runRequest} from './client.js'
 import {cookieJar} from './cookies.js'
 import {requirements} from './public/flow-vars.js'
+import {masker} from './public/masker.js'
 import {methods} from './public/model.js'
 import {assign} from './public/runner.js'
 import {t} from './public/i18n.js'
@@ -83,6 +84,21 @@ function describeSetup(n, scopes, environment, bearer) {
   }
 }
 
+// Un script puede escribir en la consola el token que acaba de recibir, y el historial se guarda en el disco.
+function hideSecrets(report, scopes, {headers = [], credentials} = {}) {
+  if (!report.logs.length && !report.tests.some(row => row.error)) return
+  const mask = masker(Object.values(scopes).flat())
+  for (const [name, value] of headers) mask.header(name, String(value), credentials)
+  try {
+    mask.data(JSON.parse(Buffer.from(report.data, 'base64').toString('utf8')))
+  } catch {
+    // Sin respuesta o sin JSON quedan los secretos de las variables.
+  }
+  const hide = value => mask.seal(mask.text(String(value).slice(0, 8192)))
+  report.logs = report.logs.slice(0, 100).map(hide)
+  report.tests = report.tests.map(row => (row.error ? {...row, error: hide(row.error)} : row))
+}
+
 export async function requestStep(n, vars, state, {timeout, ...options}) {
   const {item, collectionId = '', scripts} = n.request
   const data = Object.entries(vars).map(([key, value]) => ({key, value, enabled: true}))
@@ -90,6 +106,7 @@ export async function requestStep(n, vars, state, {timeout, ...options}) {
   const scopes = state.fork(collectionId, data)
   // Justo antes de enviar: el script previo ya pudo dar valor a las variables.
   const describe = () => (report.setup ??= describeSetup(n, scopes, state.environment, !!options.bearer))
+  let sent
   const sending = runRequest(
     structuredClone(item),
     undefined,
@@ -98,6 +115,7 @@ export async function requestStep(n, vars, state, {timeout, ...options}) {
       ...options,
       onSend(payload) {
         describe()
+        sent = payload
         options.onSend?.(payload)
       },
       timeout: Math.min(timeout, 120),
@@ -112,9 +130,11 @@ export async function requestStep(n, vars, state, {timeout, ...options}) {
     await sending
   } catch (e) {
     describe()
+    hideSecrets(report, scopes, sent)
     // Sus pruebas y su consola explican el fallo mejor que el mensaje solo.
     throw Object.assign(e, {report})
   }
   describe()
+  hideSecrets(report, scopes, sent)
   return report
 }

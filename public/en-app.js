@@ -768,5 +768,7 @@ export const en = {
   'No se llamó': 'Not called',
   'subprotocolo {name}': 'subprotocol {name}',
   'Elige un método en Servicio y pulsa Llamar.': 'Choose a method in Service and press Call.',
-  Suscripciones: 'Subscriptions'
+  Suscripciones: 'Subscriptions',
+  'Exportar a Markdown para un agente': 'Export to Markdown for an agent',
+  'Descargar Markdown': 'Download Markdown'
 }
