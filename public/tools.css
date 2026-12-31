@@ -163,9 +163,16 @@ dialog:has(.toolStack) {
 #cmpResults:empty {
   display: none;
 }
+/* En el borde, como en un editor de código: dentro quitaba sitio al estado y al tiempo. */
 .wfHandle .breakpoint {
+  position: absolute;
+  left: -10px;
+  top: 13px;
+  width: 19px;
+  height: 19px;
   padding: 0;
-  min-width: 18px;
+  border-radius: 50%;
+  background: var(--bg);
   justify-content: center;
   color: var(--border);
   font-size: 16px;

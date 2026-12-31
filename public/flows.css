@@ -292,22 +292,63 @@
   color: var(--muted);
   background: currentColor;
 }
-.wfNode[data-state='success'] .wfPulse,
-.wfNode[data-state='recovered'] .wfPulse {
-  color: var(--green);
+/* El borde repite el resultado de la última ejecución: se distingue también con el canvas alejado. Una prueba de carga usa los
+   suyos. */
+.wfNode:is([data-state='success'], [data-state='recovered']) {
+  --result: var(--green);
 }
-.wfNode[data-state='slow'] .wfPulse {
-  color: var(--gold);
+.wfNode[data-state='slow'] {
+  --result: var(--gold);
 }
-.wfNode[data-state='error'] .wfPulse {
-  color: var(--red);
+.wfNode[data-state='error'] {
+  --result: var(--red);
 }
-#wfCanvas .wfRunning {
+#wfCanvas
+  .wfNode:not([data-load]):is(
+    [data-state='success'],
+    [data-state='recovered'],
+    [data-state='slow'],
+    [data-state='error']
+  ) {
+  border-color: var(--result);
+  box-shadow:
+    0 0 0 1px var(--result),
+    0 4px 12px var(--shadow);
+}
+#wfCanvas
+  .wfNode.selected:not([data-load]):is(
+    [data-state='success'],
+    [data-state='recovered'],
+    [data-state='slow'],
+    [data-state='error']
+  ) {
+  box-shadow:
+    0 0 0 1px var(--result),
+    0 0 0 4px var(--side),
+    0 0 0 6px var(--accent);
+}
+.wfNode[data-state] .wfPulse {
+  color: var(--result, var(--muted));
+}
+/* Con marca además del color, para quien no distingue el verde del rojo. */
+.wfNode:not(.wfRunning):is([data-state='success'], [data-state='recovered'], [data-state='error']) .wfPulse {
+  width: auto;
+  height: auto;
+  background: none;
+  font: 700 11px/1 var(--mono);
+}
+.wfNode:not(.wfRunning):is([data-state='success'], [data-state='recovered']) .wfPulse::before {
+  content: '✓';
+}
+.wfNode:not(.wfRunning)[data-state='error'] .wfPulse::before {
+  content: '✕';
+}
+#wfCanvas .wfNode.wfRunning.wfRunning.wfRunning {
   --wave: var(--blue);
   border-color: var(--wave);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--wave) 24%, transparent);
 }
-#wfCanvas .wfRunning[data-state='retrying'] {
+#wfCanvas .wfNode.wfRunning.wfRunning.wfRunning[data-state='retrying'] {
   --wave: var(--gold);
 }
 .wfRunning :is(.wfPulse, .wfTiming) {

@@ -189,7 +189,7 @@ Open **Flows** to see the **API monitor** example. The toolbar has **New**, **Sh
 - **Schedule and alerts.** Set a **Slow response threshold (ms)** on HTTP steps. In **Schedule**, enter a cron expression and time zone, check **Turn on schedule**, click **Apply** and then **Save**. Alerts appear in CuyMan and, if you allow it, as macOS notifications.
 - **Background.** On macOS, `cuyman background install` installs a per-user agent that runs cron while CuyMan is closed, as long as you're signed in and the Mac is awake.
 - **Share.** **Share** downloads or copies a `.cuyman.flow.json` file. Headers and JSON bodies are stored as readable objects, and older files with text fields still import. Recognized credentials become variables to fill in, and responses, history and fixed values are left out. Review the file before sending it.
-- **Live status.** While a flow runs, each running step glows blue, sends out waves and counts the seconds. Green, gold and red dots show how it ended: success, slow or error.
+- **Live status.** While a flow runs, each running step glows blue, sends out waves and counts the seconds. Its border and mark then show how it ended in green, gold or red: success, slow or error.
 - **Debug.** **Debug** pauses before the first step. Set breakpoints, then use **Step**, **Continue** or **Stop**. **Run from here** runs the draft from the selected step.
 
 **Bash runs real commands as your user.** Review every branch before running or scheduling a flow. The CLI and MCP need explicit permission to run flows that contain Bash.

@@ -877,7 +877,7 @@ Para usar la edición en lote en segundo plano actualiza el agente de macOS a la
 
 ### Depurar un flujo
 
-En **Flujos**, selecciona un paso o pasa el ratón por su tarjeta y pulsa el círculo hueco para detenerte ahí. Se vuelve rojo. Abre **Depurar** y revisa las ramas y los comandos antes de iniciar. Los puntos también se pueden cambiar desde el depurador y se conservan durante la sesión de edición.
+En **Flujos**, selecciona un paso o pasa el ratón por su tarjeta y pulsa el círculo hueco de su borde izquierdo para detenerte ahí. Se vuelve rojo. Abre **Depurar** y revisa las ramas y los comandos antes de iniciar. Los puntos también se pueden cambiar desde el depurador y se conservan durante la sesión de edición.
 
 - La ejecución se pausa antes del primer paso. **Paso a paso** ejecuta el paso actual y pausa antes del siguiente. **Continuar** avanza hasta otro punto de interrupción o el final. **Detener** y cerrar el diálogo cancelan la sesión.
 - Inspecciona las variables de entrada, el estado, la salida y la duración de los últimos pasos. Las claves sensibles conocidas aparecen ocultas. La vista recorta las salidas a 4096 caracteres y conserva los últimos 80 resultados en memoria.
@@ -916,16 +916,16 @@ Tras ejecutar, abre una fila del historial para ver el diagnóstico de lo que se
 
 ### Ver un flujo en marcha
 
-El punto de cada tarjeta dice qué hace el paso:
+El borde y la marca de cada tarjeta dicen qué hace el paso o cómo terminó en la última ejecución:
 
-| Punto | Significado |
+| Color | Significado |
 | --- | --- |
 | Azul, emitiendo ondas | Se está ejecutando. La tarjeta se ilumina y cuenta los segundos |
 | Dorado, emitiendo ondas | Falló y se está reintentando |
-| Verde | Terminó bien |
+| Verde, con ✓ | Terminó bien |
 | Dorado | Terminó, pero superó el umbral de respuesta lenta |
-| Rojo | Terminó con error |
-| Sin punto | No se ha ejecutado en la última ejecución |
+| Rojo, con ✕ | Terminó con error |
+| Sin color | No se ejecutó la última vez |
 
 **Probar servicio** también ilumina su tarjeta. Si tu sistema tiene activado **Reducir movimiento**, los colores se mantienen sin ondas.
 

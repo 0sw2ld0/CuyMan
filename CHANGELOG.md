@@ -6,9 +6,9 @@ Cambios de cada versión de CuyMan, de la más reciente a la más antigua. Las v
 
 ### Cambios
 
-- En el canvas, el paso que se está ejecutando se ilumina en azul, emite ondas y cuenta los segundos. Al terminar, su punto queda en verde, dorado o rojo. También al usar **Probar servicio**.
+- En el canvas, el paso que se está ejecutando se ilumina en azul, emite ondas y cuenta los segundos. Al terminar, su borde y su marca quedan en verde, dorado o rojo. También al usar **Probar servicio**.
 - El estado de los pasos se actualiza varias veces por segundo durante la ejecución, no cada dos segundos.
-- El punto de interrupción es ahora un círculo hueco que aparece al seleccionar la tarjeta o pasar el ratón, para no confundirlo con el estado.
+- El punto de interrupción es ahora un círculo hueco en el borde izquierdo, que aparece al seleccionar la tarjeta o pasar el ratón, para no confundirlo con el estado.
 
 ## 0.40.0 · 2026-12-31
 

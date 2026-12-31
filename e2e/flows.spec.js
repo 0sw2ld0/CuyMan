@@ -153,6 +153,19 @@ test('un paso en marcha se distingue del que terminó y del que espera', async (
     await expect(slow.locator('.wfTiming')).toHaveText(/ ms$/)
     await expect(fails).toHaveAttribute('data-state', 'error')
     await expect(fails).toHaveClass(/wfLanded/)
+    // El borde repite el resultado, también en la tarjeta seleccionada.
+    const border = (step, name) =>
+      step.evaluate((el, name) => {
+        const probe = globalThis.document.createElement('i')
+        probe.style.color = `var(--${name})`
+        el.append(probe)
+        const wanted = globalThis.getComputedStyle(probe).color
+        probe.remove()
+        return globalThis.getComputedStyle(el).borderTopColor === wanted
+      }, name)
+    await expect(fails).toHaveClass(/selected/)
+    expect(await border(slow, 'green')).toBe(true)
+    expect(await border(fails, 'red')).toBe(true)
     await expect(page.locator('#wfRun')).toHaveText('Ejecutar')
     if (process.env.CUYMAN_SHOTS) await page.screenshot({path: process.env.CUYMAN_SHOTS + '/marcha-2.png'})
 
