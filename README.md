@@ -51,7 +51,7 @@ Cliente HTTP local de código abierto para probar APIs, encadenar servicios en f
   - [Conectar servicios](#conectar-servicios) · [Elegir campos de una respuesta](#elegir-campos-de-una-respuesta)
   - [Condiciones](#condiciones-recuperación-y-ramas-paralelas) · [Ramas paralelas](#ramas-paralelas-y-uniones-anidadas) · [Reintentos por rama](#reintentos-automáticos-por-rama) · [Reejecutar ramas](#limitar-y-reejecutar-ramas-fallidas)
   - [Por cada elemento](#ejecutar-un-servicio-por-cada-elemento-de-una-lista) · [Reintentos y fallidos](#reintentos-y-recuperación-de-fallidos)
-  - [Depurar un flujo](#depurar-un-flujo) · [Ejecutar desde un paso](#ejecutar-desde-un-paso) · [Segundo plano en macOS](#segundo-plano-en-macos) · [Historial](#historial-y-datos-de-cada-paso) · [Usar solicitudes de tus colecciones](#usar-solicitudes-de-tus-colecciones)
+  - [Depurar un flujo](#depurar-un-flujo) · [Ejecutar desde un paso](#ejecutar-desde-un-paso) · [Segundo plano en macOS](#segundo-plano-en-macos) · [Ver un flujo en marcha](#ver-un-flujo-en-marcha) · [Historial](#historial-y-datos-de-cada-paso) · [Usar solicitudes de tus colecciones](#usar-solicitudes-de-tus-colecciones)
 - [Agentes y servicios](#agentes-y-servicios) · [Mapa e impacto](#mapa-e-impacto) · [Desde código](#crear-una-colección-desde-código) · [Skills](#instalar-habilidades) · [Permisos MCP](#permisos-mcp)
 - [Terminal](#terminal) · [Repetir una colección](#repetir-una-colección-en-la-terminal) · [Redirecciones y red](#redirecciones-y-red-en-la-terminal) · [Ejecutar flujos desde la terminal](#ejecutar-flujos-desde-la-terminal)
 - [MCP para Codex y otros clientes](#mcp-para-codex-y-otros-clientes)
@@ -877,7 +877,7 @@ Para usar la edición en lote en segundo plano actualiza el agente de macOS a la
 
 ### Depurar un flujo
 
-En **Flujos**, marca el punto junto al método HTTP o Bash de los pasos donde quieras detenerte. Abre **Depurar** y revisa las ramas y los comandos antes de iniciar. Los puntos también se pueden cambiar desde el depurador y se conservan durante la sesión de edición.
+En **Flujos**, selecciona un paso o pasa el ratón por su tarjeta y pulsa el círculo hueco para detenerte ahí. Se vuelve rojo. Abre **Depurar** y revisa las ramas y los comandos antes de iniciar. Los puntos también se pueden cambiar desde el depurador y se conservan durante la sesión de edición.
 
 - La ejecución se pausa antes del primer paso. **Paso a paso** ejecuta el paso actual y pausa antes del siguiente. **Continuar** avanza hasta otro punto de interrupción o el final. **Detener** y cerrar el diálogo cancelan la sesión.
 - Inspecciona las variables de entrada, el estado, la salida y la duración de los últimos pasos. Las claves sensibles conocidas aparecen ocultas. La vista recorta las salidas a 4096 caracteres y conserva los últimos 80 resultados en memoria.
@@ -913,6 +913,21 @@ Pulsa **Doctor** en el canvas para revisar la configuración sin enviar nada. Po
 - Si está desactivada en el entorno, o si solo tiene valor en otro.
 
 Tras ejecutar, abre una fila del historial para ver el diagnóstico de lo que se envió: autorización ausente o rechazada, URL que no existe, pruebas fallidas, scripts desactivados, fallos de red o certificados y respuestas lentas. El doctor reconoce los nombres escritos en el script, como `pm.environment.set('token', …)`. No puede reconocer un nombre que el script construye al ejecutarse.
+
+### Ver un flujo en marcha
+
+El punto de cada tarjeta dice qué hace el paso:
+
+| Punto | Significado |
+| --- | --- |
+| Azul, emitiendo ondas | Se está ejecutando. La tarjeta se ilumina y cuenta los segundos |
+| Dorado, emitiendo ondas | Falló y se está reintentando |
+| Verde | Terminó bien |
+| Dorado | Terminó, pero superó el umbral de respuesta lenta |
+| Rojo | Terminó con error |
+| Sin punto | No se ha ejecutado en la última ejecución |
+
+**Probar servicio** también ilumina su tarjeta. Si tu sistema tiene activado **Reducir movimiento**, los colores se mantienen sin ondas.
 
 ### Historial y datos de cada paso
 

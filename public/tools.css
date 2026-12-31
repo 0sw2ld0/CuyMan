@@ -170,8 +170,24 @@ dialog:has(.toolStack) {
   color: var(--border);
   font-size: 16px;
 }
-.wfHandle .breakpoint.marked,
-.wfHandle .breakpoint:hover {
+/* Sin marcar, el punto de interrupción se confundía con el estado del paso. */
+.wfHandle .breakpoint:not(.marked) {
+  opacity: 0;
+  color: transparent;
+  -webkit-text-stroke: 1px var(--muted);
+}
+.wfNode:hover .breakpoint,
+.wfNode.selected .breakpoint,
+.wfHandle .breakpoint:focus-visible {
+  opacity: 1;
+}
+@media (hover: none) {
+  .wfNode .breakpoint:not(.marked) {
+    opacity: 1;
+  }
+}
+.wfNode .breakpoint.marked,
+.wfNode .breakpoint:not(.marked):hover {
   color: var(--red);
 }
 #cmpProgress {

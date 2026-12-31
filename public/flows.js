@@ -42,7 +42,7 @@ export function setupFlows({
     if (!breakpoints.has(current.id)) breakpoints.set(current.id, new Set())
     return breakpoints.get(current.id)
   }
-  let testing, viewport, live
+  let testing, viewport, live, soon
   let saved = [],
     events = [],
     current,
@@ -322,7 +322,11 @@ export function setupFlows({
     const last = events.find(e => (e.slow && e.state !== 'retrying') || !e.node)
     $('#flowActivity').hidden = !last
     if (last) $('#flowActivity').textContent = description(last)
-    if (!root.hidden && current) refresh()
+    if (root.hidden || !current) return
+    refresh()
+    // Con el flujo en marcha se consulta más a menudo: un paso corto terminaría sin verse en el canvas.
+    clearTimeout(soon)
+    if (status.running.includes(current.id) && !document.hidden) soon = setTimeout(poll, 300)
   }
   function description(e) {
     return (

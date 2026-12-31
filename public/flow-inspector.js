@@ -90,6 +90,7 @@ export function flowInspector(ctx) {
       const payload = n.request
         ? {flow: ctx.current, id: n.id, vars: previewInputs(ctx.current, n, samples), changes: ctx.changes}
         : previewRequest(ctx.current, n, samples)
+      controller.step = {id: n.id, time: Date.now()}
       ctx.testing = controller
       ctx.timings()
       const res = await fetch(n.request ? '/flow-step' : '/send', {

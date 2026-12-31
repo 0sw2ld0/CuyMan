@@ -279,6 +279,119 @@
 .wfTiming {
   font: 500 11px var(--mono);
 }
+.wfTiming {
+  white-space: nowrap;
+}
+/* El punto de cada tarjeta: qué hace el paso ahora, o cómo terminó. */
+.wfPulse {
+  position: relative;
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  color: var(--muted);
+  background: currentColor;
+}
+.wfNode[data-state='success'] .wfPulse,
+.wfNode[data-state='recovered'] .wfPulse {
+  color: var(--green);
+}
+.wfNode[data-state='slow'] .wfPulse {
+  color: var(--gold);
+}
+.wfNode[data-state='error'] .wfPulse {
+  color: var(--red);
+}
+#wfCanvas .wfRunning {
+  --wave: var(--blue);
+  border-color: var(--wave);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--wave) 24%, transparent);
+}
+#wfCanvas .wfRunning[data-state='retrying'] {
+  --wave: var(--gold);
+}
+.wfRunning :is(.wfPulse, .wfTiming) {
+  color: var(--wave) !important;
+}
+/* Solo se animan transform y opacity: no obligan a volver a dibujar el canvas. */
+.wfRunning::before,
+.wfLanded::before,
+.wfRunning .wfPulse::before,
+.wfRunning .wfPulse::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+}
+.wfRunning::before,
+.wfLanded::before {
+  inset: -1px;
+  border: 2px solid var(--wave);
+  animation: wfRing 1.8s ease-out infinite;
+}
+.wfRunning .wfPulse::before,
+.wfRunning .wfPulse::after {
+  background: currentColor;
+  animation: wfWave 1.8s ease-out infinite;
+}
+.wfRunning .wfPulse::after {
+  animation-delay: 0.9s;
+}
+.wfLanded {
+  --wave: var(--green);
+}
+.wfLanded[data-state='slow'] {
+  --wave: var(--gold);
+}
+.wfLanded[data-state='error'] {
+  --wave: var(--red);
+}
+.wfLanded:not(.wfRunning)::before {
+  animation: wfLand 0.8s ease-out both;
+}
+@keyframes wfWave {
+  from {
+    transform: scale(1);
+    opacity: 0.55;
+  }
+  to {
+    transform: scale(3.8);
+    opacity: 0;
+  }
+}
+@keyframes wfLand {
+  from {
+    transform: scale(1);
+    opacity: 1;
+  }
+  to {
+    transform: scale(1.1, 1.16);
+    opacity: 0;
+  }
+}
+@keyframes wfRing {
+  from {
+    transform: scale(1);
+    opacity: 0.75;
+  }
+  to {
+    transform: scale(1.08, 1.13);
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .wfNode::before,
+  .wfNode .wfPulse::before,
+  .wfNode .wfPulse::after {
+    animation: none !important;
+    opacity: 0;
+  }
+  .wfRunning .wfPulse::before {
+    transform: scale(2);
+    opacity: 0.3;
+  }
+}
 .wfNode[data-state='success'] .wfTiming {
   color: var(--green);
 }
