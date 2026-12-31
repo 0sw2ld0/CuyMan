@@ -144,6 +144,19 @@
 .wfBar .divider {
   margin: 0 3px;
 }
+@media (max-width: 1060px) {
+  .wfBar #wfShare span {
+    display: none;
+  }
+}
+@media (max-width: 1180px) {
+  #wfClone span {
+    display: none;
+  }
+  #wfClone {
+    padding-inline: 8px;
+  }
+}
 .wfBar #wfName {
   width: 210px;
   font-size: 16px;

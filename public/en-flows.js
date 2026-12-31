@@ -580,5 +580,9 @@ export const en = {
   'Traer cambios ({n})': 'Get changes ({n})',
   'Actualizar los pasos con lo guardado en tus colecciones': 'Update the steps with what is saved in your collections',
   'Actualizado: {names}.': 'Updated: {names}.',
-  'Guarda el flujo para que el horario use los cambios.': 'Save the flow so the schedule uses the changes.'
+  'Guarda el flujo para que el horario use los cambios.': 'Save the flow so the schedule uses the changes.',
+  'Duplicar flujo': 'Duplicate flow',
+  '{name} (copia)': '{name} (copy)',
+  'Copia creada. Cámbiale el nombre y pulsa Guardar.': 'Copy created. Rename it and press Save.',
+  'Su horario está desactivado.': 'Its schedule is off.'
 }
