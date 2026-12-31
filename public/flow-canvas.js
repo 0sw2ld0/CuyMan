@@ -51,7 +51,7 @@ export function flowCanvas(ctx) {
       const position = () => ctx.viewport.position(el, n)
       positions.push(position)
       el.innerHTML = html`<div class="wfHandle"><span class="wfKind ${n.type}">${icon(n.request ? 'folder' : n.type === 'bash' ? 'terminal' : n.type === 'http' ? 'code' : 'layers', 16)} ${title(n)}</span>
-      ${ctx.current.entry === n.id ? html`<small>${t('Inicio')}</small>` : ''}<span class="grow"></span><button class="breakpoint ${points().has(n.id) ? 'marked' : ''}" title="${t('Alternar punto de interrupción')}" aria-label="${t('Punto de interrupción en {name}', {name: n.name})}" aria-pressed="${points().has(n.id)}">●</button><b class="wfTiming"></b>
+      ${ctx.current.entry === n.id ? html`<small>${t('Inicio')}</small>` : ''}<span class="grow"></span><button class="breakpoint ${points().has(n.id) ? 'marked' : ''}" title="${t('Alternar punto de interrupción')}" aria-label="${t('Punto de interrupción en {name}', {name: n.name})}" aria-pressed="${points().has(n.id)}">●</button><i class="wfPulse" aria-hidden="true" hidden></i><b class="wfTiming"></b>
       <button hidden class="wfJson" title="${t('Ver respuesta JSON')}" aria-label="${t('Ver JSON de {name}', {name: n.name})}">${icon('braces', 14)}</button></div>
       <strong class="clip">${n.name}</strong>
       <div class="wfNeeds clip"></div>

@@ -1,5 +1,7 @@
 import {test, expect} from './fixtures.js'
 import {readFileSync} from 'node:fs'
+import http from 'node:http'
+import {setTimeout as wait} from 'node:timers/promises'
 
 const modal = page => page.locator('#modal')
 const nodes = page => page.locator('#wfCanvas .wfNode')
@@ -117,4 +119,66 @@ test('importa un flujo compartido y lo abre como borrador sin ejecutarlo', async
   await expect(page.locator('#wfCount')).toHaveText('0 ejecuciones')
   // La programación siempre llega desactivada.
   await expect(page.locator('#wfInfo')).toContainText('Ejecución manual')
+})
+
+test('un paso en marcha se distingue del que terminó y del que espera', async ({page}) => {
+  const app = http.createServer(async (req, res) => {
+    if (req.url === '/lento') await wait(1800)
+    res.statusCode = req.url === '/falla' ? 500 : 200
+    res.setHeader('Content-Type', 'application/json')
+    res.end('{"ok":true}')
+  })
+  await new Promise(resolve => app.listen(0, '127.0.0.1', resolve))
+  try {
+    await newFlow(page)
+    const base = 'http://127.0.0.1:' + app.address().port
+    await page.locator('#wfEdit [data-prop=command]').fill('sleep 1.8')
+    await page.locator('#wfHttp').click()
+    await expect(nodes(page)).toHaveCount(2)
+    await page.locator('#wfEdit [data-prop=url]').fill(base + '/falla')
+    const [slow, fails] = [nodes(page).first(), nodes(page).last()]
+    await expect(slow.locator('.wfPulse')).toBeHidden()
+
+    await page.locator('#wfRun').click()
+    await modal(page).getByRole('button', {name: 'Guardar y ejecutar'}).click()
+    await expect(slow).toHaveClass(/wfRunning/)
+    await expect(slow).toHaveAttribute('aria-busy', 'true')
+    await expect(slow.locator('.wfPulse')).toBeVisible()
+    await expect(slow.locator('.wfTiming')).toHaveText('1 s')
+    await expect(fails).not.toHaveClass(/wfRunning/)
+    if (process.env.CUYMAN_SHOTS) await page.screenshot({path: process.env.CUYMAN_SHOTS + '/marcha-1.png'})
+
+    await expect(slow).toHaveAttribute('data-state', 'success')
+    await expect(slow).not.toHaveClass(/wfRunning/)
+    await expect(slow.locator('.wfTiming')).toHaveText(/ ms$/)
+    await expect(fails).toHaveAttribute('data-state', 'error')
+    await expect(fails).toHaveClass(/wfLanded/)
+    // El borde repite el resultado, también en la tarjeta seleccionada.
+    const border = (step, name) =>
+      step.evaluate((el, name) => {
+        const probe = globalThis.document.createElement('i')
+        probe.style.color = `var(--${name})`
+        el.append(probe)
+        const wanted = globalThis.getComputedStyle(probe).color
+        probe.remove()
+        return globalThis.getComputedStyle(el).borderTopColor === wanted
+      }, name)
+    await expect(fails).toHaveClass(/selected/)
+    expect(await border(slow, 'green')).toBe(true)
+    expect(await border(fails, 'red')).toBe(true)
+    await expect(page.locator('#wfRun')).toHaveText('Ejecutar')
+    if (process.env.CUYMAN_SHOTS) await page.screenshot({path: process.env.CUYMAN_SHOTS + '/marcha-2.png'})
+
+    // Probar un paso suelto también lo marca.
+    await fails.locator('.wfHandle').click()
+    await page.locator('#wfEdit [data-prop=url]').fill(base + '/lento')
+    await page.locator('#wfTest').click()
+    await expect(fails).toHaveClass(/wfRunning/)
+    await expect(slow).not.toHaveClass(/wfRunning/)
+    await page.locator('#wfTest').click()
+    await expect(fails).not.toHaveClass(/wfRunning/)
+  } finally {
+    app.closeAllConnections()
+    app.close()
+  }
 })

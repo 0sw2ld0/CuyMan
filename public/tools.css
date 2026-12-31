@@ -163,15 +163,38 @@ dialog:has(.toolStack) {
 #cmpResults:empty {
   display: none;
 }
+/* En el borde, como en un editor de código: dentro quitaba sitio al estado y al tiempo. */
 .wfHandle .breakpoint {
+  position: absolute;
+  left: -10px;
+  top: 13px;
+  width: 19px;
+  height: 19px;
   padding: 0;
-  min-width: 18px;
+  border-radius: 50%;
+  background: var(--bg);
   justify-content: center;
   color: var(--border);
   font-size: 16px;
 }
-.wfHandle .breakpoint.marked,
-.wfHandle .breakpoint:hover {
+/* Sin marcar, el punto de interrupción se confundía con el estado del paso. */
+.wfHandle .breakpoint:not(.marked) {
+  opacity: 0;
+  color: transparent;
+  -webkit-text-stroke: 1px var(--muted);
+}
+.wfNode:hover .breakpoint,
+.wfNode.selected .breakpoint,
+.wfHandle .breakpoint:focus-visible {
+  opacity: 1;
+}
+@media (hover: none) {
+  .wfNode .breakpoint:not(.marked) {
+    opacity: 1;
+  }
+}
+.wfNode .breakpoint.marked,
+.wfNode .breakpoint:not(.marked):hover {
   color: var(--red);
 }
 #cmpProgress {

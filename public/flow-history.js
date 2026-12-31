@@ -53,32 +53,67 @@ export function flowHistory(ctx) {
     )
   }
 
+  // Reescribir un botón mientras se pulsa haría perder el clic, y en marcha se actualiza varias veces por segundo.
+  const painted = new WeakMap()
+  function paint(el, markup) {
+    const text = String(markup)
+    if (painted.get(el) === text) return
+    painted.set(el, text)
+    el.innerHTML = markup
+  }
+
+  // Qué hace cada paso ahora mismo, o cómo terminó en la última ejecución.
+  const landed = new Map() // Último resultado animado de cada paso, para no repetirlo al redibujar.
+  let ticking
   function timings() {
+    clearTimeout(ticking)
     const latest = ctx.events.find(e => e.flow === ctx.current.id)
+    const live = ctx.status.running.includes(ctx.current.id)
+    const now = Date.now()
     if ($('#wfTest')) {
-      $('#wfTest').innerHTML = ctx.testing
-        ? html`${icon('close', 15)}${t('Cancelar prueba')}`
-        : html`${icon('send', 15)}${node(ctx.selected).forEach ? t('Probar primero') : t('Probar servicio')}`
+      paint(
+        $('#wfTest'),
+        ctx.testing
+          ? html`${icon('close', 15)}${t('Cancelar prueba')}`
+          : html`${icon('send', 15)}${node(ctx.selected).forEach ? t('Probar primero') : t('Probar servicio')}`
+      )
       $('#wfResponse').disabled = !ctx.available(node(ctx.selected))
     }
+    let busy = false
     root.querySelectorAll('.wfNode').forEach(el => {
-      const e = latest && ctx.events.find(e => e.run === latest.run && e.node === el.dataset.node)
-      el.querySelector('.wfJson').hidden = !ctx.available(node(el.dataset.node))
+      const id = el.dataset.node
+      const e = latest && ctx.events.find(e => e.run === latest.run && e.node === id)
+      const test = ctx.testing?.step.id === id ? ctx.testing.step : undefined
+      const active = !!test || (live && (['start', 'retrying'].includes(e?.state) || e?.active > 0))
+      busy ||= active
+      el.querySelector('.wfJson').hidden = !ctx.available(node(id))
+      const seconds = active ? Math.floor((now - (test ?? e).time) / 1000) : 0
       const timing = el.querySelector('.wfTiming')
-      timing.textContent =
-        e?.completed != null
+      timing.textContent = test
+        ? seconds + ' s'
+        : e?.completed != null
           ? e.completed + '/' + e.total
-          : progress(e) || (e?.ms != null ? e.ms + ' ms' : e ? t('En curso') : '')
+          : progress(e) || (active ? seconds + ' s' : e?.ms != null ? e.ms + ' ms' : '')
       timing.title =
-        e?.completed != null
+        !test && e?.completed != null
           ? t('{completed} terminadas · {active} en curso · {errors} errores', {
               completed: e.completed,
               active: e.active,
               errors: e.errors
             })
-          : ''
-      el.dataset.state = e?.errors ? 'error' : e?.slow || e?.slowCount ? 'slow' : e?.state || ''
+          : active
+            ? t('En curso')
+            : ''
+      el.dataset.state = test ? 'start' : e?.errors ? 'error' : e?.slow || e?.slowCount ? 'slow' : e?.state || ''
+      el.classList.toggle('wfRunning', active)
+      if (active) el.classList.remove('wfLanded')
+      el.setAttribute('aria-busy', String(active))
+      el.querySelector('.wfPulse').hidden = !active && (!e || e.state === 'start')
+      if (active || !e || e.state === 'start' || landed.get(id) === e.id) return
+      landed.set(id, e.id)
+      if (now - e.time < 2000) el.classList.add('wfLanded')
     })
+    if (busy) ticking = setTimeout(timings, 500)
   }
 
   const branchGroups = () => ctx.status.branchRetries?.filter(g => g.flow === ctx.current.id) ?? []
@@ -238,7 +273,7 @@ export function flowHistory(ctx) {
     $('#wfRetry').hidden = !pendingCount
     $('#wfRetry').disabled = active
     $('#wfRetry').textContent = t('↻ Reejecutar fallidos ({n})', {n: pendingCount})
-    $('#wfRun').innerHTML = active ? html`${icon('close')}${t('Detener')}` : html`${icon('send')}${t('Ejecutar')}`
+    paint($('#wfRun'), active ? html`${icon('close')}${t('Detener')}` : html`${icon('send')}${t('Ejecutar')}`)
     $('#wfSave').disabled = active
     $('#wfLoad').disabled = active
     if ($('#wfRunFrom')) $('#wfRunFrom').disabled = active

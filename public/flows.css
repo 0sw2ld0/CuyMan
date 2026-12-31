@@ -279,6 +279,160 @@
 .wfTiming {
   font: 500 11px var(--mono);
 }
+.wfTiming {
+  white-space: nowrap;
+}
+/* El punto de cada tarjeta: qué hace el paso ahora, o cómo terminó. */
+.wfPulse {
+  position: relative;
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  color: var(--muted);
+  background: currentColor;
+}
+/* El borde repite el resultado de la última ejecución: se distingue también con el canvas alejado. Una prueba de carga usa los
+   suyos. */
+.wfNode:is([data-state='success'], [data-state='recovered']) {
+  --result: var(--green);
+}
+.wfNode[data-state='slow'] {
+  --result: var(--gold);
+}
+.wfNode[data-state='error'] {
+  --result: var(--red);
+}
+#wfCanvas
+  .wfNode:not([data-load]):is(
+    [data-state='success'],
+    [data-state='recovered'],
+    [data-state='slow'],
+    [data-state='error']
+  ) {
+  border-color: var(--result);
+  box-shadow:
+    0 0 0 1px var(--result),
+    0 4px 12px var(--shadow);
+}
+#wfCanvas
+  .wfNode.selected:not([data-load]):is(
+    [data-state='success'],
+    [data-state='recovered'],
+    [data-state='slow'],
+    [data-state='error']
+  ) {
+  box-shadow:
+    0 0 0 1px var(--result),
+    0 0 0 4px var(--side),
+    0 0 0 6px var(--accent);
+}
+.wfNode[data-state] .wfPulse {
+  color: var(--result, var(--muted));
+}
+/* Con marca además del color, para quien no distingue el verde del rojo. */
+.wfNode:not(.wfRunning):is([data-state='success'], [data-state='recovered'], [data-state='error']) .wfPulse {
+  width: auto;
+  height: auto;
+  background: none;
+  font: 700 11px/1 var(--mono);
+}
+.wfNode:not(.wfRunning):is([data-state='success'], [data-state='recovered']) .wfPulse::before {
+  content: '✓';
+}
+.wfNode:not(.wfRunning)[data-state='error'] .wfPulse::before {
+  content: '✕';
+}
+#wfCanvas .wfNode.wfRunning.wfRunning.wfRunning {
+  --wave: var(--blue);
+  border-color: var(--wave);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--wave) 24%, transparent);
+}
+#wfCanvas .wfNode.wfRunning.wfRunning.wfRunning[data-state='retrying'] {
+  --wave: var(--gold);
+}
+.wfRunning :is(.wfPulse, .wfTiming) {
+  color: var(--wave) !important;
+}
+/* Solo se animan transform y opacity: no obligan a volver a dibujar el canvas. */
+.wfRunning::before,
+.wfLanded::before,
+.wfRunning .wfPulse::before,
+.wfRunning .wfPulse::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+}
+.wfRunning::before,
+.wfLanded::before {
+  inset: -1px;
+  border: 2px solid var(--wave);
+  animation: wfRing 1.8s ease-out infinite;
+}
+.wfRunning .wfPulse::before,
+.wfRunning .wfPulse::after {
+  background: currentColor;
+  animation: wfWave 1.8s ease-out infinite;
+}
+.wfRunning .wfPulse::after {
+  animation-delay: 0.9s;
+}
+.wfLanded {
+  --wave: var(--green);
+}
+.wfLanded[data-state='slow'] {
+  --wave: var(--gold);
+}
+.wfLanded[data-state='error'] {
+  --wave: var(--red);
+}
+.wfLanded:not(.wfRunning)::before {
+  animation: wfLand 0.8s ease-out both;
+}
+@keyframes wfWave {
+  from {
+    transform: scale(1);
+    opacity: 0.55;
+  }
+  to {
+    transform: scale(3.8);
+    opacity: 0;
+  }
+}
+@keyframes wfLand {
+  from {
+    transform: scale(1);
+    opacity: 1;
+  }
+  to {
+    transform: scale(1.1, 1.16);
+    opacity: 0;
+  }
+}
+@keyframes wfRing {
+  from {
+    transform: scale(1);
+    opacity: 0.75;
+  }
+  to {
+    transform: scale(1.08, 1.13);
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .wfNode::before,
+  .wfNode .wfPulse::before,
+  .wfNode .wfPulse::after {
+    animation: none !important;
+    opacity: 0;
+  }
+  .wfRunning .wfPulse::before {
+    transform: scale(2);
+    opacity: 0.3;
+  }
+}
 .wfNode[data-state='success'] .wfTiming {
   color: var(--green);
 }
