@@ -2,6 +2,12 @@
 
 Cambios de cada versión de CuyMan, de la más reciente a la más antigua. Las versiones anteriores a la 0.27.0 se describen en [GitHub Releases](https://github.com/0sw2ld0/CuyMan/releases).
 
+## Sin publicar
+
+### Cambios
+
+- **Duplicar**, en la barra de un flujo, crea una copia para partir de él. La copia se abre como borrador y con el horario desactivado.
+
 ## 0.41.0 · 2026-12-31
 
 ### Cambios

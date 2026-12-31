@@ -56,6 +56,49 @@ test('añadir un paso se puede deshacer y rehacer, y queda como borrador', async
   await expect(page.locator('#wfDirty')).toHaveText('Borrador')
 })
 
+test('duplicar un flujo programado crea una copia sin horario y no cambia el original', async ({page}) => {
+  await newFlow(page)
+  await page.locator('#wfName').fill('Cierre')
+  await page.locator('#wfHttp').click()
+  await expect(nodes(page)).toHaveCount(2)
+  await page.locator('#wfCron').click()
+  await modal(page).getByLabel('Activar horario').check()
+  await modal(page).getByRole('button', {name: 'Aplicar'}).click()
+  await page.locator('#wfSave').click()
+  await modal(page).getByRole('button', {name: 'Guardar y activar'}).click()
+  await expect(page.locator('#wfDirty')).toBeHidden()
+  // Un cambio sin guardar también se copia.
+  await page.locator('#wfEdit [data-prop=name]').fill('Paso cambiado')
+
+  await page.getByRole('button', {name: 'Duplicar flujo'}).click()
+  await expect(page.locator('#wfName')).toHaveValue('Cierre (copia)')
+  await expect(page.locator('#wfName')).toBeFocused()
+  await expect(page.locator('#toast')).toContainText('Su horario está desactivado')
+  await expect(nodes(page)).toHaveCount(2)
+  await expect(nodes(page).last()).toContainText('Paso cambiado')
+  await expect(page.locator('#wfLines > path')).toHaveCount(1)
+  await expect(page.locator('#wfInfo')).toContainText('Ejecución manual')
+  await expect(page.locator('#wfDirty')).toHaveText('Borrador')
+  if (process.env.CUYMAN_SHOTS) await page.screenshot({path: process.env.CUYMAN_SHOTS + '/clon.png'})
+
+  // Repetido, el nombre no choca. Al borrar un paso de la copia, el original conserva los suyos.
+  await page.getByRole('button', {name: 'Duplicar flujo'}).click()
+  await expect(page.locator('#wfName')).toHaveValue('Cierre (copia) (2)')
+  await nodes(page).last().locator('.wfHandle').click()
+  await page.keyboard.press('Delete')
+  await expect(nodes(page)).toHaveCount(1)
+  await page.locator('#wfSave').click()
+  await expect(page.locator('#wfDirty')).toBeHidden()
+  await page.locator('#wfPick').selectOption({label: '• Cierre'})
+  await expect(nodes(page)).toHaveCount(2)
+  await expect(page.locator('#wfInfo')).toContainText('Cron')
+
+  // El servidor es común a las demás pruebas: no debe quedar un horario activo.
+  await page.locator('#wfDelete').click()
+  await modal(page).locator('.actions .primary').click()
+  await expect(page.locator('#wfName')).not.toHaveValue('Cierre')
+})
+
 test('Suprimir quita el paso o la conexión que se elige en el canvas', async ({page}) => {
   await newFlow(page)
   for (const n of [2, 3]) {

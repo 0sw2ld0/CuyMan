@@ -660,7 +660,9 @@ La dirección del servicio debe estar en una variable, como `{{baseUrl}}`. Si es
 
 Abre **Flujos** para ver el ejemplo **Monitor de API**. Consulta el servicio local de UUID y conecta el resultado con dos tareas Bash. El ejemplo se abre sin programación activa. Usa **Nuevo** para empezar con un solo comando Bash.
 
-La barra superior de la vista tiene el selector de flujos, **Nuevo**, el nombre, **Deshacer** y **Rehacer**, la papelera para eliminar el flujo, **Compartir**, **Programar**, **Guardar** y **Ejecutar**. Sobre el canvas están **Solicitudes**, **+ HTTP**, **+ Bash**, **+ Condición**, **+ Paralelo**, **Ejemplos**, **Depurar**, **Carga** y **Ordenar**. Debajo, el **Historial de ejecución** muestra cada ejecución y sus pasos.
+**Duplicar** crea una copia del flujo abierto, con sus pasos, conexiones, variables y entorno, y con los cambios que aún no hayas guardado. Se abre como borrador, con el horario desactivado y sin historial. Cámbiale el nombre y pulsa **Guardar**. El original no cambia.
+
+La barra superior de la vista tiene el selector de flujos, **Nuevo**, **Duplicar**, el nombre, **Deshacer** y **Rehacer**, la papelera para eliminar el flujo, **Compartir**, **Programar**, **Guardar** y **Ejecutar**. Sobre el canvas están **Solicitudes**, **+ HTTP**, **+ Bash**, **+ Condición**, **+ Paralelo**, **Ejemplos**, **Depurar**, **Carga** y **Ordenar**. Debajo, el **Historial de ejecución** muestra cada ejecución y sus pasos.
 
 **Bash ejecuta comandos reales con los permisos de tu usuario.** Revisa todas las ramas, incluidas las anidadas. La ejecución local usa `/bin/bash` sin perfiles y con un entorno reducido. El directorio predeterminado es la carpeta personal. Las exportaciones Postman excluyen los comandos. La CLI y MCP requieren autorización explícita para ejecutar flujos que contengan Bash. Solo se permiten grafos sin ciclos y con todos los pasos conectados.
 

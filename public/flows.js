@@ -511,6 +511,24 @@ export function setupFlows({
     viewport.fit()
     return true
   }
+  // Copia lo que hay en pantalla, también lo que no se ha guardado. Sin horario: si no, cada tarea se haría dos veces.
+  function duplicate() {
+    const copy = structuredClone(current)
+    // La copia de una copia es «Pagos (copia) (2)».
+    const suffix = t('{name} (copia)', {name: ''})
+    const at = current.name.lastIndexOf(suffix)
+    const original =
+      at > 0 && /^( \(\d+\))?$/.test(current.name.slice(at + suffix.length)) ? current.name.slice(0, at) : current.name
+    const names = choices().map(f => f.name)
+    Object.assign(copy, {id: uid(), name: freeName(original.slice(0, 80) + suffix, names), enabled: false})
+    const scheduled = current.enabled
+    if (!openDraft(copy)) return
+    $('#wfName').select()
+    notify(
+      t('Copia creada. Cámbiale el nombre y pulsa Guardar.') +
+        (scheduled ? ' ' + t('Su horario está desactivado.') : '')
+    )
+  }
   function mark(key) {
     changes.record(current, selected, key)
     updateDraft()
@@ -600,7 +618,7 @@ export function setupFlows({
     viewport?.destroy()
     root.innerHTML = html`<div class="wfBar">
       <select id="wfPick" aria-label="${t('Flujo')}">${joinHtml([...saved.filter(f => f.id !== current.id), current].map(f => option(f.id, f.name, current.id)))}</select>
-      ${button('wfNew', 'plus', t('Nuevo'), '')}<span class="divider"></span>
+      ${button('wfNew', 'plus', t('Nuevo'), '')}<button id="wfClone" title="${t('Duplicar flujo')}" aria-label="${t('Duplicar flujo')}">${icon('copy')}<span>${t('Duplicar')}</span></button><span class="divider"></span>
       <input id="wfName" aria-label="${t('Nombre del flujo')}" value="${current.name}" maxlength="100"><b id="wfDirty" hidden></b>
       <button id="wfDiscard" hidden title="${t('Descartar borrador')}" aria-label="${t('Descartar borrador')}">${icon('close', 14)}</button>
       <div class="wfUndo"><button id="wfUndo" title="${t('Deshacer (⌘Z)')}" aria-label="${t('Deshacer')}">${icon('undo')}</button>
@@ -641,6 +659,7 @@ export function setupFlows({
         discard
       )
     $('#wfNew').onclick = () => switchTo(create(false))
+    $('#wfClone').onclick = duplicate
     $('#wfName').oninput = e => {
       current.name = e.target.value
       mark(e.target)
